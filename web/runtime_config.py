@@ -4,13 +4,26 @@ from __future__ import annotations
 
 import os
 
+from web.task_backend import task_backend as _task_backend
+
 
 class RuntimeConfigError(RuntimeError):
     pass
 
 
 def task_backend() -> str:
-    return os.environ.get("TASK_BACKEND", "sqlite").strip().lower() or "sqlite"
+    try:
+        return _task_backend()
+    except RuntimeError as error:
+        raise RuntimeConfigError(str(error)) from error
+
+
+def _require_database_and_redis() -> None:
+    task_backend()
+    if not os.environ.get("DATABASE_URL", "").strip():
+        raise RuntimeConfigError("DATABASE_URL is required (PostgreSQL is the only business database)")
+    if not os.environ.get("REDIS_URL", "").strip():
+        raise RuntimeConfigError("REDIS_URL is required (RQ task queue)")
 
 
 def tool_runtime_value() -> str:
@@ -26,12 +39,7 @@ def tool_runtime_value() -> str:
 
 def validate_worker_runtime(*, check_docker: bool = True) -> None:
     """Fail fast for RQ worker processes."""
-    backend = task_backend()
-    if backend in {"postgres_rq", "rq", "postgres"}:
-        if not os.environ.get("DATABASE_URL", "").strip():
-            raise RuntimeConfigError("DATABASE_URL is required when TASK_BACKEND=postgres_rq")
-        if not os.environ.get("REDIS_URL", "").strip():
-            raise RuntimeConfigError("REDIS_URL is required when TASK_BACKEND=postgres_rq")
+    _require_database_and_redis()
     runtime = tool_runtime_value()
     if runtime == "docker" and check_docker:
         _ping_docker()
@@ -41,12 +49,7 @@ def validate_web_runtime(*, check_docker: bool = False) -> None:
     """Fail fast for Flask/Gunicorn (secret always; Docker optional until cancel)."""
     secret = os.environ.get("ASSEMBLY_WEB_SECRET", "").strip()
     # create_app also enforces length; keep a light check here for workers sharing module
-    backend = task_backend()
-    if backend in {"postgres_rq", "rq", "postgres"}:
-        if not os.environ.get("DATABASE_URL", "").strip():
-            raise RuntimeConfigError("DATABASE_URL is required when TASK_BACKEND=postgres_rq")
-        if not os.environ.get("REDIS_URL", "").strip():
-            raise RuntimeConfigError("REDIS_URL is required when TASK_BACKEND=postgres_rq")
+    _require_database_and_redis()
     runtime = tool_runtime_value()
     if runtime == "docker" and check_docker:
         _ping_docker()

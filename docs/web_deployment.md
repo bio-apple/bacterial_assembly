@@ -4,7 +4,7 @@
 
 ## 账号与密钥
 
-账号与密码哈希在 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`，scrypt）。`ASSEMBLY_WEB_SECRET` 等在 `assembly.env`。经 Nginx HTTPS 反代时 `ASSEMBLY_SESSION_COOKIE_SECURE=true`；浏览器直连 `http://127.0.0.1:8000` 时设为 `false`。生成密码哈希：
+账号与密码哈希在 PostgreSQL `users` 表。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。`ASSEMBLY_WEB_SECRET` 等在 `assembly.env`。经 Nginx HTTPS 反代时 `ASSEMBLY_SESSION_COOKIE_SECURE=true`；浏览器直连 `http://127.0.0.1:8000` 时设为 `false`。生成密码哈希：
 
 ```bash
 /opt/bacterial-assembly/.venv/bin/python /opt/bacterial-assembly/web/password_hash.py
@@ -36,7 +36,7 @@
 
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
-`/history` 按账号隔离；可下载结果或日志。重新分析新建任务；`TASK_BACKEND=postgres_rq` 时创建与重新分析均经 `submit_analysis_task` 入队。
+`/history` 按账号隔离；可下载结果或日志。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。
 
 ## 模块扩展
 

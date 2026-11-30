@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import sqlite3
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 
 from werkzeug.utils import secure_filename
@@ -123,7 +123,7 @@ def assemble_upload(
     return digest.hexdigest()
 
 
-def received_indexes(staging_root: Path, row: sqlite3.Row) -> list[int]:
+def received_indexes(staging_root: Path, row: Mapping) -> list[int]:
     chunk_dir = session_directory(staging_root, row["id"]) / "chunks"
     found = []
     if not chunk_dir.is_dir():
@@ -139,7 +139,7 @@ def received_indexes(staging_root: Path, row: sqlite3.Row) -> list[int]:
     return found
 
 
-def serialize_upload(row: sqlite3.Row, received: list[int]) -> dict:
+def serialize_upload(row: Mapping, received: list[int]) -> dict:
     return {
         "id": row["id"],
         "role": row["role"],

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import uuid
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from web.modules import BACTERIAL_ASSEMBLY_MODULE_ID
 from web.notices import note_job
@@ -31,32 +32,34 @@ def checksum_or_none(value) -> str | None:
     return None
 
 
-def reuse_or_create_sample(db: sqlite3.Connection, owner: str, name: str) -> str:
+def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
     existing = db.execute(
         "SELECT id FROM samples WHERE owner = ? AND name = ?",
         (owner, name),
     ).fetchone()
     if existing:
-        return existing[0]
+        return existing["id"]
     sample_id = str(uuid.uuid4())
-    try:
-        db.execute(
-            "INSERT INTO samples (id, owner, name) VALUES (?, ?, ?)",
-            (sample_id, owner, name),
-        )
-    except sqlite3.IntegrityError:
-        existing = db.execute(
-            "SELECT id FROM samples WHERE owner = ? AND name = ?",
-            (owner, name),
-        ).fetchone()
-        if existing is None:
-            raise
-        return existing[0]
-    return sample_id
+    # A concurrent insert hits UNIQUE (owner, name); DO NOTHING keeps the surrounding
+    # PostgreSQL transaction usable (an IntegrityError would abort it).
+    inserted = db.execute(
+        "INSERT INTO samples (id, owner, name) VALUES (?, ?, ?) "
+        "ON CONFLICT (owner, name) DO NOTHING",
+        (sample_id, owner, name),
+    )
+    if inserted.rowcount == 1:
+        return sample_id
+    existing = db.execute(
+        "SELECT id FROM samples WHERE owner = ? AND name = ?",
+        (owner, name),
+    ).fetchone()
+    if existing is None:
+        raise RuntimeError("Could not create or find sample {!r}".format(name))
+    return existing["id"]
 
 
 def insert_new_job_catalog(
-    db: sqlite3.Connection,
+    db: Any,
     *,
     owner: str,
     sample: str,
@@ -70,7 +73,7 @@ def insert_new_job_catalog(
     log_path: Path,
     original_names: tuple[str, str],
     original_sha: tuple[str | None, str | None],
-    claimed: list[sqlite3.Row] | None,
+    claimed: Sequence[Mapping] | None,
 ) -> None:
     sample_id = reuse_or_create_sample(db, owner, sample)
     batch_id = str(uuid.uuid4())
@@ -100,7 +103,7 @@ def insert_new_job_catalog(
             threads,
             sample,
             kmers_text or None,
-            int(spades_careful),
+            bool(spades_careful),
             str(input_paths[0]),
             str(input_paths[1]),
             str(output_dir),
@@ -113,7 +116,7 @@ def insert_new_job_catalog(
         for upload, destination in zip(claimed, input_paths):
             cursor = db.execute(
                 "UPDATE uploads SET status = 'consumed', assembled_path = ?, "
-                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                "updated_at = NOW() "
                 "WHERE id = ? AND owner = ? AND status = 'completed'",
                 (str(destination), upload["id"], owner),
             )
@@ -123,10 +126,10 @@ def insert_new_job_catalog(
 
 
 def insert_rerun_job_catalog(
-    db: sqlite3.Connection,
+    db: Any,
     *,
     owner: str,
-    source_row: sqlite3.Row,
+    source_row: Mapping,
     new_id: str,
     input_r1: Path,
     input_r2: Path,
@@ -150,7 +153,7 @@ def insert_rerun_job_catalog(
             source_row["threads"],
             source_row["sample"],
             source_row["spades_kmers"],
-            int(source_row["spades_careful"]),
+            bool(source_row["spades_careful"]),
             str(input_r1),
             str(input_r2),
             str(output_dir),

@@ -2,15 +2,14 @@
 import errno
 import hashlib
 import hmac
-import json
 import os
 import re
 import secrets
-import sqlite3
 import tempfile
 import time
 import uuid
 from contextlib import contextmanager
+from collections.abc import Mapping
 from functools import wraps
 from pathlib import Path, PurePosixPath
 
@@ -43,16 +42,7 @@ from web.errors import (
     UPLOAD_FAILED,
     parameter_message,
 )
-from web.db_sqlite import (
-    SCHEMA,
-    ensure_cancellation_schema,
-    ensure_lifecycle_columns,
-    ensure_partial_success_status,
-    ensure_rerun_column,
-    ensure_sample_columns,
-    relocate_file,
-    relocate_legacy_database,
-)
+from web.db_pg_compat import DatabaseError, connection as pg_connection
 from web.fastq_check import FastqCheckUnavailable, FastqRecordError
 from web.modules import ANALYSIS_MODULES
 from web.notices import note_disk
@@ -77,23 +67,6 @@ PATH_FIELDS = {
     "input_r1",
     "input_r2",
 }
-def load_users(path: Path) -> dict[str, str]:
-    try:
-        contents = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise RuntimeError("Cannot load configured users file: {}".format(path)) from error
-    users = contents.get("users") if isinstance(contents, dict) else None
-    if not isinstance(users, dict) or not users:
-        raise RuntimeError("Users file must contain a non-empty 'users' object")
-    for username, password_hash in users.items():
-        if (
-            not isinstance(username, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username)
-            or not isinstance(password_hash, str)
-            or not password_hash.startswith(("scrypt:", "pbkdf2:"))
-        ):
-            raise RuntimeError("Users file contains an invalid username or password hash")
-    return users
 
 
 def configure_storage(app: Flask) -> None:
@@ -115,9 +88,6 @@ def configure_storage(app: Flask) -> None:
         app.config[key] = path
     # Chunked uploads already stage bytes under STAGING_ROOT. That path is chunks.
     app.config["STAGING_ROOT"] = app.config["UPLOAD_CHUNKS"]
-    database = app.config["DATABASE_DIR"] / "jobs.sqlite3"
-    relocate_legacy_database(root / "jobs.sqlite3", database)
-    app.config["DATABASE"] = database
     temp_root = str(app.config["TEMP_ROOT"])
     os.environ["TMPDIR"] = temp_root
     os.environ["TMP"] = temp_root
@@ -156,9 +126,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         app.config.update(test_config)
     if not isinstance(app.config["SECRET_KEY"], str) or len(app.config["SECRET_KEY"]) < 32:
         raise RuntimeError("Set ASSEMBLY_WEB_SECRET to a random secret of at least 32 characters")
-    app.config["USERS"] = app.config.get("USERS") or load_users(
-        Path(app.config["USERS_FILE"])
-    )
     app.config["UPLOAD_CHUNK_SIZE"] = int(app.config["UPLOAD_CHUNK_SIZE"])
     if app.config["UPLOAD_CHUNK_SIZE"] < 1:
         raise RuntimeError("UPLOAD_CHUNK_SIZE must be a positive integer")
@@ -172,60 +139,30 @@ def create_app(test_config: dict | None = None) -> Flask:
         from web.runtime_config import wire_tool_runtime_hooks
 
         wire_tool_runtime_hooks()
-    db = sqlite3.connect(app.config["DATABASE"])
-    try:
-        db.executescript(SCHEMA)
-        columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
-        if "memory" in columns or "module_id" not in columns:
-            db.execute("ALTER TABLE jobs RENAME TO jobs_legacy_resources")
-            db.execute(
-                SCHEMA.split("CREATE INDEX", 1)[0].strip().rstrip(";")
-            )
-            target_columns = (
-                "sequence, id, owner, module_id, status, assemblers, threads, sample, "
-                "spades_kmers, spades_careful, input_r1, input_r2, output_dir, "
-                "archive_path, log_path, error, created_at, updated_at, started_at, "
-                "completed_at"
-            )
-            source_module = (
-                "module_id" if "module_id" in columns else "'bacterial-assembly'"
-            )
-            source_columns = (
-                f"sequence, id, owner, {source_module}, status, assemblers, threads, "
-                "sample, spades_kmers, spades_careful, input_r1, input_r2, output_dir, "
-                "archive_path, log_path, error, created_at, updated_at, started_at, "
-                "completed_at"
-            )
-            db.execute(
-                "INSERT INTO jobs ({}) SELECT {} FROM jobs_legacy_resources".format(
-                    target_columns, source_columns
-                )
-            )
-            db.execute("DROP TABLE jobs_legacy_resources")
-            db.executescript(
-                "CREATE INDEX IF NOT EXISTS jobs_owner_sequence "
-                "ON jobs(owner, sequence DESC);"
-                "CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, sequence);"
-            )
-        ensure_cancellation_schema(db)
-        ensure_partial_success_status(db)
-        ensure_rerun_column(db)
-        ensure_sample_columns(db)
-        ensure_lifecycle_columns(db)
-        db.executescript(
-            "CREATE TABLE IF NOT EXISTS job_steps ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "job_id TEXT NOT NULL, "
-            "step_name TEXT NOT NULL, "
-            "status TEXT NOT NULL CHECK (status IN "
-            "('queued', 'running', 'succeeded', 'failed', 'cancelled', 'skipped')), "
-            "started_at TEXT, completed_at TEXT, exit_code INTEGER, error TEXT, "
-            "UNIQUE(job_id, step_name));"
-            "CREATE INDEX IF NOT EXISTS job_steps_job ON job_steps(job_id, id);"
+    configured_users = app.config.get("USERS")
+    if not test_config or os.environ.get("DATABASE_URL", "").strip():
+        # PostgreSQL is the only business database (ADR 0029): ensure schema at startup.
+        from web.migrate_pg import apply_migrations
+
+        try:
+            apply_migrations()
+        except Exception as error:
+            app.logger.exception("PostgreSQL migration failed at startup")
+            raise RuntimeError(
+                "Cannot initialise PostgreSQL schema; check DATABASE_URL and database "
+                "availability ({})".format(type(error).__name__)
+            ) from error
+        from web.users_store import resolve_users
+
+        app.config["USERS"] = resolve_users(
+            configured=configured_users if isinstance(configured_users, dict) else None,
+            users_file=Path(app.config["USERS_FILE"]),
+            import_file_if_empty=not bool(test_config),
         )
-        db.commit()
-    finally:
-        db.close()
+    else:
+        if not isinstance(configured_users, dict) or not configured_users:
+            raise RuntimeError("test_config must provide a non-empty USERS map without DATABASE_URL")
+        app.config["USERS"] = configured_users
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
@@ -272,16 +209,8 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @contextmanager
     def connection():
-        db = sqlite3.connect(app.config["DATABASE"], timeout=30)
-        db.row_factory = sqlite3.Row
-        try:
+        with pg_connection() as db:
             yield db
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-        finally:
-            db.close()
 
     def fail(code: str, message: str, status: int):
         return jsonify(code=code, message=message, error=message), status
@@ -294,7 +223,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 try:
                     with connection() as db:
                         note_disk(db, owner)
-                except sqlite3.Error:
+                except DatabaseError:
                     app.logger.exception("Could not record disk notice")
             return fail("disk_full", DISK_FULL, 507)
         return fail("upload_failed", UPLOAD_FAILED, 507)
@@ -338,7 +267,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return wrapped
 
-    def owned_job(job_id: str) -> sqlite3.Row:
+    def owned_job(job_id: str) -> Mapping:
         try:
             uuid.UUID(job_id)
         except ValueError:
@@ -404,7 +333,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 (canonical, session["username"]),
             ).fetchone()
 
-    def require_completed_upload(upload_id: str) -> sqlite3.Row:
+    def require_completed_upload(upload_id: str) -> Mapping:
         row = load_owned_upload(upload_id)
         if row is None:
             raise LookupError("找不到对应的上传。")
@@ -425,7 +354,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
         return row
 
-    def upload_payload(row: sqlite3.Row) -> dict:
+    def upload_payload(row: Mapping) -> dict:
         try:
             received = received_indexes(app.config["STAGING_ROOT"], row)
         except LookupError:
@@ -492,7 +421,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         require_csrf()
         with connection() as db:
             db.execute(
-                "UPDATE notices SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                "UPDATE notices SET read_at = NOW() "
                 "WHERE owner = ? AND read_at IS NULL",
                 (session["username"],),
             )

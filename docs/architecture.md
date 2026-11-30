@@ -5,9 +5,7 @@
 ```text
 Flask / API
     |
-    +---- SQLite（作业列表 / 上传等 Web 读模型）
-    |
-    +---- PostgreSQL（步骤状态）
+    +---- PostgreSQL（业务数据：账号、样本、上传、任务、步骤、通知）
     |
     +---- Redis / RQ
               |
@@ -59,29 +57,28 @@ Flask / API
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
 | 任务取消 | `web/cancel.request_cancel` |
-| 步骤读模型 | `web/step_read_model.py`（`postgres_rq` 读 PG） |
-| SQLite 投影 | `web/sqlite_mirror.py` |
+| 步骤读模型 | `web/step_read_model.py` |
+| Web catalog 适配 | `web/db_pg_compat.py` |
+| 账号 | `web/users_store.py` |
 | 发布 / 归档 | `web/job_publish.py` |
 | 路径解析 | `web/job_paths.py` |
 | 工具容器 | `scripts/docker_executor.py` |
 | 运行时配置 | `web/runtime_config.py` |
-| SQLite schema | `web/db_sqlite.py` |
 | 组装常量 | `scripts/pipeline_core.py`、`scripts/assembly_outcome.py` |
 
 Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 与磁盘为准。
 
-部署使用 `TASK_BACKEND=postgres_rq`；单测可使用 `TASK_BACKEND=sqlite`（`web/worker.py` 调 `run_pipeline.py`）。
+业务后端：`TASK_BACKEND=postgres_rq`（默认且唯一；ADR 0029）。启动须配置 `DATABASE_URL` 与 `REDIS_URL`。
 
 ## 状态
 
-**分析任务**（Web / SQLite 读模型）：`queued` | `running` | `cancelling` | `cancelled` | `succeeded` | `partial_success` | `failed`
+**分析任务**（PostgreSQL `jobs`）：`queued` | `running` | `cancelling` | `cancelled` | `succeeded` | `partial_success` | `failed`
 
 - fastp 失败 → `failed`
 - 全部所选组装失败 → `failed`
 - 至少一种组装成功且至少一种失败 → `partial_success`
 - 全部组装成功 → `succeeded`（QUAST 失败不改变该终态；终态以 `assembly_outcome.json` + `finished_status` 裁决）
-- 取消保留已完成产物
-- `postgres_rq`：运行中与终态镜像到 SQLite；步骤展示读 PostgreSQL，并可投影到 SQLite
+- 取消保留已完成产物；`TOOL_RUNTIME=docker` 下停容器失败时任务保持 `cancelling`，接口可重试，成功停容器后再到 `cancelled`
 
 **工作项**（PostgreSQL `job_steps`）：`pending` | `queued` | `running` | `succeeded` | `failed` | `cancelled` | `skipped`
 
@@ -105,8 +102,8 @@ Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 
 uploads/{chunks,incoming,validated}/
 jobs/<id>/{input,work,output,logs}/
 archive/
-database/jobs.sqlite3
+database/
 temp/
 ```
 
-两 Worker 与工具容器均访问同一宿主机路径约定。
+两 Worker 与工具容器均访问同一宿主机路径约定。业务表在 PostgreSQL，不在数据根内的 SQLite 文件。

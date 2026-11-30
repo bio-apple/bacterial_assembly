@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
+from collections.abc import Mapping
 from datetime import datetime, timezone
-
-from flask import current_app
 
 from scripts.pipeline_plan import planned_stages
 from web.pg import connection
 from web.steps import STEP_STATUSES, step_status
-from web.task_backend import use_rq_pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -23,26 +20,22 @@ def load_recorded_steps(job_id: str, assemblers: list[str]) -> list[dict]:
     """Ledger rows that already exist in the step store (no planned padding)."""
     if not _valid_assemblers(assemblers):
         return []
-    if use_rq_pipeline():
-        try:
-            return _overlay_from_store(job_id, assemblers, pad_missing=False)
-        except Exception:
-            logger.exception("Could not load Postgres job steps for %s", job_id)
-            return []
-    return _overlay_from_sqlite(job_id, assemblers, pad_missing=False)
+    try:
+        return _overlay_from_store(job_id, assemblers, pad_missing=False)
+    except Exception:
+        logger.exception("Could not load Postgres job steps for %s", job_id)
+        return []
 
 
 def load_work_items(job_id: str, assemblers: list[str], job_status: str) -> list[dict]:
     """Full planned skeleton with step statuses (pad missing as queued/skipped)."""
     if not _valid_assemblers(assemblers):
         return []
-    if use_rq_pipeline():
-        try:
-            return _overlay_from_store(job_id, assemblers, pad_missing=True, job_status=job_status)
-        except Exception:
-            logger.exception("Could not load Postgres work items for %s", job_id)
-            return _planned_only(assemblers, job_status)
-    return _overlay_from_sqlite(job_id, assemblers, pad_missing=True, job_status=job_status)
+    try:
+        return _overlay_from_store(job_id, assemblers, pad_missing=True, job_status=job_status)
+    except Exception:
+        logger.exception("Could not load Postgres work items for %s", job_id)
+        return _planned_only(assemblers, job_status)
 
 
 def recorded_steps_from_pg(job_id: str, assemblers: list[str]) -> list[dict]:
@@ -110,7 +103,7 @@ def work_item_failures(work_items: list[dict]) -> list[dict]:
     return failures
 
 
-def job_step_view(row: sqlite3.Row) -> dict:
+def job_step_view(row: Mapping) -> dict:
     """Single seam for 分析任务页: work_items + projected progress + failures."""
     try:
         assemblers = json.loads(row["assemblers"])
@@ -119,7 +112,7 @@ def job_step_view(row: sqlite3.Row) -> dict:
     if not isinstance(assemblers, list):
         assemblers = []
     status = row["status"]
-    if use_rq_pipeline() and status == "queued":
+    if status == "queued":
         status = _pg_job_status(row["id"]) or status
     work_items = load_work_items(row["id"], assemblers, status)
     progress = project_progress(
@@ -192,41 +185,12 @@ def _overlay_from_store(
                 SELECT step_name, step_type, status, started_at, completed_at, exit_code, error
                 FROM job_steps
                 WHERE job_id = %s
-                ORDER BY created_at ASC
+                ORDER BY updated_at ASC, step_name ASC
                 """,
                 (job_id,),
             )
             pg_rows = cur.fetchall()
     by_name = {row["step_name"]: row for row in pg_rows}
-    return _merge_planned(planned, by_name, pad_missing=pad_missing, job_status=job_status)
-
-
-def _overlay_from_sqlite(
-    job_id: str,
-    assemblers: list[str],
-    *,
-    pad_missing: bool,
-    job_status: str = "queued",
-) -> list[dict]:
-    planned = _planned_meta(assemblers)
-    if not planned:
-        return []
-    by_name: dict = {}
-    try:
-        db = sqlite3.connect(current_app.config["DATABASE"], timeout=30)
-        db.row_factory = sqlite3.Row
-        try:
-            found = db.execute(
-                "SELECT step_name, status, started_at, completed_at, exit_code, error "
-                "FROM job_steps WHERE job_id = ? ORDER BY id",
-                (job_id,),
-            ).fetchall()
-            by_name = {row["step_name"]: dict(row) for row in found}
-        finally:
-            db.close()
-    except sqlite3.Error:
-        logger.exception("Could not load job steps from SQLite")
-        by_name = {}
     return _merge_planned(planned, by_name, pad_missing=pad_missing, job_status=job_status)
 
 

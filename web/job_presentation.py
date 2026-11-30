@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import ContextManager
 
 from web.job_artifacts import (
@@ -21,7 +20,7 @@ from web.reports import assemble_report_model, qc_sheet, resource_lines, result_
 from web.step_read_model import job_step_view
 
 
-def linked_sample(connection: Callable[[], ContextManager[sqlite3.Connection]], row: sqlite3.Row) -> tuple[str, dict | None]:
+def linked_sample(connection: Callable[[], ContextManager], row: Mapping) -> tuple[str, dict | None]:
     sample_name = row["sample"]
     sample_id = column_value(row, "sample_id")
     batch_id = column_value(row, "sequencing_batch_id")
@@ -51,8 +50,8 @@ def linked_sample(connection: Callable[[], ContextManager[sqlite3.Connection]], 
 
 
 def job_detail(
-    connection: Callable[[], ContextManager[sqlite3.Connection]],
-    row: sqlite3.Row,
+    connection: Callable[[], ContextManager],
+    row: Mapping,
     step_view: dict | None = None,
 ) -> dict:
     sample_name, batch = linked_sample(connection, row)
@@ -91,8 +90,8 @@ def job_detail(
 
 
 def job_report_model(
-    connection: Callable[[], ContextManager[sqlite3.Connection]],
-    row: sqlite3.Row,
+    connection: Callable[[], ContextManager],
+    row: Mapping,
 ) -> dict | None:
     sample_name, batch = linked_sample(connection, row)
     directories = pipeline_directories(row["output_dir"])

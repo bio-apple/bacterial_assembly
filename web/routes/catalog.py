@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import sqlite3
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from flask import (
@@ -53,12 +53,12 @@ def register_routes(bp: Blueprint, hooks) -> None:
                 (owner,),
             ).fetchall()
             recent_rows = db.execute(
-                "SELECT * FROM jobs WHERE owner = ? ORDER BY sequence DESC LIMIT 6",
+                "SELECT * FROM jobs WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 6",
                 (owner,),
             ).fetchall()
             report_rows = db.execute(
                 "SELECT * FROM jobs WHERE owner = ? AND archive_path IS NOT NULL "
-                "ORDER BY sequence DESC LIMIT 5",
+                "ORDER BY created_at DESC, id DESC LIMIT 5",
                 (owner,),
             ).fetchall()
         counts = {status: 0 for status in JOB_STATUSES}
@@ -66,7 +66,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             if row["status"] in counts:
                 counts[row["status"]] = row["total"]
 
-        def present(row: sqlite3.Row) -> dict:
+        def present(row: Mapping) -> dict:
             job = serialize_job(row)
             module = modules.get(job["module_id"], {})
             job["module_name"] = module.get("name", job["module_id"])
@@ -90,9 +90,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
         with connection() as db:
             rows = db.execute(
                 "SELECT module_id, "
-                "SUM(status = 'queued') AS queued, "
-                "SUM(status = 'running') AS running, "
-                "SUM(status = 'cancelling') AS cancelling, "
+                "COUNT(*) FILTER (WHERE status = 'queued') AS queued, "
+                "COUNT(*) FILTER (WHERE status = 'running') AS running, "
+                "COUNT(*) FILTER (WHERE status = 'cancelling') AS cancelling, "
                 "MAX(created_at) AS last_used_at "
                 "FROM jobs WHERE owner = ? GROUP BY module_id",
                 (owner,),
@@ -209,7 +209,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         clauses = ["owner = ?"]
         params: list = [owner]
         if filters["sample"]:
-            clauses.append("instr(sample, ?) > 0")
+            clauses.append("strpos(sample, ?) > 0")
             params.append(filters["sample"])
         if filters["module"]:
             clauses.append("module_id = ?")
@@ -231,13 +231,13 @@ def register_routes(bp: Blueprint, hooks) -> None:
             total_pages = max(1, (total_count + page_size - 1) // page_size)
             page = min(page, total_pages)
             rows = db.execute(
-                "SELECT * FROM jobs WHERE {} ORDER BY sequence DESC LIMIT ? OFFSET ?".format(where),
+                "SELECT * FROM jobs WHERE {} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?".format(where),
                 tuple(params + [page_size, (page - 1) * page_size]),
             ).fetchall()
             comparable_rows = db.execute(
                 "SELECT id, sample, status, output_dir, created_at FROM jobs "
                 "WHERE owner = ? AND status IN ('succeeded', 'partial_success', 'failed', 'cancelled') "
-                "ORDER BY sequence DESC",
+                "ORDER BY created_at DESC, id DESC",
                 (owner,),
             ).fetchall()
 
@@ -307,7 +307,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             rows = db.execute(
                 "SELECT id, module_id, status, assemblers, threads, sample, archive_path, created_at, "
                 "updated_at, started_at, completed_at, error "
-                "FROM jobs WHERE owner = ? ORDER BY sequence DESC LIMIT 100",
+                "FROM jobs WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 100",
                 (session["username"],),
             ).fetchall()
         return jsonify(jobs=[serialize_job(row) for row in rows])

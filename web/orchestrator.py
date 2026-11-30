@@ -11,7 +11,6 @@ from web.job_publish import archive_results_dir, publish_work_to_output
 from web.pg import connection
 from web.queueing import enqueue_step
 from web.step_store import new_id, utc_now
-from web.sqlite_mirror import mirror_job_archive, mirror_job_status, sync_sqlite_steps_from_pg
 
 
 def plan_and_insert_job(
@@ -234,7 +233,7 @@ def _fail_job(job_id: str, error: str) -> None:
                 """
                 UPDATE jobs
                 SET status = 'failed', error = %s, completed_at = %s, updated_at = %s
-                WHERE id = %s
+                WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
                 """,
                 (error, utc_now(), utc_now(), job_id),
             )
@@ -246,8 +245,6 @@ def _fail_job(job_id: str, error: str) -> None:
                 """,
                 (error, utc_now(), utc_now(), job_id),
             )
-    mirror_job_status(job_id, "failed", error)
-    sync_sqlite_steps_from_pg(job_id)
     _publish_and_archive(job_id)
 
 
@@ -287,12 +284,10 @@ def _finalize_job(job_id: str) -> None:
                 """
                 UPDATE jobs
                 SET status = %s, completed_at = %s, updated_at = %s, error = NULL
-                WHERE id = %s
+                WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
                 """,
                 (status, utc_now(), utc_now(), job_id),
             )
-    mirror_job_status(job_id, status, None)
-    sync_sqlite_steps_from_pg(job_id)
     _publish_and_archive(job_id)
 
 
@@ -319,4 +314,3 @@ def _publish_and_archive(job_id: str) -> None:
                 "UPDATE jobs SET archive_path = %s, archived_at = %s WHERE id = %s",
                 (str(archive_path), utc_now(), job_id),
             )
-    mirror_job_archive(job_id, str(archive_path))

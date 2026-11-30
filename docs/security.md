@@ -8,7 +8,7 @@
 
 ## 账号
 
-账号与密码哈希保存在 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`，scrypt）。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供注册或自助删号。任务、日志和结果只对提交该任务的账号开放。
+账号与密码哈希保存在 PostgreSQL `users` 表（scrypt/pbkdf2）。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供注册或自助删号。任务、日志和结果只对提交该任务的账号开放。
 
 ## Docker 组
 
@@ -20,4 +20,4 @@
 
 ## 结果保留与清理
 
-上传 FASTQ、作业数据库、日志、分析结果和下载压缩包一直保留到管理员清理；Web 界面不提供删除。完全清理前先停止服务，再手动归档或删除 `ASSEMBLY_DATA_ROOT` 中的数据。删除其中的 `database/jobs.sqlite3` 会一并移除作业历史。
+上传 FASTQ、日志、分析结果和下载压缩包一直保留到管理员清理；Web 界面不提供删除。完全清理前先停止服务，再手动归档或删除 `ASSEMBLY_DATA_ROOT` 中的数据。作业元数据在 PostgreSQL；删除磁盘目录不会自动清空数据库行。

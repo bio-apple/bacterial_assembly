@@ -2,6 +2,6 @@
 status: accepted
 ---
 
-# 借鉴 Anaconda.org 节奏，不改青绿壳
+# 页面节奏：留白与主/次 CTA
 
-在 ADR 0023/0024 青绿 Sidebar 壳层之上，仅借鉴 Anaconda.org 的留白、中密度卡片与主/次 CTA 层次；主色仍为 `#176B60` / `#10584F`，不改为 Anaconda 亮绿，不回退顶栏主导航。工作台 `web/static/style.css` 与 Pages `assets/style.css` 同步。
+工作台与 Pages 使用中密度卡片、明确留白与主/次 CTA 层次。品牌主色以 ADR 0027 为准。布局为左侧 Sidebar 壳层（非顶栏主导航）。`web/static/style.css` 与 `assets/style.css` 同步。

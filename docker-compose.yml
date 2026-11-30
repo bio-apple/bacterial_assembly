@@ -1,0 +1,50 @@
+# Optional local dependencies for host Web/Workers (ADR 0020 / 0029).
+# Does not replace systemd host deploy; provides persistent PostgreSQL + Redis.
+#
+# Host port defaults avoid clashing with a local Postgres/Redis on 5432/6379:
+#   POSTGRES_PASSWORD=testpw docker compose up -d
+#   export DATABASE_URL=postgresql://assembly:testpw@127.0.0.1:55432/assembly
+#   export REDIS_URL=redis://127.0.0.1:56379/0
+#   python -m web.migrate_pg
+#   python -m web.migrate_users_json --users deploy/users.json.example
+#
+# Changing POSTGRES_PASSWORD after the volume exists has no effect; use
+# `docker compose down -v` only when you intentionally wipe local DB data.
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: bacterial-assembly-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-assembly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-assembly}
+    ports:
+      - "${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - bacterial_assembly_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: bacterial-assembly-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-56379}:6379"
+    volumes:
+      - bacterial_assembly_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  bacterial_assembly_pgdata:
+  bacterial_assembly_redisdata:

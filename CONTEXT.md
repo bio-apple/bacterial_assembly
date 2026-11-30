@@ -106,21 +106,25 @@ _Avoid_: QC 队列
 投递 fastp 与评估（QUAST）工作项的 Redis 队列；由 QC Worker 消费。
 _Avoid_: 组装队列
 
+**业务数据库**:
+PostgreSQL 存放 `users`、样本、测序批次、上传、任务、步骤、通知。Web 与 RQ Worker 共用 `DATABASE_URL` 连接池。账号可经 `web.migrate_users_json` 从 `users.json` 导入。若需导入 `jobs.sqlite3` 文件，使用 `web.migrate_sqlite_to_postgres`（导入前自动备份）。Redis 只做 RQ 队列与短期协调。
+_Avoid_: 把 Redis 当作业务数据的存储位置；把磁盘上的 SQLite 文件当作运行时业务库
+
 **步骤状态**:
 某一工作项在 PostgreSQL 中的执行阶段，与整次分析任务的任务状态分开存储与展示。
 _Avoid_: 用任务状态代替步骤状态、用 Redis 消息代替步骤状态
 
 **步骤读模型**:
-分析任务页的工作项列表、流水线时间线与失败阶段投影的唯一 Web 读路径；`postgres_rq` 下以 PostgreSQL 步骤为真源，并可投影到 SQLite。计划骨架来自组装方法对应的计划步骤，状态一律为步骤状态。不依赖 `stages.json` 作为 Web 读路径。
-_Avoid_: 把 Redis 队列或 stages.json 当作步骤读模型真源；任务页双真源（台账一套、时间线另一套）
+分析任务页的工作项列表、流水线时间线与失败阶段投影的唯一 Web 读路径；真源为 PostgreSQL 步骤。计划骨架来自组装方法对应的计划步骤，状态一律为步骤状态。不依赖 `stages.json` 作为 Web 读路径。
+_Avoid_: 把 Redis 队列或 stages.json 当作步骤读模型真源；任务页使用两套互斥真源
 
 **分析任务创建**:
-从 HTTP 校验通过后到任务入队前，新建与重新分析共用的流程：准备任务目录、写入样本与测序批次关联、在目录库插入任务行，再调用任务入队。
+从 HTTP 校验通过后到任务入队前，新建与重新分析共用的流程：准备任务目录、写入样本与测序批次关联、在 PostgreSQL 插入任务行，再调用任务入队。
 _Avoid_: 把入队当作创建的全部、在入队失败时不做补偿
 
 **任务入队**:
-创建分析或重新分析后，在 `TASK_BACKEND=postgres_rq` 下经同一适配器写入 Postgres 步骤并投递首个工作项。
-_Avoid_: 仅写 SQLite 却期望 RQ Worker 执行
+创建分析或重新分析后，经同一适配器（`TASK_BACKEND` 默认且唯一为 `postgres_rq`）写入 Postgres 步骤并投递首个工作项。
+_Avoid_: 期望 RQ Worker 执行未写入 PostgreSQL 的任务
 
 **分析模块**:
 面向一种分析目标的一组相关处理步骤，例如细菌基因组组装。

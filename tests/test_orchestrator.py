@@ -69,14 +69,16 @@ class OrchestratorGraphTests(unittest.TestCase):
 
 
 class TaskBackendTests(unittest.TestCase):
-    def test_default_is_sqlite(self):
+    def test_default_is_postgres_rq(self):
         from web.task_backend import task_backend
 
         with mock.patch.dict("os.environ", {}, clear=False):
             import os
 
             os.environ.pop("TASK_BACKEND", None)
-            self.assertEqual(task_backend(), "sqlite")
+            self.assertEqual(task_backend(), "postgres_rq")
+            os.environ["TASK_BACKEND"] = ""
+            self.assertEqual(task_backend(), "postgres_rq")
 
 
 if __name__ == "__main__":

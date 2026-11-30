@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import shutil
 from pathlib import Path
 
 
@@ -32,3 +34,14 @@ def append_job_log(log_path: str | Path, text: str) -> None:
             handle.write(line)
     except OSError:
         return
+
+
+def relocate_file(source: Path, destination: Path) -> None:
+    """Move a file, falling back to copy+delete across filesystems."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        source.replace(destination)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        shutil.move(str(source), str(destination))

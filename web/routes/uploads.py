@@ -5,12 +5,11 @@ from __future__ import annotations
 import hmac
 import re
 import shutil
-import sqlite3
 import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
 
-from web.db_sqlite import relocate_file
+from web.db_pg_compat import DatabaseError
 from web.errors import FASTQ_CHECK_UNAVAILABLE, FASTQ_EMPTY, FASTQ_RECORDS, parameter_message
 from web.fastq_check import FastqCheckUnavailable, FastqRecordError
 from web.ingest import validate_fastq_for_analysis
@@ -25,7 +24,7 @@ from web.upload_io import (
     validated_fastq_name,
     write_exact_stream,
 )
-from web.storage_paths import is_inside
+from web.storage_paths import is_inside, relocate_file
 
 
 def register_routes(bp: Blueprint, hooks) -> None:
@@ -85,7 +84,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
                         chunk_count,
                     ),
                 )
-        except sqlite3.Error:
+        except DatabaseError:
             shutil.rmtree(directory, ignore_errors=True)
             raise
         return jsonify(upload=upload_payload(load_owned_upload(upload_id))), 201
@@ -130,7 +129,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         with connection() as db:
             db.execute(
                 "UPDATE uploads SET status = ?, "
-                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                "updated_at = NOW() "
                 "WHERE id = ? AND owner = ? AND status IN ('pending', 'uploading', 'failed')",
                 (status, row["id"], session["username"]),
             )
@@ -183,7 +182,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             with connection() as db:
                 db.execute(
                     "UPDATE uploads SET status = 'failed', sha256 = NULL, assembled_path = NULL, "
-                    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                    "updated_at = NOW() "
                     "WHERE id = ? AND owner = ?",
                     (row["id"], session["username"]),
                 )
@@ -199,7 +198,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             with connection() as db:
                 db.execute(
                     "UPDATE uploads SET status = 'failed', sha256 = NULL, assembled_path = NULL, "
-                    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                    "updated_at = NOW() "
                     "WHERE id = ? AND owner = ?",
                     (row["id"], session["username"]),
                 )
@@ -224,13 +223,13 @@ def register_routes(bp: Blueprint, hooks) -> None:
             with connection() as db:
                 cursor = db.execute(
                     "UPDATE uploads SET status = 'completed', sha256 = ?, assembled_path = ?, "
-                    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                    "updated_at = NOW() "
                     "WHERE id = ? AND owner = ? AND status IN ('pending', 'uploading', 'failed')",
                     (digest, str(destination), row["id"], session["username"]),
                 )
                 if cursor.rowcount != 1:
                     raise ValueError("上传已结束，不能再写入分片。")
-        except (sqlite3.Error, ValueError):
+        except (DatabaseError, ValueError):
             destination.unlink(missing_ok=True)
             raise
         shutil.rmtree(directory / "chunks", ignore_errors=True)

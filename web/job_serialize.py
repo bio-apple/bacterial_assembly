@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
-from datetime import datetime, timezone
+import uuid
+from collections.abc import Mapping
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 from flask import abort, current_app
@@ -35,8 +37,23 @@ JOB_STATUS_LABELS = {
 }
 
 
-def column_value(row: sqlite3.Row, name: str):
+def column_value(row: Mapping, name: str):
     return row[name] if name in row.keys() else None
+
+
+def json_safe(value):
+    """JSON-safe scalar: PostgreSQL returns datetime/UUID/Decimal objects."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value.isoformat(timespec="milliseconds") + "Z"
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
 
 
 def data_file(raw: str | None) -> Path | None:
@@ -86,40 +103,42 @@ def parse_positive_int(value: str) -> int | None:
     return parsed if parsed > 0 else None
 
 
-def serialize_job(row: sqlite3.Row) -> dict:
+def serialize_job(row: Mapping) -> dict:
     return {
-        "id": row["id"],
+        "id": json_safe(row["id"]),
         "module_id": row["module_id"],
         "status": row["status"],
         "assemblers": json.loads(row["assemblers"]),
         "threads": row["threads"],
         "archive_available": data_file(row["archive_path"]) is not None,
         "sample": row["sample"],
-        "rerun_of": row["rerun_of"] if "rerun_of" in row.keys() else None,
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
-        "started_at": row["started_at"],
-        "completed_at": row["completed_at"],
+        "rerun_of": json_safe(row["rerun_of"]) if "rerun_of" in row.keys() else None,
+        "created_at": json_safe(row["created_at"]),
+        "updated_at": json_safe(row["updated_at"]),
+        "started_at": json_safe(row["started_at"]),
+        "completed_at": json_safe(row["completed_at"]),
         "attempt": column_value(row, "attempt") or 0,
-        "heartbeat_at": column_value(row, "heartbeat_at"),
+        "heartbeat_at": json_safe(column_value(row, "heartbeat_at")),
         "worker_id": column_value(row, "worker_id"),
-        "cancel_requested_at": column_value(row, "cancel_requested_at"),
-        "archived_at": column_value(row, "archived_at"),
+        "cancel_requested_at": json_safe(column_value(row, "cancel_requested_at")),
+        "archived_at": json_safe(column_value(row, "archived_at")),
         "process_group_id": column_value(row, "process_group_id"),
-        "process_started_at": column_value(row, "process_started_at"),
+        "process_started_at": json_safe(column_value(row, "process_started_at")),
         "error": row["error"],
     }
 
 
 def elapsed_seconds(
-    started_at: str | None,
-    completed_at: str | None,
+    started_at: str | datetime | None,
+    completed_at: str | datetime | None,
     current_time: datetime | None = None,
 ) -> int | None:
     if not started_at:
         return None
 
-    def parse_timestamp(value: str) -> datetime:
+    def parse_timestamp(value: str | datetime) -> datetime:
+        if isinstance(value, datetime):
+            return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 

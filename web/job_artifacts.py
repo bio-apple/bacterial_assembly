@@ -6,7 +6,7 @@ import csv
 import json
 import os
 import shutil
-import sqlite3
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from flask import abort, current_app
@@ -272,7 +272,7 @@ def load_fastp_documents(directories: list[Path]) -> list[dict]:
     return documents
 
 
-def input_facts(row: sqlite3.Row) -> list[dict]:
+def input_facts(row: Mapping) -> list[dict]:
     facts = []
     for role, key in (("R1", "input_r1"), ("R2", "input_r2")):
         item = {"role": role, "name": None, "bytes": None}

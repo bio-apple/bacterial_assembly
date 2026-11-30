@@ -1,9 +1,15 @@
-"""SQLite schema and migration helpers for the Web read model."""
+"""DEPRECATED (ADR 0029): legacy SQLite schema helpers.
+
+Not used at runtime. Kept only for ``web.migrate_sqlite_to_postgres`` and the legacy
+SQLite migration unit tests. PostgreSQL is the sole business database.
+"""
 
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+
+from web.storage_paths import relocate_file
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -114,16 +120,6 @@ def relocate_legacy_database(legacy: Path, database: Path) -> None:
         if sidecar.is_file():
             relocate_file(sidecar, Path(str(database) + suffix))
     relocate_file(legacy, database)
-
-
-def relocate_file(source: Path, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        source.replace(destination)
-    except OSError as error:
-        if error.errno != errno.EXDEV:
-            raise
-        shutil.move(str(source), str(destination))
 
 
 def ensure_cancellation_schema(db: sqlite3.Connection) -> None:

@@ -234,7 +234,6 @@ ensure_env_file() {
       -e "s|^ASSEMBLY_REPO=.*|ASSEMBLY_REPO=${REPO}|" \
       -e "s|^ASSEMBLY_DATA_ROOT=.*|ASSEMBLY_DATA_ROOT=${DATA_ROOT}|" \
       -e "s|^ASSEMBLY_USERS_FILE=.*|ASSEMBLY_USERS_FILE=${USERS_FILE}|" \
-      -e "s|^ASSEMBLY_SQLITE_PATH=.*|ASSEMBLY_SQLITE_PATH=${DATA_ROOT}/database/jobs.sqlite3|" \
       -e "s|^ASSEMBLY_VENV=.*|ASSEMBLY_VENV=${VENV}|" \
       -e "s|^ASSEMBLY_MAMBA_ENV=.*|ASSEMBLY_MAMBA_ENV=${MAMBA_ENV}|" \
       "${DEPLOY}/assembly.env.example" >"$ENV_FILE"
@@ -279,13 +278,21 @@ run_migrate() {
     PATH="${MAMBA_ENV}/bin:${VENV}/bin:${PATH}" \
     ASSEMBLY_DATA_ROOT="$ASSEMBLY_DATA_ROOT" \
     ASSEMBLY_USERS_FILE="$ASSEMBLY_USERS_FILE" \
-    ASSEMBLY_SQLITE_PATH="${ASSEMBLY_SQLITE_PATH:-}" \
     DATABASE_URL="$DATABASE_URL" \
     REDIS_URL="$REDIS_URL" \
     TASK_BACKEND="${TASK_BACKEND:-postgres_rq}" \
     TOOL_RUNTIME="${TOOL_RUNTIME:-docker}" \
     ASSEMBLY_WEB_SECRET="$ASSEMBLY_WEB_SECRET" \
     "${VENV}/bin/python" -m web.migrate_pg
+  if [[ -f "$USERS_FILE" ]]; then
+    info "Importing accounts from ${USERS_FILE} into PostgreSQL"
+    sudo -u "$SERVICE_USER" -E env \
+      PYTHONPATH="$REPO" \
+      PATH="${MAMBA_ENV}/bin:${VENV}/bin:${PATH}" \
+      ASSEMBLY_USERS_FILE="$USERS_FILE" \
+      DATABASE_URL="$DATABASE_URL" \
+      "${VENV}/bin/python" -m web.migrate_users_json --users "$USERS_FILE"
+  fi
 }
 
 install_units() {

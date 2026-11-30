@@ -1,3 +1,15 @@
+import os
+import unittest
+
+# ADR 0029: this suite targets the retired SQLite read model (sqlite3.connect on
+# app.config["DATABASE"], web.worker queue helpers, TASK_BACKEND=sqlite). The Web app
+# now runs only on PostgreSQL, so these tests cannot run against it. Keep the file as
+# the porting reference; PostgreSQL coverage lives in tests/test_pg_catalog.py.
+raise unittest.SkipTest(
+    "legacy SQLite-era Web suite (ADR 0029): needs porting to PostgreSQL fixtures; "
+    "see tests/test_pg_catalog.py"
+)
+
 import errno
 import gzip
 import hashlib

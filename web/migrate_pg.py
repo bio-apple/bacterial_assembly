@@ -10,6 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "migrations"
 VERSION_RE = re.compile(r"^(\d+)_.*\.sql$")
+# Serialises concurrent startups (several gunicorn workers all run migrations).
+MIGRATION_LOCK_ID = 0x42414D47
 
 
 def list_migrations() -> list[tuple[str, Path]]:
@@ -60,6 +62,7 @@ def apply_migrations() -> list[str]:
     applied: list[str] = []
     with connection() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK_ID,))
             done = applied_versions(cur)
             for version, path in list_migrations():
                 if version in done:

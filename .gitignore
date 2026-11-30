@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+deploy/.env
+deploy/users.json
+*.sqlite3
+.mamba/

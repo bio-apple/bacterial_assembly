@@ -7,8 +7,8 @@ free, or a write raises OSError with errno ENOSPC. Nothing invents one on a time
 
 import errno
 import shutil
-import sqlite3
 from pathlib import Path
+from typing import Any
 
 LOW_DISK_FREE_BYTES = 5 * 1024 ** 3
 
@@ -23,7 +23,7 @@ JOB_VERBS = {
 }
 
 
-def add_notice(db: sqlite3.Connection, owner: str, kind: str, message: str, job_id: str | None = None) -> None:
+def add_notice(db: Any, owner: str, kind: str, message: str, job_id: str | None = None) -> None:
     if not owner or not message:
         return
     db.execute(
@@ -32,14 +32,14 @@ def add_notice(db: sqlite3.Connection, owner: str, kind: str, message: str, job_
     )
 
 
-def note_job(db: sqlite3.Connection, owner: str, sample: str, job_id: str, kind: str) -> None:
+def note_job(db: Any, owner: str, sample: str, job_id: str, kind: str) -> None:
     verb = JOB_VERBS.get(kind)
     if verb is None:
         return
     add_notice(db, owner, kind, "{} {}".format(sample or "样本", verb), job_id)
 
 
-def note_disk(db: sqlite3.Connection, owner: str, sample: str | None = None, job_id: str | None = None) -> None:
+def note_disk(db: Any, owner: str, sample: str | None = None, job_id: str | None = None) -> None:
     message = "{} 存储空间不足".format(sample) if sample else "存储空间不足"
     add_notice(db, owner, "disk", message, job_id)
 

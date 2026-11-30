@@ -6,9 +6,7 @@ import errno
 import json
 import re
 import shutil
-import sqlite3
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import (
@@ -34,7 +32,7 @@ from web.analysis_task_intake import (
     insert_new_job_catalog,
     insert_rerun_job_catalog,
 )
-from web.db_sqlite import relocate_file
+from web.db_pg_compat import DatabaseError
 from web.errors import (
     FASTQ_CHECK_UNAVAILABLE,
     FASTQ_INVALID,
@@ -59,7 +57,7 @@ from web.notices import note_job
 from web.report_io import send_regular_report, store_report_files
 from web.reports import report_tsv
 from web.step_read_model import job_step_view
-from web.storage_paths import append_job_log, contained_path
+from web.storage_paths import append_job_log, contained_path, relocate_file
 from web.upload_io import (
     fastq_extension,
     session_directory,
@@ -282,7 +280,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             restore_staged_reads()
             discard_stored_files(stored_files, stored_dirs)
             return upload_value_error(error)
-        except sqlite3.Error:
+        except DatabaseError:
             restore_staged_reads()
             discard_stored_files(stored_files, stored_dirs)
             raise
@@ -319,66 +317,52 @@ def register_routes(bp: Blueprint, hooks) -> None:
             uuid.UUID(job_id)
         except ValueError:
             abort(404)
-        timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with connection() as db:
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                "SELECT * FROM jobs WHERE id = ? AND owner = ?",
-                (job_id, session["username"]),
-            ).fetchone()
-            if row is None:
-                abort(404)
-            status = row["status"]
-            if status in ("succeeded", "partial_success", "failed", "cancelled", "cancelling"):
-                return fail("cancel_rejected", "这个任务已经不能取消。", 409)
-            if status == "queued":
-                updated = db.execute(
-                    "UPDATE jobs SET status = 'cancelled', cancel_requested = 1, "
-                    "cancel_requested_at = ?, updated_at = ?, completed_at = ? "
-                    "WHERE id = ? AND owner = ? AND status = 'queued'",
-                    (timestamp, timestamp, timestamp, job_id, session["username"]),
-                )
-                if updated.rowcount == 1:
-                    note_job(db, row["owner"], row["sample"], job_id, "cancelled")
-                    try:
-                        append_job_log(
-                            contained_path(current_app.config["DATA_ROOT"], row["log_path"]),
-                            "STATUS: cancelled",
-                        )
-                    except ValueError:
-                        pass
-                    fresh = db.execute(
-                        "SELECT * FROM jobs WHERE id = ?", (job_id,)
-                    ).fetchone()
-                    try:
-                        from web.cancel import request_cancel
-
-                        request_cancel(job_id)
-                    except Exception:
-                        current_app.logger.exception("RQ cancel failed for %s", job_id)
-                    return jsonify(job=serialize_job(fresh)), 200
-                row = db.execute(
-                    "SELECT * FROM jobs WHERE id = ? AND owner = ?",
-                    (job_id, session["username"]),
-                ).fetchone()
-                status = row["status"] if row else None
-                if status in ("succeeded", "partial_success", "failed", "cancelled", "cancelling"):
-                    return fail("cancel_rejected", "这个任务已经不能取消。", 409)
-            updated = db.execute(
-                "UPDATE jobs SET cancel_requested = 1, cancel_requested_at = ?, updated_at = ? "
-                "WHERE id = ? AND owner = ? AND status = 'running'",
-                (timestamp, timestamp, job_id, session["username"]),
-            )
-            if updated.rowcount != 1:
-                return fail("cancel_rejected", "这个任务已经不能取消。", 409)
-            fresh = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        row = owned_job(job_id)
+        owner = session["username"]
+        if row["status"] in ("succeeded", "partial_success", "failed", "cancelled"):
+            return fail("cancel_rejected", "这个任务已经不能取消。", 409)
+        # PostgreSQL is authoritative: request_cancel locks the job row, moves it to
+        # cancelling, stops tool containers, and only then marks it cancelled.
         try:
             from web.cancel import request_cancel
 
-            request_cancel(job_id)
+            outcome = request_cancel(job_id, owner=owner)
         except Exception:
-            current_app.logger.exception("RQ cancel failed for %s", job_id)
-        return jsonify(job=serialize_job(fresh)), 202
+            current_app.logger.exception("Cancel failed for job %s", job_id)
+            return fail("cancel_failed", "取消请求没有成功，请稍后重试。", 500)
+        if outcome.status is None:
+            abort(404)
+        if not outcome.accepted:
+            return fail("cancel_rejected", "这个任务已经不能取消。", 409)
+        with connection() as db:
+            fresh = db.execute(
+                "SELECT * FROM jobs WHERE id = ? AND owner = ?", (job_id, owner)
+            ).fetchone()
+            if fresh is not None and fresh["status"] == "cancelled":
+                note_job(db, owner, fresh["sample"], job_id, "cancelled")
+        if fresh is None:
+            abort(404)
+        if fresh["status"] == "cancelled":
+            try:
+                append_job_log(
+                    contained_path(current_app.config["DATA_ROOT"], fresh["log_path"]),
+                    "STATUS: cancelled",
+                )
+            except ValueError:
+                pass
+        if not outcome.stopped:
+            message = "已请求取消，但分析容器没有停止，任务保持“取消中”。请稍后重试取消。"
+            return (
+                jsonify(
+                    code="cancel_incomplete",
+                    message=message,
+                    error=message,
+                    job=serialize_job(fresh),
+                ),
+                503,
+            )
+        status_code = 200 if outcome.previous_status == "queued" else 202
+        return jsonify(job=serialize_job(fresh)), status_code
 
     @bp.get("/jobs/<job_id>", endpoint="job_page")
     @login_required
@@ -584,7 +568,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             shutil.rmtree(job_dir, ignore_errors=True)
             current_app.logger.exception("Could not copy reads for a new analysis")
             return rerun_response({"error": "新任务没有保存成功，请检查磁盘空间。"}, 507)
-        except sqlite3.Error:
+        except DatabaseError:
             shutil.rmtree(job_dir, ignore_errors=True)
             raise
         try:

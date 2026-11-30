@@ -1,6 +1,6 @@
 # 宿主机部署
 
-Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用系统包或外部实例；仅六个生信工具使用 Docker 镜像（ADR 0020）。
+Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用系统包、外部实例，或仓库根目录 `docker compose up -d`（持久化卷）；仅六个生信工具使用 Docker 镜像（ADR 0020 / 0029）。
 
 ## 系统要求
 
@@ -65,12 +65,20 @@ sudo chmod 600 /etc/bacterial-assembly/assembly.env
 
 变量名与代码一致（`ASSEMBLY_WEB_SECRET`、`ASSEMBLY_DATA_ROOT`、`TASK_BACKEND=postgres_rq`、`TOOL_RUNTIME=docker` 等）。`ASSEMBLY_DATA_ROOT` 须为宿主机绝对路径（工具容器同路径 bind）。
 
-账号文件：
+账号在 PostgreSQL `users`。空库导入示例：
 
 ```bash
 sudo cp deploy/users.json.example /etc/bacterial-assembly/users.json
 sudo chmod 600 /etc/bacterial-assembly/users.json
 /opt/bacterial-assembly/.venv/bin/python web/password_hash.py   # 填入哈希
+```
+
+可选用 Compose 提供 PostgreSQL / Redis（默认宿主机端口 55432 / 56379）：
+
+```bash
+POSTGRES_PASSWORD='...' docker compose up -d
+# DATABASE_URL=postgresql://assembly:...@127.0.0.1:55432/assembly
+# REDIS_URL=redis://127.0.0.1:56379/0
 ```
 
 ## 6. 数据目录
@@ -83,6 +91,9 @@ sudo chmod 600 /etc/bacterial-assembly/users.json
 export $(sudo grep -v '^#' /etc/bacterial-assembly/assembly.env | xargs)
 export PYTHONPATH=/opt/bacterial-assembly
 /opt/bacterial-assembly/.venv/bin/python -m web.migrate_pg
+/opt/bacterial-assembly/.venv/bin/python -m web.migrate_users_json --users /etc/bacterial-assembly/users.json
+# 可选：从 jobs.sqlite3 文件导入
+# /opt/bacterial-assembly/.venv/bin/python -m web.migrate_sqlite_to_postgres --sqlite /path/to/jobs.sqlite3
 ```
 
 ## 8. Systemd

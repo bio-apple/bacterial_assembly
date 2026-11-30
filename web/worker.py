@@ -938,20 +938,13 @@ def cleanup_orphan_tool_containers(database: Path) -> None:
 
 
 def main() -> int:
-    app = create_app()
-    lock_path = app.config["DATA_ROOT"] / "worker.lock"
-    with lock_path.open("a+") as lock_file:
-        try:
-            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("Another job worker already holds the queue lock.", file=sys.stderr)
-            return 1
-        recover_interrupted_jobs(app.config["DATABASE"])
-        cleanup_orphan_tool_containers(app.config["DATABASE"])
-        print("Serial job worker started.", flush=True)
-        while True:
-            if not process_next_job(app):
-                time.sleep(1)
+    # Deprecated (ADR 0029): this serial SQLite worker has no PostgreSQL state machine.
+    print(
+        "web.worker (legacy SQLite worker) is retired. Run the RQ workers instead: "
+        "python -m web.rq_worker qc|assembly",
+        file=sys.stderr,
+    )
+    return 2
 
 
 if __name__ == "__main__":
