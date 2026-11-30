@@ -9,11 +9,34 @@ from datetime import datetime, timezone
 
 from scripts.pipeline_plan import planned_stages
 from web.pg import connection
-from web.steps import STEP_STATUSES, step_status
 
 logger = logging.getLogger(__name__)
 
+# Step statuses shown by the Web layer; PostgreSQL ``job_steps`` is the only store.
+STEP_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled", "skipped")
+# stage_record file states (waiting/running/done/failed) -> step status.
+FILE_STATUS = {
+    "waiting": "queued",
+    "running": "running",
+    "done": "succeeded",
+    "failed": "failed",
+}
+TERMINAL_JOBS = ("succeeded", "partial_success", "failed", "cancelled")
 _TERMINAL_STEP = frozenset({"succeeded", "failed", "cancelled", "skipped"})
+
+
+def step_status(file_state: str | None, job_status: str) -> str:
+    """Step status for a stage file state, reconciled with the job's final status."""
+    status = FILE_STATUS.get(file_state or "", "queued")
+    if job_status == "cancelled" and status in ("queued", "running"):
+        return "cancelled"
+    if job_status in TERMINAL_JOBS and status == "queued":
+        return "skipped"
+    if job_status == "partial_success" and status == "running":
+        return "failed"
+    if job_status in ("failed", "cancelled") and status == "running":
+        return "failed" if job_status == "failed" else "cancelled"
+    return status
 
 
 def load_recorded_steps(job_id: str, assemblers: list[str]) -> list[dict]:

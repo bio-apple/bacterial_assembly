@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import abort, current_app
 
 from web.host_monitor import format_bytes, snapshot
+from web.pg import json_safe
 from web.storage_paths import contained_path
 
 ASSEMBLERS = ("spades", "unicycler", "shovill", "megahit")
@@ -39,21 +38,6 @@ JOB_STATUS_LABELS = {
 
 def column_value(row: Mapping, name: str):
     return row[name] if name in row.keys() else None
-
-
-def json_safe(value):
-    """JSON-safe scalar: PostgreSQL returns datetime/UUID/Decimal objects."""
-    if isinstance(value, uuid.UUID):
-        return str(value)
-    if isinstance(value, datetime):
-        if value.tzinfo is not None:
-            value = value.astimezone(timezone.utc).replace(tzinfo=None)
-        return value.isoformat(timespec="milliseconds") + "Z"
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return int(value) if value == value.to_integral_value() else float(value)
-    return value
 
 
 def data_file(raw: str | None) -> Path | None:

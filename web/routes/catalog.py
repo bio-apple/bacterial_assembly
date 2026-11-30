@@ -37,6 +37,7 @@ from web.job_serialize import (
     serialize_job,
 )
 from web.modules import group_enabled_modules
+from web.pg import execute
 
 
 def register_routes(bp: Blueprint, hooks) -> None:
@@ -48,16 +49,19 @@ def register_routes(bp: Blueprint, hooks) -> None:
     def overview_jobs(owner: str) -> dict:
         modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
         with connection() as db:
-            count_rows = db.execute(
-                "SELECT status, COUNT(*) AS total FROM jobs WHERE owner = ? GROUP BY status",
+            count_rows = execute(
+                db,
+                "SELECT status, COUNT(*) AS total FROM jobs WHERE owner = %s GROUP BY status",
                 (owner,),
             ).fetchall()
-            recent_rows = db.execute(
-                "SELECT * FROM jobs WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 6",
+            recent_rows = execute(
+                db,
+                "SELECT * FROM jobs WHERE owner = %s ORDER BY created_at DESC, id DESC LIMIT 6",
                 (owner,),
             ).fetchall()
-            report_rows = db.execute(
-                "SELECT * FROM jobs WHERE owner = ? AND archive_path IS NOT NULL "
+            report_rows = execute(
+                db,
+                "SELECT * FROM jobs WHERE owner = %s AND archive_path IS NOT NULL "
                 "ORDER BY created_at DESC, id DESC LIMIT 5",
                 (owner,),
             ).fetchall()
@@ -88,13 +92,14 @@ def register_routes(bp: Blueprint, hooks) -> None:
 
     def module_usage(owner: str) -> dict:
         with connection() as db:
-            rows = db.execute(
+            rows = execute(
+                db,
                 "SELECT module_id, "
                 "COUNT(*) FILTER (WHERE status = 'queued') AS queued, "
                 "COUNT(*) FILTER (WHERE status = 'running') AS running, "
                 "COUNT(*) FILTER (WHERE status = 'cancelling') AS cancelling, "
                 "MAX(created_at) AS last_used_at "
-                "FROM jobs WHERE owner = ? GROUP BY module_id",
+                "FROM jobs WHERE owner = %s GROUP BY module_id",
                 (owner,),
             ).fetchall()
         return {
@@ -109,8 +114,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
 
     def owned_sample_names(owner: str) -> list[str]:
         with connection() as db:
-            rows = db.execute(
-                "SELECT name FROM samples WHERE owner = ? ORDER BY name",
+            rows = execute(
+                db,
+                "SELECT name FROM samples WHERE owner = %s ORDER BY name",
                 (owner,),
             ).fetchall()
         return [row["name"] for row in rows]
@@ -206,37 +212,40 @@ def register_routes(bp: Blueprint, hooks) -> None:
         filters = history_filters()
         page_size = 50
         owner = session["username"]
-        clauses = ["owner = ?"]
+        clauses = ["owner = %s"]
         params: list = [owner]
         if filters["sample"]:
-            clauses.append("strpos(sample, ?) > 0")
+            clauses.append("strpos(sample, %s) > 0")
             params.append(filters["sample"])
         if filters["module"]:
-            clauses.append("module_id = ?")
+            clauses.append("module_id = %s")
             params.append(filters["module"])
         if filters["status"]:
-            clauses.append("status = ?")
+            clauses.append("status = %s")
             params.append(filters["status"])
         if filters["start_date"]:
-            clauses.append("created_at >= ?")
+            clauses.append("created_at >= %s")
             params.append(filters["start"])
         if filters["end_date"]:
-            clauses.append("created_at < ?")
+            clauses.append("created_at < %s")
             params.append((filters["end_date"] + timedelta(days=1)).isoformat())
         where = " AND ".join(clauses)
         with connection() as db:
-            total_count = db.execute(
-                "SELECT COUNT(*) FROM jobs WHERE {}".format(where), tuple(params)
-            ).fetchone()[0]
+            total_count = execute(
+                db,
+                "SELECT COUNT(*) AS total FROM jobs WHERE {}".format(where), tuple(params)
+            ).fetchone()["total"]
             total_pages = max(1, (total_count + page_size - 1) // page_size)
             page = min(page, total_pages)
-            rows = db.execute(
-                "SELECT * FROM jobs WHERE {} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?".format(where),
+            rows = execute(
+                db,
+                "SELECT * FROM jobs WHERE {} ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s".format(where),
                 tuple(params + [page_size, (page - 1) * page_size]),
             ).fetchall()
-            comparable_rows = db.execute(
+            comparable_rows = execute(
+                db,
                 "SELECT id, sample, status, output_dir, created_at FROM jobs "
-                "WHERE owner = ? AND status IN ('succeeded', 'partial_success', 'failed', 'cancelled') "
+                "WHERE owner = %s AND status IN ('succeeded', 'partial_success', 'failed', 'cancelled') "
                 "ORDER BY created_at DESC, id DESC",
                 (owner,),
             ).fetchall()
@@ -304,10 +313,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
     @login_required
     def list_jobs():
         with connection() as db:
-            rows = db.execute(
+            rows = execute(
+                db,
                 "SELECT id, module_id, status, assemblers, threads, sample, archive_path, created_at, "
                 "updated_at, started_at, completed_at, error "
-                "FROM jobs WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 100",
+                "FROM jobs WHERE owner = %s ORDER BY created_at DESC, id DESC LIMIT 100",
                 (session["username"],),
             ).fetchall()
         return jsonify(jobs=[serialize_job(row) for row in rows])

@@ -1,61 +1,61 @@
-"""Unit tests for the PostgreSQL compat layer and PG-only defaults (no database needed)."""
+"""Unit tests for the web.pg helpers and PG-only defaults (no database needed)."""
 
+import json
 import os
+import re
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
-from web.db_pg_compat import PgRow, json_safe, translate_sql
+from web.pg import json_dict_row, json_safe
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-class TranslateSqlTests(unittest.TestCase):
-    def test_question_marks_become_percent_s(self):
-        self.assertEqual(
-            translate_sql("SELECT * FROM jobs WHERE id = ? AND owner = ?"),
-            "SELECT * FROM jobs WHERE id = %s AND owner = %s",
-        )
-
-    def test_literal_question_mark_in_string_and_double_question_mark(self):
-        self.assertEqual(translate_sql("SELECT 'a?b', ?"), "SELECT 'a?b', %s")
-        self.assertEqual(translate_sql("SELECT data ?? 'k'"), "SELECT data ? 'k'")
-
-    def test_percent_is_escaped(self):
-        self.assertEqual(
-            translate_sql("SELECT * FROM t WHERE name LIKE '%x' AND a = ?"),
-            "SELECT * FROM t WHERE name LIKE '%%x' AND a = %s",
-        )
-
-    def test_strftime_now_becomes_now(self):
-        sql = "UPDATE notices SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
-        self.assertEqual(
-            translate_sql(sql), "UPDATE notices SET read_at = NOW() WHERE id = %s"
-        )
-
-    def test_instr_becomes_strpos(self):
-        self.assertEqual(
-            translate_sql("SELECT 1 WHERE instr(sample, ?) > 0"),
-            "SELECT 1 WHERE strpos(sample, %s) > 0",
-        )
-
-    def test_begin_immediate_is_noop(self):
-        self.assertIsNone(translate_sql("BEGIN IMMEDIATE"))
-        self.assertIsNone(translate_sql("  begin  "))
-
-
-class RowTests(unittest.TestCase):
-    def test_row_supports_name_index_and_keys(self):
-        row = PgRow([("id", "a"), ("total", 3)])
-        self.assertEqual(row["id"], "a")
-        self.assertEqual(row[1], 3)
-        self.assertEqual(list(row.keys()), ["id", "total"])
-        self.assertIn("id", row.keys())
-
+class JsonSafeTests(unittest.TestCase):
     def test_json_safe_coerces_uuid_datetime_decimal(self):
         value = uuid.uuid4()
         self.assertEqual(json_safe(value), str(value))
         stamp = datetime(2026, 1, 2, 3, 4, 5, 123000, tzinfo=timezone(timedelta(hours=8)))
         self.assertEqual(json_safe(stamp), "2026-01-01T19:04:05.123Z")
+
+    def test_json_dict_row_returns_plain_dict_with_safe_values(self):
+        class Column:
+            def __init__(self, name):
+                self.name = name
+
+        class Cursor:
+            description = [Column("id"), Column("n")]
+
+        value = uuid.uuid4()
+        row = json_dict_row(Cursor())((value, 3))
+        self.assertIs(type(row), dict)
+        self.assertEqual(row, {"id": str(value), "n": 3})
+
+
+class SingleAccessLayerTests(unittest.TestCase):
+    def test_removed_modules_are_not_importable_or_referenced(self):
+        for name in ("db_pg_compat", "worker", "steps"):
+            self.assertFalse((ROOT / "web" / (name + ".py")).exists(), name)
+        pattern = re.compile(r"web\.(db_pg_compat|worker|steps)\b|from web import (worker|steps)")
+        offenders = []
+        for folder in ("web", "scripts"):
+            for path in (ROOT / folder).rglob("*.py"):
+                if pattern.search(path.read_text(encoding="utf-8")):
+                    offenders.append(str(path.relative_to(ROOT)))
+        self.assertEqual(offenders, [])
+
+    def test_web_sql_uses_percent_s_placeholders(self):
+        offenders = []
+        for path in (ROOT / "web").rglob("*.py"):
+            if path.name in ("db_sqlite.py", "migrate_sqlite_to_postgres.py"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"(?:=|>=|<=|LIMIT|OFFSET|VALUES \() \?[ ,)\"]", text):
+                offenders.append(path.name)
+        self.assertEqual(offenders, [])
 
 
 class SerializeJobTests(unittest.TestCase):

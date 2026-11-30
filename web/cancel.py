@@ -30,6 +30,9 @@ class CancelOutcome:
     accepted: bool  # False when the job is missing or not in a cancellable state
     stopped: bool  # tool containers verified stopped (or not applicable)
     error: str | None = None
+    owner: str | None = None
+    sample: str | None = None
+    notice_kind: str | None = None  # e.g. "cancelled" when the route should note_job
 
 
 def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
@@ -39,19 +42,25 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
     Pending/queued steps are cancelled immediately (they never started); running
     steps are only marked cancelled after the containers are verified stopped.
     Pass ``owner`` to restrict the request to that owner's job.
+    When status becomes ``cancelled``, ``notice_kind`` is ``cancelled`` so the
+    HTTP route can write the lab notice without re-deriving cancel semantics.
     """
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT status, owner FROM jobs WHERE id = %s FOR UPDATE",
+                "SELECT status, owner, sample FROM jobs WHERE id = %s FOR UPDATE",
                 (job_id,),
             )
             row = cur.fetchone()
             if row is None or (owner is not None and row["owner"] != owner):
                 return CancelOutcome(None, None, False, False, "job not found")
             previous = row["status"]
+            job_owner = row["owner"]
+            sample = row["sample"]
             if previous not in CANCELLABLE_STATUSES:
-                return CancelOutcome(previous, previous, False, True, None)
+                return CancelOutcome(
+                    previous, previous, False, True, None, job_owner, sample, None
+                )
             now = utc_now()
             cur.execute(
                 """
@@ -93,7 +102,9 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
                     (message, now, job_id),
                 )
                 logger.error("cancel incomplete job=%s: %s", job_id, message)
-                return CancelOutcome("cancelling", previous, True, False, message)
+                return CancelOutcome(
+                    "cancelling", previous, True, False, message, job_owner, sample, None
+                )
             cur.execute(
                 """
                 UPDATE job_steps
@@ -118,8 +129,12 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
             )
             cur.execute("SELECT status FROM jobs WHERE id = %s", (job_id,))
             final = cur.fetchone()
-    logger.info("cancel finished job=%s status=%s", job_id, final and final["status"])
-    return CancelOutcome(final["status"] if final else None, previous, True, True, None)
+    final_status = final["status"] if final else None
+    notice = "cancelled" if final_status == "cancelled" else None
+    logger.info("cancel finished job=%s status=%s", job_id, final_status)
+    return CancelOutcome(
+        final_status, previous, True, True, None, job_owner, sample, notice
+    )
 
 
 def _stop_containers(job_id: str) -> tuple[bool, str | None]:

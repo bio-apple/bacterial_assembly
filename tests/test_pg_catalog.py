@@ -37,7 +37,7 @@ from web.analysis_task_intake import (
     insert_rerun_job_catalog,
     reuse_or_create_sample,
 )
-from web.db_pg_compat import IntegrityError, connection
+from web.pg import IntegrityError, connection, execute
 from web.job_serialize import serialize_job
 from web.job_submit import compensate_failed_enqueue
 from web.migrate_pg import apply_migrations
@@ -120,30 +120,33 @@ class PgCatalogBase(unittest.TestCase):
 
 
 class CatalogIntakeTests(PgCatalogBase):
-    def test_intake_creates_sample_batch_job_and_lists_through_compat(self):
+    def test_intake_creates_sample_batch_job_and_lists_through_pg_execute(self):
         job_id = self.new_job(plan=False)
         with connection() as db:
-            row = db.execute(
-                "SELECT * FROM jobs WHERE id = ? AND owner = ?", (job_id, self.owner)
+            row = execute(
+                db,
+                "SELECT * FROM jobs WHERE id = %s AND owner = %s", (job_id, self.owner)
             ).fetchone()
             self.assertIsNotNone(row)
             self.assertEqual(row["status"], "queued")
             self.assertIs(row["spades_careful"], True)
             self.assertEqual(row["id"], job_id)  # UUID comes back as str
-            self.assertEqual(row[0], row["id"])  # positional access still works
             self.assertEqual(
-                db.execute(
-                    "SELECT COUNT(*) FROM samples WHERE owner = ?", (self.owner,)
-                ).fetchone()[0],
+                execute(
+                    db,
+                    "SELECT COUNT(*) AS total FROM samples WHERE owner = %s", (self.owner,)
+                ).fetchone()["total"],
                 1,
             )
-            batch = db.execute(
-                "SELECT r1_filename FROM sequencing_batches WHERE owner = ? AND sample_id = ?",
+            batch = execute(
+                db,
+                "SELECT r1_filename FROM sequencing_batches WHERE owner = %s AND sample_id = %s",
                 (self.owner, row["sample_id"]),
             ).fetchone()
             self.assertEqual(batch["r1_filename"], "a_R1.fastq.gz")
-            notices = db.execute(
-                "SELECT kind FROM notices WHERE owner = ?", (self.owner,)
+            notices = execute(
+                db,
+                "SELECT kind FROM notices WHERE owner = %s", (self.owner,)
             ).fetchall()
             self.assertEqual([item["kind"] for item in notices], ["submitted"])
         payload = serialize_job(row)
@@ -156,15 +159,16 @@ class CatalogIntakeTests(PgCatalogBase):
             second = reuse_or_create_sample(db, self.owner, "same")
             self.assertEqual(first, second)
             # Transaction must still be usable after the conflict path.
-            self.assertEqual(db.execute("SELECT 1 AS one").fetchone()["one"], 1)
+            self.assertEqual(execute(db, "SELECT 1 AS one").fetchone()["one"], 1)
 
     def test_unique_violation_maps_to_shared_integrity_error(self):
         with connection() as db:
             sample_id = reuse_or_create_sample(db, self.owner, "dup")
         with self.assertRaises(IntegrityError):
             with connection() as db:
-                db.execute(
-                    "INSERT INTO samples (id, owner, name) VALUES (?, ?, ?)",
+                execute(
+                    db,
+                    "INSERT INTO samples (id, owner, name) VALUES (%s, %s, %s)",
                     (str(uuid.uuid4()), self.owner, "dup"),
                 )
         with connection() as db:
@@ -175,10 +179,11 @@ class CatalogIntakeTests(PgCatalogBase):
         with connection() as db:
             for role in ("r1", "r2"):
                 upload_id = str(uuid.uuid4())
-                db.execute(
+                execute(
+                    db,
                     "INSERT INTO uploads (id, owner, role, filename, size, chunk_size, "
                     "chunk_count, sha256, status, assembled_path) "
-                    "VALUES (?, ?, ?, ?, 4, 4, 1, ?, 'completed', ?)",
+                    "VALUES (%s, %s, %s, %s, 4, 4, 1, %s, 'completed', %s)",
                     (upload_id, self.owner, role, role + ".fastq", "a" * 64, "/x/" + role),
                 )
                 uploads.append({"id": upload_id})
@@ -204,8 +209,9 @@ class CatalogIntakeTests(PgCatalogBase):
         with connection() as db:
             statuses = {
                 row["status"]
-                for row in db.execute(
-                    "SELECT status FROM uploads WHERE owner = ?", (self.owner,)
+                for row in execute(
+                    db,
+                    "SELECT status FROM uploads WHERE owner = %s", (self.owner,)
                 ).fetchall()
             }
         self.assertEqual(statuses, {"consumed"})
@@ -234,7 +240,7 @@ class CatalogIntakeTests(PgCatalogBase):
         self.assertIsNone(self.job_row(job_id))
         with connection() as db:
             self.assertEqual(
-                db.execute("SELECT COUNT(*) FROM samples WHERE owner = ?", (self.owner,)).fetchone()[0],
+                execute(db, "SELECT COUNT(*) AS total FROM samples WHERE owner = %s", (self.owner,)).fetchone()["total"],
                 0,
             )
 
@@ -242,7 +248,7 @@ class CatalogIntakeTests(PgCatalogBase):
         source_id = self.new_job(plan=False)
         new_id = str(uuid.uuid4())
         with connection() as db:
-            source = db.execute("SELECT * FROM jobs WHERE id = ?", (source_id,)).fetchone()
+            source = execute(db, "SELECT * FROM jobs WHERE id = %s", (source_id,)).fetchone()
             insert_rerun_job_catalog(
                 db,
                 owner=self.owner,
@@ -262,30 +268,34 @@ class CatalogIntakeTests(PgCatalogBase):
         second = self.new_job(sample="beta_two", plan=False)
         self.set_status(second, "running")
         with connection() as db:
-            rows = db.execute(
-                "SELECT id FROM jobs WHERE owner = ? AND instr(sample, ?) > 0 "
-                "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            rows = execute(
+                db,
+                "SELECT id FROM jobs WHERE owner = %s AND strpos(sample, %s) > 0 "
+                "ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
                 (self.owner, "alpha", 10, 0),
             ).fetchall()
             self.assertEqual([row["id"] for row in rows], [first])
-            ordered = db.execute(
-                "SELECT id FROM jobs WHERE owner = ? ORDER BY created_at DESC, id DESC",
+            ordered = execute(
+                db,
+                "SELECT id FROM jobs WHERE owner = %s ORDER BY created_at DESC, id DESC",
                 (self.owner,),
             ).fetchall()
             self.assertEqual([row["id"] for row in ordered], [second, first])
-            usage = db.execute(
+            usage = execute(
+                db,
                 "SELECT module_id, "
                 "COUNT(*) FILTER (WHERE status = 'queued') AS queued, "
                 "COUNT(*) FILTER (WHERE status = 'running') AS running, "
-                "MAX(created_at) AS last_used_at FROM jobs WHERE owner = ? GROUP BY module_id",
+                "MAX(created_at) AS last_used_at FROM jobs WHERE owner = %s GROUP BY module_id",
                 (self.owner,),
             ).fetchone()
             self.assertEqual((usage["queued"], usage["running"]), (1, 1))
             self.assertIsInstance(usage["last_used_at"], str)
-            filtered = db.execute(
-                "SELECT COUNT(*) FROM jobs WHERE owner = ? AND created_at >= ? AND created_at < ?",
+            filtered = execute(
+                db,
+                "SELECT COUNT(*) AS total FROM jobs WHERE owner = %s AND created_at >= %s AND created_at < %s",
                 (self.owner, "2000-01-01", "2999-01-01"),
-            ).fetchone()[0]
+            ).fetchone()["total"]
             self.assertEqual(filtered, 2)
 
     def test_compensate_failed_enqueue_marks_postgres_failed(self):
@@ -446,6 +456,37 @@ class FlaskPostgresTests(PgCatalogBase):
         filtered = self.client.get("/history?sample=visible")
         self.assertIn(b"visible_sample", filtered.data)
         self.assertEqual(self.client.get("/api/jobs/not-a-uuid").status_code, 404)
+
+    def test_job_page_and_status_api_link_sample_and_batch(self):
+        job_id = self.new_job(sample="linked_sample")
+        page = self.client.get("/jobs/{}".format(job_id))
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.client.get("/jobs/{}".format(uuid.uuid4())).status_code, 404)
+        payload = self.client.get("/api/jobs/{}".format(job_id)).json["job"]
+        self.assertEqual(payload["detail"]["sample_name"], "linked_sample")
+        self.assertEqual(payload["detail"]["batch"]["r1_filename"], "a_R1.fastq.gz")
+
+    def test_upload_session_is_written_and_read_through_web_pg(self):
+        created = self.client.post(
+            "/api/uploads",
+            json={"filename": "reads_R1.fastq", "size": 4, "role": "r1"},
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        upload = created.json["upload"]
+        status = self.client.get("/api/uploads/{}".format(upload["id"]))
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.json["upload"]["status"], "pending")
+        chunk = self.client.put(
+            "/api/uploads/{}/chunks/0".format(upload["id"]),
+            data=b"ACGT",
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(chunk.status_code, 200, chunk.data)
+        self.assertEqual(chunk.json["upload"]["status"], "uploading")
+        self.assertEqual(
+            self.client.get("/api/uploads/{}".format(uuid.uuid4())).status_code, 404
+        )
 
     def test_notices_api_uses_postgres(self):
         self.new_job(sample="noticed")

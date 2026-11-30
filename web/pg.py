@@ -4,8 +4,23 @@ from __future__ import annotations
 
 import os
 import threading
+import uuid
 from contextlib import contextmanager
-from typing import Iterator
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from typing import Any, Iterator, Sequence
+
+try:
+    import psycopg as _psycopg_module
+except ImportError as error:  # pragma: no cover - requirements-web.txt installs it
+    raise RuntimeError(
+        "psycopg is required for PostgreSQL access; pip install 'psycopg[binary]'"
+    ) from error
+
+# Exception aliases so callers do not import psycopg directly.
+DatabaseError = _psycopg_module.Error
+IntegrityError = _psycopg_module.IntegrityError
+UniqueViolation = _psycopg_module.errors.UniqueViolation
 
 _POOL_LOCK = threading.Lock()
 _pool = None
@@ -133,3 +148,45 @@ def cursor(**kwargs) -> Iterator:
     with connection(**kwargs) as conn:
         with conn.cursor() as cur:
             yield cur
+
+
+def json_safe(value: Any) -> Any:
+    """JSON-safe scalar: PostgreSQL returns UUID/datetime/Decimal objects."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value.isoformat(timespec="milliseconds") + "Z"
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, memoryview):
+        return bytes(value)
+    return value
+
+
+def json_dict_row(cursor):
+    """Row factory: plain ``dict`` rows whose scalars are already JSON-safe."""
+    names = [column.name for column in (cursor.description or [])]
+
+    def make_row(values: Sequence[Any]) -> dict:
+        return dict(zip(names, (json_safe(value) for value in values)))
+
+    return make_row
+
+
+def execute(conn, sql: str, params: Sequence[Any] | None = None):
+    """Run ``sql`` (``%s`` placeholders) on ``conn`` and return the cursor.
+
+    Rows are ``dict`` objects with JSON-safe scalars (UUID -> str, datetime -> UTC
+    ISO-8601). The caller's ``connection()`` context owns commit and rollback.
+    """
+    cur = conn.cursor(row_factory=json_dict_row)
+    try:
+        cur.execute(sql, tuple(params) if params is not None else ())
+    except Exception:
+        cur.close()
+        raise
+    return cur

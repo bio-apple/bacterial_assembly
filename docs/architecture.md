@@ -58,8 +58,11 @@ Flask / API
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
 | 任务取消 | `web/cancel.request_cancel` |
 | 步骤读模型 | `web/step_read_model.py` |
-| Web catalog 适配 | `web/db_pg_compat.py` |
+| PostgreSQL 访问 | `web/pg.py`（`%s` 占位符；`connection` / `execute`） |
+| 步骤状态词汇 | `web/step_read_model.py` |
 | 账号 | `web/users_store.py` |
+| 任务归属 | `web/ownership.py` |
+| HTTP 错误助手 | `web/http_errors.py` |
 | 发布 / 归档 | `web/job_publish.py` |
 | 路径解析 | `web/job_paths.py` |
 | 工具容器 | `scripts/docker_executor.py` |

@@ -16,6 +16,7 @@ from web.job_artifacts import (
     fastp_html_file,
 )
 from web.job_serialize import JOB_STATUS_LABELS, column_value
+from web.pg import execute
 from web.reports import assemble_report_model, qc_sheet, resource_lines, result_sources_present, selected_assemblers
 from web.step_read_model import job_step_view
 
@@ -27,16 +28,18 @@ def linked_sample(connection: Callable[[], ContextManager], row: Mapping) -> tup
     batch = None
     with connection() as db:
         if sample_id:
-            found = db.execute(
-                "SELECT name FROM samples WHERE id = ? AND owner = ?",
+            found = execute(
+                db,
+                "SELECT name FROM samples WHERE id = %s AND owner = %s",
                 (sample_id, row["owner"]),
             ).fetchone()
             if found:
                 sample_name = found["name"]
         if sample_id and batch_id:
-            found_batch = db.execute(
+            found_batch = execute(
+                db,
                 "SELECT r1_filename, r2_filename, r1_sha256, r2_sha256 "
-                "FROM sequencing_batches WHERE id = ? AND owner = ? AND sample_id = ?",
+                "FROM sequencing_batches WHERE id = %s AND owner = %s AND sample_id = %s",
                 (batch_id, row["owner"], sample_id),
             ).fetchone()
             if found_batch:

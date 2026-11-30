@@ -11,6 +11,7 @@ from typing import Any
 
 from web.modules import BACTERIAL_ASSEMBLY_MODULE_ID
 from web.notices import note_job
+from web.pg import execute
 
 
 def discard_stored_files(files: list[Path], directories: list[Path]) -> None:
@@ -33,8 +34,9 @@ def checksum_or_none(value) -> str | None:
 
 
 def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
-    existing = db.execute(
-        "SELECT id FROM samples WHERE owner = ? AND name = ?",
+    existing = execute(
+        db,
+        "SELECT id FROM samples WHERE owner = %s AND name = %s",
         (owner, name),
     ).fetchone()
     if existing:
@@ -42,15 +44,17 @@ def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
     sample_id = str(uuid.uuid4())
     # A concurrent insert hits UNIQUE (owner, name); DO NOTHING keeps the surrounding
     # PostgreSQL transaction usable (an IntegrityError would abort it).
-    inserted = db.execute(
-        "INSERT INTO samples (id, owner, name) VALUES (?, ?, ?) "
+    inserted = execute(
+        db,
+        "INSERT INTO samples (id, owner, name) VALUES (%s, %s, %s) "
         "ON CONFLICT (owner, name) DO NOTHING",
         (sample_id, owner, name),
     )
     if inserted.rowcount == 1:
         return sample_id
-    existing = db.execute(
-        "SELECT id FROM samples WHERE owner = ? AND name = ?",
+    existing = execute(
+        db,
+        "SELECT id FROM samples WHERE owner = %s AND name = %s",
         (owner, name),
     ).fetchone()
     if existing is None:
@@ -77,9 +81,10 @@ def insert_new_job_catalog(
 ) -> None:
     sample_id = reuse_or_create_sample(db, owner, sample)
     batch_id = str(uuid.uuid4())
-    db.execute(
+    execute(
+        db,
         "INSERT INTO sequencing_batches (id, owner, sample_id, r1_filename, "
-        "r2_filename, r1_sha256, r2_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "r2_filename, r1_sha256, r2_sha256) VALUES (%s, %s, %s, %s, %s, %s, %s)",
         (
             batch_id,
             owner,
@@ -90,11 +95,12 @@ def insert_new_job_catalog(
             original_sha[1],
         ),
     )
-    db.execute(
+    execute(
+        db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
         "sample, spades_kmers, spades_careful, input_r1, input_r2, "
         "output_dir, log_path, sample_id, sequencing_batch_id) "
-        "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             job_id,
             owner,
@@ -114,10 +120,11 @@ def insert_new_job_catalog(
     )
     if claimed:
         for upload, destination in zip(claimed, input_paths):
-            cursor = db.execute(
-                "UPDATE uploads SET status = 'consumed', assembled_path = ?, "
+            cursor = execute(
+                db,
+                "UPDATE uploads SET status = 'consumed', assembled_path = %s, "
                 "updated_at = NOW() "
-                "WHERE id = ? AND owner = ? AND status = 'completed'",
+                "WHERE id = %s AND owner = %s AND status = 'completed'",
                 (str(destination), upload["id"], owner),
             )
             if cursor.rowcount != 1:
@@ -140,11 +147,12 @@ def insert_rerun_job_catalog(
 
     kept_sample_id = column_value(source_row, "sample_id")
     kept_batch_id = column_value(source_row, "sequencing_batch_id")
-    db.execute(
+    execute(
+        db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
         "sample, spades_kmers, spades_careful, input_r1, input_r2, "
         "output_dir, log_path, rerun_of, sample_id, sequencing_batch_id) "
-        "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             new_id,
             owner,

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import errno
 import hashlib
 import hmac
 import os
@@ -8,7 +7,6 @@ import secrets
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
 from collections.abc import Mapping
 from functools import wraps
 from pathlib import Path, PurePosixPath
@@ -30,22 +28,20 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash
 from web.errors import (
-    DISK_FULL,
     FASTQ_CHECK_UNAVAILABLE,
-    FASTQ_EMPTY,
     FASTQ_INVALID,
     FASTQ_RECORDS,
     INTERNAL,
     PARAMETER_KMER,
     PARAMETER_THREADS,
     RESOURCE_START,
-    UPLOAD_FAILED,
     parameter_message,
 )
-from web.db_pg_compat import DatabaseError, connection as pg_connection
+from web.pg import connection as pg_connection, execute as pg_execute
 from web.fastq_check import FastqCheckUnavailable, FastqRecordError
+from web.http_errors import fail, storage_error, upload_value_error
 from web.modules import ANALYSIS_MODULES
-from web.notices import note_disk
+from web.ownership import load_owned_upload, owned_job, require_completed_upload
 from web.job_serialize import elapsed_seconds, format_duration
 from web.storage_paths import contained_path, is_inside
 from web.upload_io import (
@@ -207,41 +203,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             }.get(request.endpoint, "modules"),
         }
 
-    @contextmanager
-    def connection():
-        with pg_connection() as db:
-            yield db
-
-    def fail(code: str, message: str, status: int):
-        return jsonify(code=code, message=message, error=message), status
-
-    def storage_error(error: OSError, log_message: str):
-        app.logger.exception(log_message)
-        if error.errno == errno.ENOSPC:
-            owner = session.get("username")
-            if owner:
-                try:
-                    with connection() as db:
-                        note_disk(db, owner)
-                except DatabaseError:
-                    app.logger.exception("Could not record disk notice")
-            return fail("disk_full", DISK_FULL, 507)
-        return fail("upload_failed", UPLOAD_FAILED, 507)
-
-    def upload_value_error(error: ValueError):
-        text = str(error)
-        if "不能开始分析" in text:
-            return fail("upload_incomplete", text, 400)
-        if "分片" in text:
-            return fail("upload_failed", "文件上传错误。{}".format(text), 400)
-        if any(
-            phrase in text
-            for phrase in ("记录无法通过检查", "数量不一致", "read 编号", "gzip")
-        ):
-            return fail("fastq_invalid", text, 400)
-        if "empty" in text.lower() or "FASTQ" in text:
-            return fail("fastq_invalid", FASTQ_EMPTY, 400)
-        return fail("upload_invalid", text, 400)
+    connection = pg_connection
 
     def csrf_token() -> str:
         token = session.get("csrf_token")
@@ -266,20 +228,6 @@ def create_app(test_config: dict | None = None) -> Flask:
             return view(*args, **kwargs)
 
         return wrapped
-
-    def owned_job(job_id: str) -> Mapping:
-        try:
-            uuid.UUID(job_id)
-        except ValueError:
-            abort(404)
-        with connection() as db:
-            row = db.execute(
-                "SELECT * FROM jobs WHERE id = ? AND owner = ?",
-                (job_id, session["username"]),
-            ).fetchone()
-        if row is None:
-            abort(404)
-        return row
 
     @app.get("/login")
     def login():
@@ -322,38 +270,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         session.clear()
         return redirect(url_for("login"))
 
-    def load_owned_upload(upload_id: str):
-        try:
-            canonical = str(uuid.UUID(str(upload_id)))
-        except (TypeError, ValueError, AttributeError):
-            return None
-        with connection() as db:
-            return db.execute(
-                "SELECT * FROM uploads WHERE id = ? AND owner = ?",
-                (canonical, session["username"]),
-            ).fetchone()
-
-    def require_completed_upload(upload_id: str) -> Mapping:
-        row = load_owned_upload(upload_id)
-        if row is None:
-            raise LookupError("找不到对应的上传。")
-        verified = (
-            row["status"] == "completed"
-            and row["sha256"]
-            and re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
-            and valid_fastq_filename(row["filename"])
-        )
-        if not verified:
-            raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
-        try:
-            validated_dir = app.config["UPLOAD_VALIDATED"] / str(uuid.UUID(str(row["id"])))
-            assembled = contained_path(validated_dir, row["assembled_path"] or "")
-        except (OSError, ValueError, LookupError):
-            raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
-        if not assembled.is_file() or assembled.stat().st_size != row["size"]:
-            raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
-        return row
-
     def upload_payload(row: Mapping) -> dict:
         try:
             received = received_indexes(app.config["STAGING_ROOT"], row)
@@ -390,15 +306,17 @@ def create_app(test_config: dict | None = None) -> Flask:
     def list_notices():
         owner = session["username"]
         with connection() as db:
-            rows = db.execute(
+            rows = pg_execute(
+                db,
                 "SELECT id, job_id, kind, message, created_at, read_at FROM notices "
-                "WHERE owner = ? ORDER BY id DESC LIMIT 40",
+                "WHERE owner = %s ORDER BY id DESC LIMIT 40",
                 (owner,),
             ).fetchall()
-            unread = db.execute(
-                "SELECT COUNT(*) FROM notices WHERE owner = ? AND read_at IS NULL",
+            unread = pg_execute(
+                db,
+                "SELECT COUNT(*) AS unread FROM notices WHERE owner = %s AND read_at IS NULL",
                 (owner,),
-            ).fetchone()[0]
+            ).fetchone()["unread"]
         return jsonify(
             unread=unread,
             notices=[
@@ -420,9 +338,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     def read_notices():
         require_csrf()
         with connection() as db:
-            db.execute(
+            pg_execute(
+                db,
                 "UPDATE notices SET read_at = NOW() "
-                "WHERE owner = ? AND read_at IS NULL",
+                "WHERE owner = %s AND read_at IS NULL",
                 (session["username"],),
             )
         return jsonify(ok=True)

@@ -1,10 +1,12 @@
 import os
 import unittest
 
-# ADR 0029: this suite targets the retired SQLite read model (sqlite3.connect on
-# app.config["DATABASE"], web.worker queue helpers, TASK_BACKEND=sqlite). The Web app
-# now runs only on PostgreSQL, so these tests cannot run against it. Keep the file as
-# the porting reference; PostgreSQL coverage lives in tests/test_pg_catalog.py.
+# ADR 0029: this suite targets a SQLite read model (sqlite3.connect on
+# app.config["DATABASE"], an in-process queue worker, TASK_BACKEND=sqlite). The Web app
+# runs only on PostgreSQL and RQ step workers, so these tests cannot run against it.
+# The file is kept as a porting reference; PostgreSQL coverage lives in
+# tests/test_pg_catalog.py. Names such as process_next_job and persist_job_steps
+# below refer to that retired worker and are not importable.
 raise unittest.SkipTest(
     "legacy SQLite-era Web suite (ADR 0029): needs porting to PostgreSQL fixtures; "
     "see tests/test_pg_catalog.py"
@@ -52,15 +54,6 @@ from scripts.common import cpu_share
 from web.app import SCHEMA, create_app, elapsed_seconds, format_duration
 from web.errors import explain_job_failure
 from web.fastq_check import records_accepted
-from web.worker import (
-    claim_next_job,
-    process_next_job,
-    publish_directory,
-    read_process,
-    recover_interrupted_jobs,
-    stop_process_group,
-    transition_job,
-)
 
 
 class WebWorkbenchTests(unittest.TestCase):

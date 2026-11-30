@@ -15,10 +15,11 @@
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发 |
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |
 | `web/rq_jobs.py` | RQ 领取、资源环境变量 |
-| `web/db_pg_compat.py` | Web catalog 的 `?` 占位符适配 |
-| `web/pg.py` | 连接池 |
+| `web/pg.py` | 唯一 PostgreSQL 适配器：连接池、`execute`、`DatabaseError` / `IntegrityError`、`json_safe` |
 | `web/step_read_model.py` | 任务页步骤列表 |
 | `web/users_store.py` | 账号读写 PostgreSQL |
+| `web/ownership.py` | 任务归属与可分析上传校验 |
+| `web/http_errors.py` | JSON 错误助手 |
 | `web/runtime_config.py` | 启动期环境校验与 Docker 钩子 |
 | `web/job_publish.py` | work→output 发布与 tar 归档 |
 | `web/job_paths.py` | work / stages / outcome 路径 |

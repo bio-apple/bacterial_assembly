@@ -9,9 +9,9 @@ import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
 
-from web.db_pg_compat import DatabaseError
 from web.errors import FASTQ_CHECK_UNAVAILABLE, FASTQ_EMPTY, FASTQ_RECORDS, parameter_message
 from web.fastq_check import FastqCheckUnavailable, FastqRecordError
+from web.pg import DatabaseError, execute
 from web.ingest import validate_fastq_for_analysis
 from web.upload_io import (
     assemble_upload,
@@ -71,9 +71,10 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return storage_error(error, "Could not create upload staging directory")
         try:
             with connection() as db:
-                db.execute(
+                execute(
+                    db,
                     "INSERT INTO uploads (id, owner, role, filename, size, chunk_size, "
-                    "chunk_count, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+                    "chunk_count, status) VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending')",
                     (
                         upload_id,
                         session["username"],
@@ -127,10 +128,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
         received = received_indexes(current_app.config["STAGING_ROOT"], row)
         status = "uploading" if received else row["status"]
         with connection() as db:
-            db.execute(
-                "UPDATE uploads SET status = ?, "
+            execute(
+                db,
+                "UPDATE uploads SET status = %s, "
                 "updated_at = NOW() "
-                "WHERE id = ? AND owner = ? AND status IN ('pending', 'uploading', 'failed')",
+                "WHERE id = %s AND owner = %s AND status IN ('pending', 'uploading', 'failed')",
                 (status, row["id"], session["username"]),
             )
         updated = load_owned_upload(row["id"])
@@ -180,10 +182,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
         if not hmac.compare_digest(digest, supplied):
             staged.unlink(missing_ok=True)
             with connection() as db:
-                db.execute(
+                execute(
+                    db,
                     "UPDATE uploads SET status = 'failed', sha256 = NULL, assembled_path = NULL, "
                     "updated_at = NOW() "
-                    "WHERE id = ? AND owner = ?",
+                    "WHERE id = %s AND owner = %s",
                     (row["id"], session["username"]),
                 )
             return fail("checksum_mismatch", "SHA-256 校验不一致。", 400)
@@ -196,10 +199,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
         except FastqRecordError as error:
             staged.unlink(missing_ok=True)
             with connection() as db:
-                db.execute(
+                execute(
+                    db,
                     "UPDATE uploads SET status = 'failed', sha256 = NULL, assembled_path = NULL, "
                     "updated_at = NOW() "
-                    "WHERE id = ? AND owner = ?",
+                    "WHERE id = %s AND owner = %s",
                     (row["id"], session["username"]),
                 )
             message = str(error)
@@ -221,10 +225,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return storage_error(error, "Could not store validated upload")
         try:
             with connection() as db:
-                cursor = db.execute(
-                    "UPDATE uploads SET status = 'completed', sha256 = ?, assembled_path = ?, "
+                cursor = execute(
+                    db,
+                    "UPDATE uploads SET status = 'completed', sha256 = %s, assembled_path = %s, "
                     "updated_at = NOW() "
-                    "WHERE id = ? AND owner = ? AND status IN ('pending', 'uploading', 'failed')",
+                    "WHERE id = %s AND owner = %s AND status IN ('pending', 'uploading', 'failed')",
                     (digest, str(destination), row["id"], session["username"]),
                 )
                 if cursor.rowcount != 1:

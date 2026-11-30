@@ -32,7 +32,6 @@ from web.analysis_task_intake import (
     insert_new_job_catalog,
     insert_rerun_job_catalog,
 )
-from web.db_pg_compat import DatabaseError
 from web.errors import (
     FASTQ_CHECK_UNAVAILABLE,
     FASTQ_INVALID,
@@ -54,6 +53,7 @@ from web.job_presentation import job_detail, job_report_model
 from web.job_serialize import ASSEMBLERS, data_file, serialize_job
 from web.modules import BACTERIAL_ASSEMBLY_MODULE_ID
 from web.notices import note_job
+from web.pg import DatabaseError, execute
 from web.report_io import send_regular_report, store_report_files
 from web.reports import report_tsv
 from web.step_read_model import job_step_view
@@ -335,11 +335,24 @@ def register_routes(bp: Blueprint, hooks) -> None:
         if not outcome.accepted:
             return fail("cancel_rejected", "这个任务已经不能取消。", 409)
         with connection() as db:
-            fresh = db.execute(
-                "SELECT * FROM jobs WHERE id = ? AND owner = ?", (job_id, owner)
+            fresh = execute(
+                db,
+                "SELECT * FROM jobs WHERE id = %s AND owner = %s",
+                (job_id, owner),
             ).fetchone()
-            if fresh is not None and fresh["status"] == "cancelled":
-                note_job(db, owner, fresh["sample"], job_id, "cancelled")
+            if (
+                fresh is not None
+                and outcome.notice_kind
+                and outcome.owner
+                and outcome.sample is not None
+            ):
+                note_job(
+                    db,
+                    outcome.owner,
+                    outcome.sample,
+                    job_id,
+                    outcome.notice_kind,
+                )
         if fresh is None:
             abort(404)
         if fresh["status"] == "cancelled":

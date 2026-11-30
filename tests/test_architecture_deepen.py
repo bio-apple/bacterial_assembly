@@ -291,7 +291,10 @@ class CancelRequestTests(unittest.TestCase):
         from web import cancel
 
         order = []
-        rows = [{"status": "running", "owner": "u"}, {"status": "cancelled"}]
+        rows = [
+            {"status": "running", "owner": "u", "sample": "s1"},
+            {"status": "cancelled"},
+        ]
         with mock.patch.object(cancel, "connection", self._fake_connection(order, rows)):
             with mock.patch.object(
                 cancel,
@@ -305,18 +308,22 @@ class CancelRequestTests(unittest.TestCase):
         self.assertLess(order.index("stop"), terminal[-1])
         self.assertTrue(outcome.accepted and outcome.stopped)
         self.assertEqual(outcome.status, "cancelled")
+        self.assertEqual(outcome.notice_kind, "cancelled")
+        self.assertEqual(outcome.owner, "u")
+        self.assertEqual(outcome.sample, "s1")
 
     def test_stop_failure_never_marks_cancelled(self):
         from web import cancel
 
         order = []
-        rows = [{"status": "running", "owner": "u"}]
+        rows = [{"status": "running", "owner": "u", "sample": "s1"}]
         factory = self._fake_connection(order, rows)
         with mock.patch.object(cancel, "connection", factory):
             with mock.patch.object(cancel, "_stop_containers", return_value=(False, "boom")):
                 outcome = cancel.request_cancel("j1")
         self.assertFalse(outcome.stopped)
         self.assertEqual(outcome.status, "cancelling")
+        self.assertIsNone(outcome.notice_kind)
         self.assertFalse(any("cancelled" in item for item in order if item.startswith("sql:UPDATE jobs")))
 
     def test_local_runtime_skips_container_stop(self):

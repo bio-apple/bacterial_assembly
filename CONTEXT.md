@@ -110,6 +110,10 @@ _Avoid_: 组装队列
 PostgreSQL 存放 `users`、样本、测序批次、上传、任务、步骤、通知。Web 与 RQ Worker 共用 `DATABASE_URL` 连接池。账号可经 `web.migrate_users_json` 从 `users.json` 导入。若需导入 `jobs.sqlite3` 文件，使用 `web.migrate_sqlite_to_postgres`（导入前自动备份）。Redis 只做 RQ 队列与短期协调。
 _Avoid_: 把 Redis 当作业务数据的存储位置；把磁盘上的 SQLite 文件当作运行时业务库
 
+**任务归属**:
+当前登录账号对其分析任务与上传的可见与可操作范围：读取任务、取消、下载、以及将已完成上传用于分析任务创建。实现入口为 `web/ownership.py`。
+_Avoid_: 跨账号访问任务或上传；把未完成校验的上传当作可分析输入
+
 **步骤状态**:
 某一工作项在 PostgreSQL 中的执行阶段，与整次分析任务的任务状态分开存储与展示。
 _Avoid_: 用任务状态代替步骤状态、用 Redis 消息代替步骤状态

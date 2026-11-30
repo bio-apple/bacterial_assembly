@@ -7,7 +7,7 @@ anything is read, and is never modified or deleted. The migration is idempotent
 Tables: samples, sequencing_batches, uploads, jobs, job_steps, notices.
 ``job_steps`` ids are deterministic UUIDv5 values derived from (job_id, step_name),
 ``step_type`` is derived from the step name, and stale non-terminal steps of
-finished jobs are reconciled the same way ``web.steps.step_status`` does at read time.
+finished jobs are reconciled the same way ``web.step_read_model.step_status`` does at read time.
 """
 
 from __future__ import annotations

@@ -10,6 +10,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from web.pg import execute
+
 LOW_DISK_FREE_BYTES = 5 * 1024 ** 3
 
 JOB_VERBS = {
@@ -26,8 +28,9 @@ JOB_VERBS = {
 def add_notice(db: Any, owner: str, kind: str, message: str, job_id: str | None = None) -> None:
     if not owner or not message:
         return
-    db.execute(
-        "INSERT INTO notices (owner, job_id, kind, message) VALUES (?, ?, ?, ?)",
+    execute(
+        db,
+        "INSERT INTO notices (owner, job_id, kind, message) VALUES (%s, %s, %s, %s)",
         (owner, job_id, kind, message),
     )
 
