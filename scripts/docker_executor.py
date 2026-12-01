@@ -180,8 +180,10 @@ class DockerExecutor:
             )
         image = self.registry[tool]["image"]
         self.ensure_image(image)
+        # Mount from the original host argv; docker_argv only rewrites the
+        # container executable path and must not become a host bind root.
         argv = docker_argv(command)
-        roots = mount_roots_for(argv)
+        roots = mount_roots_for(command)
         volumes = {str(root): {"bind": str(root), "mode": "rw"} for root in roots}
         # Version probes may have no host paths; still bind the log parent for consistency.
         log_parent = str(log_path.resolve().parent)
