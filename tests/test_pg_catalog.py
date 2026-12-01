@@ -444,7 +444,7 @@ class FlaskPostgresTests(PgCatalogBase):
 
     def test_pages_and_json_api_read_postgres(self):
         job_id = self.new_job(sample="visible_sample")
-        for path in ("/overview", "/history", "/modules", "/"):
+        for path in ("/overview", "/device", "/history", "/modules", "/"):
             self.assertEqual(self.client.get(path).status_code, 200, path)
         listing = self.client.get("/api/jobs")
         self.assertEqual(listing.status_code, 200)

@@ -8,7 +8,7 @@
 
 ## 账号
 
-账号与密码哈希保存在 PostgreSQL `users` 表（scrypt/pbkdf2）。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供公开注册或自助删号；平台管理员（环境变量 `ASSEMBLY_ADMIN_USERS` 所列用户名）可在工作台「账号管理」中代为开通预配置账号、重置他人密码、禁用或启用账号。登录与改密每次校验 PostgreSQL 中的哈希；已禁用账号无法登录，已登录会话在后续请求中会被强制退出。任务、日志和结果只对提交该任务的账号开放。
+账号与密码哈希保存在 PostgreSQL `users` 表（scrypt/pbkdf2）。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供公开注册或自助删号；平台管理员（环境变量 `ASSEMBLY_ADMIN_USERS` 所列用户名）可在工作台「用户管理」中代为开通预配置账号、重置他人密码、禁用或启用账号。登录与改密每次校验 PostgreSQL 中的哈希；已禁用账号无法登录，已登录会话在后续请求中会被强制退出。任务、日志和结果只对提交该任务的账号开放。
 
 ## Docker 组
 

@@ -769,6 +769,7 @@ h1, h2, h3 {
 .category-rail .eyebrow { margin-bottom: 6px; }
 .category-rail h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; letter-spacing: -.03em; }
 .category-count { display: block; margin-top: 8px; color: var(--faint); font: 9px var(--mono); }
+.category-main { display: grid; gap: 28px; min-width: 0; }
 .instrument-stack { display: grid; gap: 12px; }
 .instrument-card {
   display: block;
@@ -1616,13 +1617,6 @@ body.workbench {
 }
 .sidebar-nav { display: flex; flex-direction: column; gap: 18px; }
 .sidebar-group { display: grid; gap: 2px; }
-.sidebar-kicker {
-  margin: 0 0 4px;
-  padding: 0 12px;
-  color: #C9D2F5;
-  font: 600 10px/1 var(--mono);
-  letter-spacing: .16em;
-}
 .sidebar-link {
   display: block;
   padding: 8px 12px;

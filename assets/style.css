@@ -1616,13 +1616,6 @@ body.workbench {
 }
 .sidebar-nav { display: flex; flex-direction: column; gap: 18px; }
 .sidebar-group { display: grid; gap: 2px; }
-.sidebar-kicker {
-  margin: 0 0 4px;
-  padding: 0 12px;
-  color: #C9D2F5;
-  font: 600 10px/1 var(--mono);
-  letter-spacing: .16em;
-}
 .sidebar-link {
   display: block;
   padding: 8px 12px;

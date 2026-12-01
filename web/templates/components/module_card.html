@@ -3,7 +3,7 @@
     <span class="instrument-code">{{ module.code }}</span>
     <div class="instrument-title">
       <span class="instrument-id">{{ module.id }}</span>
-      <h3>{{ module.name }}</h3>
+      <h3>{{ module.entry_name or module.name }}</h3>
       <p>{{ module.description|default("进入此模块配置分析任务并查看结果。") }}</p>
     </div>
     <div class="instrument-flags">

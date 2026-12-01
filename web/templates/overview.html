@@ -7,7 +7,6 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>总览 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <script src="{{ url_for('static', filename='overview.js') }}" defer></script>
 </head>
 <body class="workbench">
   {% include "_topbar.html" %}
@@ -15,40 +14,14 @@
   <main id="main-content" class="dashboard overview-page">
     <section class="overview-intro" aria-labelledby="overview-title">
       <div>
-        <p class="eyebrow">WORKBENCH / THIS HOST</p>
-        <h1 id="overview-title">先看这台机器，<br>再开始下一次分析。</h1>
-        <p>任务数字只统计当前账号。CPU、内存和数据盘来自本机监控。</p>
+        <p class="eyebrow">THIS ACCOUNT</p>
+        <h1 id="overview-title">当前账号的分析情况。</h1>
+        <p>任务数字只统计当前账号。机器占用在设备信息。</p>
       </div>
       <div class="overview-cta">
         <a class="button button-primary" href="{{ url_for('dashboard') }}">新建分析 →</a>
         <a class="button button-ghost" href="{{ url_for('module_index') }}">浏览模块</a>
       </div>
-    </section>
-
-    <section class="host-instrument" id="host-instrument" aria-label="服务器资源">
-      {% set meters = [
-        ("cpu", "CPU", host.cpu),
-        ("memory", "内存", host.memory),
-        ("disk", "数据盘", host.disk)
-      ] %}
-      {% for key, label, metric in meters %}
-      <article class="host-meter host-meter-{{ key }}" data-meter="{{ key }}">
-        <span>{{ label }}</span>
-        {% if metric.ok %}
-        <strong data-percent>{{ metric.percent }}%</strong>
-        <div class="host-track" aria-hidden="true"><i style="--fill: {{ metric.percent }}%"></i></div>
-        {% if key == "cpu" %}
-        <small data-detail>{{ metric.cores }} 个逻辑 CPU</small>
-        {% else %}
-        <small data-detail>{{ metric.used }} / {{ metric.total }}{% if key == "disk" %} · {{ metric.path }}{% endif %}</small>
-        {% endif %}
-        {% else %}
-        <strong data-percent>—</strong>
-        <div class="host-track" aria-hidden="true"><i style="--fill: 0%"></i></div>
-        <small data-detail>无法读取</small>
-        {% endif %}
-      </article>
-      {% endfor %}
     </section>
 
     <section class="stat-grid" aria-label="任务数量">

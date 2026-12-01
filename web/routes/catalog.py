@@ -169,8 +169,17 @@ def register_routes(bp: Blueprint, hooks) -> None:
             username=session["username"],
             csrf_token=csrf_token(),
             modules=current_app.config["ANALYSIS_MODULES"],
-            host=host_view(current_app.config["DATA_ROOT"]),
             **overview_jobs(session["username"]),
+        )
+
+    @bp.get("/device", endpoint="device_info")
+    @login_required
+    def device_info():
+        return render_template(
+            "device.html",
+            username=session["username"],
+            csrf_token=csrf_token(),
+            host=host_view(current_app.config["DATA_ROOT"]),
         )
 
     @bp.get("/api/host", endpoint="host_status")

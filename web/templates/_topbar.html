@@ -12,15 +12,15 @@
   </a>
   {% set lane_label = {
     "overview": "总览",
+    "device": "设备信息",
     "modules": "首页",
-    "dashboard": "组装工作台",
+    "dashboard": "基因组组装",
     "history": "任务列表",
-    "admin": "账号管理",
+    "admin": "用户管理",
     "monitor": "任务",
   }.get(active_page, "工作台") %}
   <nav class="sidebar-nav" aria-label="主要导航">
     <div class="sidebar-group" role="group" aria-label="查看">
-      <p class="sidebar-kicker" aria-hidden="true">看</p>
       <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
          href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">首页</span>
@@ -29,16 +29,18 @@
          href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">总览</span>
       </a>
+      <a class="sidebar-link{% if active_page == 'device' %} is-active{% endif %}"
+         href="{{ url_for('device_info') }}"{% if active_page == 'device' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">设备信息</span>
+      </a>
     </div>
     <div class="sidebar-group" role="group" aria-label="分析">
-      <p class="sidebar-kicker" aria-hidden="true">做</p>
       <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
          href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">组装工作台</span>
+        <span class="sidebar-link-label">基因组组装</span>
       </a>
     </div>
     <div class="sidebar-group" role="group" aria-label="回看">
-      <p class="sidebar-kicker" aria-hidden="true">记</p>
       <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
          href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">任务列表</span>
@@ -46,10 +48,9 @@
     </div>
     {% if is_platform_admin %}
     <div class="sidebar-group" role="group" aria-label="管理">
-      <p class="sidebar-kicker" aria-hidden="true">管</p>
       <a class="sidebar-link{% if active_page == 'admin' %} is-active{% endif %}"
          href="{{ url_for('admin_accounts') }}"{% if active_page == 'admin' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">账号管理</span>
+        <span class="sidebar-link-label">用户管理</span>
       </a>
     </div>
     {% endif %}

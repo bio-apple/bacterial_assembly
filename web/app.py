@@ -198,6 +198,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "is_platform_admin": is_platform_admin(username) if username else False,
             "active_page": {
                 "overview": "overview",
+                "device_info": "device",
                 "job_history": "history",
                 "compare_jobs": "history",
                 "module_index": "modules",
