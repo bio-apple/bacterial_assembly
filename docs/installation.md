@@ -14,7 +14,7 @@ python3 -m venv .venv
 ## 生信工具镜像
 
 ```bash
-./docker/tools/build.sh
+./docker/build.sh
 ```
 
 构建平台：`--platform` > `PLATFORM` > 宿主机判定（ADR 0019）。支持 `linux/amd64`、`linux/arm64`。

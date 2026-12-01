@@ -1,29 +1,36 @@
 # Whitelist of bioinformatics tools runnable via TOOL_RUNTIME=docker.
 # Users cannot override image names or mounts.
-# Images use :latest; conda packages are unpinned at build time (ADR 0010).
+# Single image `bacterial:latest` from docker/Dockerfile (ADR 0031).
+# `bin` is the container directory prepended to executables when running in Docker.
 tools:
   fastp:
-    image: bacterial-assembly-fastp:latest
+    image: bacterial:latest
+    bin: /opt/conda/bin
     executables:
       - fastp
-  spades:
-    image: bacterial-assembly-spades:latest
-    executables:
-      - spades.py
-  unicycler:
-    image: bacterial-assembly-unicycler:latest
-    bundled_spades_label: bundled in bacterial-assembly-unicycler:latest
-    executables:
-      - unicycler
   shovill:
-    image: bacterial-assembly-shovill:latest
+    image: bacterial:latest
+    bin: /opt/conda/bin
     executables:
       - shovill
   megahit:
-    image: bacterial-assembly-megahit:latest
+    image: bacterial:latest
+    bin: /opt/conda/bin
     executables:
       - megahit
+  spades:
+    image: bacterial:latest
+    bin: /opt/conda/envs/spades/bin
+    executables:
+      - spades.py
   quast:
-    image: bacterial-assembly-quast:latest
+    image: bacterial:latest
+    bin: /opt/conda/envs/spades/bin
     executables:
       - quast.py
+  unicycler:
+    image: bacterial:latest
+    bin: /opt/conda/envs/unicycler/bin
+    bundled_spades_label: bundled in bacterial:/opt/conda/envs/unicycler
+    executables:
+      - unicycler

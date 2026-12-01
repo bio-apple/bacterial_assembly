@@ -1,26 +1,29 @@
 # 生信工具镜像
 
-fastp、四种组装软件和 QUAST 在独立工具容器中运行。应用进程（Web / Worker）通过 Docker Engine 启动容器；账号与挂载由注册表白名单约束。
+fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中运行。应用进程（Web / Worker）通过 Docker Engine 启动容器；账号与挂载由注册表白名单约束。
 
-## 镜像
+## 镜像与路径
 
-| 工具 | 镜像 |
+镜像：`bacterial:latest`（`docker/Dockerfile`）。配置：`config/software_registry.yaml`。
+
+| 工具 | 容器内 `bin` |
 | --- | --- |
-| fastp | `bacterial-assembly-fastp:latest` |
-| SPAdes | `bacterial-assembly-spades:latest` |
-| Unicycler（含 SPAdes） | `bacterial-assembly-unicycler:latest` |
-| Shovill | `bacterial-assembly-shovill:latest` |
-| MEGAHIT | `bacterial-assembly-megahit:latest` |
-| QUAST | `bacterial-assembly-quast:latest` |
+| fastp | `/opt/conda/bin` |
+| Shovill | `/opt/conda/bin` |
+| MEGAHIT | `/opt/conda/bin` |
+| SPAdes | `/opt/conda/envs/spades/bin` |
+| QUAST | `/opt/conda/envs/spades/bin` |
+| Unicycler（含其依赖 SPAdes） | `/opt/conda/envs/unicycler/bin` |
 
-配置：`config/software_registry.yaml`。基础镜像为 `anaconda/miniconda`（不钉 tag）；conda 包在 Dockerfile 中不钉版本；构建时取频道当前解。运行后的具体版本见任务 `versions.txt`。
+基础层为 Alpine + Miniforge；conda / mamba 包在 Dockerfile 中不钉版本；构建时取频道当前解。运行后的具体版本见任务 `versions.txt`。
+
 ## 构建
 
-平台由 `docker/lib/resolve-platform.sh` 解析（ADR 0019）：`--platform` > `PLATFORM` > 宿主机判定。支持：`linux/amd64`、`linux/arm64`。Dockerfile 不写死平台。
+平台由 `./docker/build.sh` 解析：`--platform` > `PLATFORM` > 宿主机判定。支持：`linux/amd64`、`linux/arm64`。Dockerfile 不写死平台。
 
 ```bash
-./docker/tools/build.sh
-# 覆盖示例：./docker/tools/build.sh --platform linux/amd64
+./docker/build.sh
+# 覆盖示例：./docker/build.sh --platform linux/amd64
 ```
 
 ## 环境变量
@@ -38,7 +41,7 @@ fastp、四种组装软件和 QUAST 在独立工具容器中运行。应用进�
 
 ## 调用
 
-`scripts/common.run_command` / `record_version`：注册表内命令且 `TOOL_RUNTIME=docker` 时走 `scripts/docker_executor.py`。contig 文件名与 QUAST 目录约定见 `scripts/pipeline_core.py`。contig 过滤与 `summarize_quast.py` 在应用进程内执行。
+`scripts/common.run_command` / `record_version`：注册表内命令且 `TOOL_RUNTIME=docker` 时走 `scripts/docker_executor.py`；`docker_argv` 将可执行名改写为 `$bin/<name>`。contig 文件名与 QUAST 目录约定见 `scripts/pipeline_core.py`。contig 过滤与 `summarize_quast.py` 在应用进程内执行。
 
 ## 取消
 

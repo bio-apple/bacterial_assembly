@@ -6,7 +6,7 @@
 
 ## 核心能力
 
-- Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在工具侧车容器中运行（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)）
+- Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)）
 - 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；默认组装串行，失败互不影响
 - 资源：工具参数约 90% 配额；容器另有 CPU/内存上限（内存为配额 + 1 GiB）
 - CLI（`run_pipeline.py`）与 Web；分片上传、校验、取消、部分完成与重新分析
@@ -25,14 +25,14 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 ## 支持的软件与版本
 
-生信工具在侧车镜像中运行（`bacterial-assembly-<tool>:latest`；见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（镜像内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
+生信工具在统一镜像 `bacterial:latest` 中运行（见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（环境内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
 
 宿主机：Flask、Gunicorn、ValidateFastq（micromamba）、OpenJDK。见 [docs/installation.md](docs/installation.md)。
 
 ## 安装与快速开始
 
 ```bash
-./docker/tools/build.sh
+./docker/build.sh
 # 配置 /etc/bacterial-assembly/assembly.env 后：
 sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
 ```

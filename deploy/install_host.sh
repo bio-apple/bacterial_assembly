@@ -108,24 +108,11 @@ check_docker() {
 }
 
 check_tool_images() {
-  local missing=0 img
-  for img in \
-    bacterial-assembly-fastp:latest \
-    bacterial-assembly-spades:latest \
-    bacterial-assembly-unicycler:latest \
-    bacterial-assembly-shovill:latest \
-    bacterial-assembly-megahit:latest \
-    bacterial-assembly-quast:latest
-  do
-    if ! docker image inspect "$img" >/dev/null 2>&1; then
-      echo "missing image: $img" >&2
-      missing=1
-    fi
-  done
-  if [[ "$missing" -ne 0 ]]; then
-    die "build tool images first: cd ${ROOT} && ./docker/tools/build.sh"
+  local img=bacterial:latest
+  if ! docker image inspect "$img" >/dev/null 2>&1; then
+    die "missing image: $img — build first: cd ${ROOT} && ./docker/build.sh"
   fi
-  info "Tool images OK"
+  info "Tool image OK ($img)"
 }
 
 check_postgres() {

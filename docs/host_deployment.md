@@ -29,7 +29,7 @@ sudo apt-get install -y python3 python3-venv postgresql redis-server nginx
 
 ```bash
 cd /path/to/bacterial_assembly
-./docker/tools/build.sh
+./docker/build.sh
 docker images | grep bacterial-assembly
 ```
 
@@ -139,14 +139,14 @@ sudo nginx -t && sudo systemctl reload nginx
 
 - Web：`https://<你的域名>/`（经 Nginx）
 - Worker：`systemctl status bacterial-worker-qc bacterial-worker-assembly`
-- 工具是否走容器：任务日志 / `docker ps` 应出现 `bacterial-assembly-*` 容器；宿主机 PATH 上不应依赖同名生信二进制
+- 工具是否走容器：任务日志 / `docker ps` 应出现镜像 `bacterial:latest` 的容器；宿主机 PATH 上不应依赖同名生信二进制
 
 ## 11. 升级
 
 1. `git pull`（或同步代码）
 2. `pip install -r requirements-host.txt`
 3. 如有 SQL：`python -m web.migrate_pg`
-4. 工具版本变更：`./docker/tools/build.sh` 后重启 Worker
+4. 工具版本变更：`./docker/build.sh` 后重启 Worker
 5. `./deploy/restart.sh`
 
 ## 12. 备份与恢复

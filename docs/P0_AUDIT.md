@@ -14,7 +14,7 @@
 | `scripts/` | fastp/组装/QUAST 运行脚本、`docker_executor`、`assembly_outcome`、`pipeline_plan` |
 | `migrations/` | PostgreSQL schema（`0001_initial.sql`、`0002_users.sql`） |
 | `deploy/` | 宿主机安装脚本、`assembly.env.example`、systemd、nginx |
-| `docker/tools/` | 六个生信工具侧车 Dockerfile |
+| `docker/` | 统一生信工具镜像 `bacterial`（Dockerfile + `build.sh`） |
 | `docker-compose.yml` | 可选 PostgreSQL + Redis（持久化卷） |
 | `docs/` / `docs/adr/` | 架构与 ADR |
 | `tests/` | unittest；PostgreSQL 集成见 `test_pg_catalog.py` |
@@ -25,7 +25,7 @@
 - **Web**：Flask + Jinja + Gunicorn（生产 systemd）
 - **任务**：Redis + RQ（`assembly` / `qc` 双队列）
 - **业务数据**：PostgreSQL（账号、样本、上传、任务、步骤、通知）
-- **工具**：`TOOL_RUNTIME=docker` 时侧车容器；未设 env 时为 `local`
+- **工具**：`TOOL_RUNTIME=docker` 时统一镜像 `bacterial:latest`；未设 env 时为 `local`
 - **账号**：PostgreSQL `users`；空库可从 `users.json` 导入
 - **无** SQLAlchemy / ORM
 
@@ -34,7 +34,7 @@
 ## 3. PostgreSQL
 
 - Schema：`migrations/*.sql` — `users`、`samples`、`sequencing_batches`、`uploads`、`jobs`、`job_steps`、`notices`、`schema_migrations`
-- 访问：`web/pg.py`（`psycopg_pool`）；Web catalog 经 `web/db_pg_compat.py`
+- 访问：`web/pg.py`（`psycopg_pool`）
 - 写入：上传、样本、通知、作业目录、步骤编排与 RQ 路径均写 PostgreSQL
 - 符合 AGENTS §3：业务库职责由 PostgreSQL 承担
 
@@ -69,7 +69,7 @@ fastp / 组装 / QUAST：检查退出码与约定产物；终态以 `assembly_ou
 
 - 宿主机 systemd + 外部/本机 PostgreSQL、Redis（主路径）
 - 可选 `docker compose up -d`（默认宿主机端口 55432 / 56379，持久化卷）
-- 工具侧车镜像见 `docker/tools/`
+- 工具镜像见 `docker/`（`bacterial:latest`）
 
 ## 10. 安全
 
