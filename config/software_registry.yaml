@@ -3,6 +3,12 @@
 # Single image `bacterial:latest` from docker/Dockerfile (ADR 0031).
 # `bin` is the container directory prepended to executables when running in Docker.
 tools:
+  validatefastq:
+    image: bacterial:latest
+    bin: /opt/conda/envs/validatefastq/bin
+    executables:
+      - biopet-validatefastq
+      - ValidateFastq
   fastp:
     image: bacterial:latest
     bin: /opt/conda/bin
@@ -25,7 +31,7 @@ tools:
       - spades.py
   quast:
     image: bacterial:latest
-    bin: /opt/conda/envs/spades/bin
+    bin: /opt/conda/bin
     executables:
       - quast.py
   unicycler:

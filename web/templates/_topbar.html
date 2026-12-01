@@ -10,19 +10,19 @@
   <nav class="sidebar-nav" aria-label="主要导航">
     <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
        href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
-      总览
+      <span class="sidebar-link-label">总览</span>
     </a>
     <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
        href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
-      分析模块
+      <span class="sidebar-link-label">分析模块</span>
     </a>
     <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
        href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
-      组装工作台
+      <span class="sidebar-link-label">组装工作台</span>
     </a>
     <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
        href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
-      处理历史
+      <span class="sidebar-link-label">处理历史</span>
     </a>
   </nav>
   <p class="sidebar-foot">BIOINFORMATICS WORKFLOW</p>

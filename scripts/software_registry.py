@@ -90,7 +90,8 @@ def resolve_tool(command: Sequence[str], registry: dict[str, dict] | None = None
 def docker_argv(
     command: Sequence[str], registry: dict[str, dict] | None = None
 ) -> list[str]:
-    """Strip micromamba wrappers and prepend registry ``bin`` paths for Docker."""
+    """Strip micromamba wrappers; keep bare executable names for ``sh -c`` + PATH."""
+    _ = registry
     if (
         len(command) >= 5
         and Path(command[0]).name == "micromamba"
@@ -103,15 +104,5 @@ def docker_argv(
         argv = [str(item) for item in command]
     if not argv:
         return argv
-    tools = registry if registry is not None else load_registry()
-    tool = resolve_tool(argv, tools)
-    if tool is None:
-        return argv
-    prefix = str(tools[tool].get("bin") or "").rstrip("/")
-    if not prefix:
-        return argv
-    first = Path(argv[0])
-    # Keep absolute argv[0] if the caller already supplied one under prefix.
-    if first.is_absolute():
-        return argv
-    return ["{}/{}".format(prefix, first.name)] + argv[1:]
+    # Container PATH (from registry bin dirs) resolves the tool; use basename only.
+    return [Path(argv[0]).name] + [str(item) for item in argv[1:]]

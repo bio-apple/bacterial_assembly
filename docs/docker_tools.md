@@ -8,11 +8,12 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 
 | 工具 | 容器内 `bin` |
 | --- | --- |
+| ValidateFastq | `/opt/conda/envs/validatefastq/bin` |
 | fastp | `/opt/conda/bin` |
 | Shovill | `/opt/conda/bin` |
 | MEGAHIT | `/opt/conda/bin` |
+| QUAST | `/opt/conda/envs/quast/bin` |
 | SPAdes | `/opt/conda/envs/spades/bin` |
-| QUAST | `/opt/conda/envs/spades/bin` |
 | Unicycler（含其依赖 SPAdes） | `/opt/conda/envs/unicycler/bin` |
 
 基础层为 Alpine + Miniforge；conda / mamba 包在 Dockerfile 中不钉版本；构建时取频道当前解。运行后的具体版本见任务 `versions.txt`。
@@ -41,7 +42,13 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 
 ## 调用
 
-`scripts/common.run_command` / `record_version`：注册表内命令且 `TOOL_RUNTIME=docker` 时走 `scripts/docker_executor.py`；`docker_argv` 将可执行名改写为 `$bin/<name>`。contig 文件名与 QUAST 目录约定见 `scripts/pipeline_core.py`。contig 过滤与 `summarize_quast.py` 在应用进程内执行。
+`scripts/common.run_command` / `record_version`：注册表内命令且 `TOOL_RUNTIME=docker` 时走 `scripts/docker_executor.py`。容器内等价于：
+
+```bash
+docker run bacterial:latest sh -c 'export PATH=/opt/conda/bin:/opt/conda/envs/...:$PATH && megahit …'
+```
+
+`shell_tool_command` 按注册表 `bin` 拼 PATH，再 `exec` 裸命令名。contig 文件名与 QUAST 目录约定见 `scripts/pipeline_core.py`。contig 过滤与 `summarize_quast.py` 在应用进程内执行。
 
 ## 取消
 

@@ -1060,7 +1060,13 @@ h1, h2, h3 {
 .monitor-error[hidden] { display: none; }
 .monitor-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .monitor-section-head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.03em; }
-.monitor-section-head p { margin: 0; color: var(--muted); font-size: 11px; }
+.monitor-section-head p {
+  margin: 0;
+  max-width: 36rem;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
 .monitor-rail-section { margin-top: 28px; }
 .stage-rail { list-style: none; margin: 16px 0 0; padding: 0; }
 .stage-method {
@@ -1105,9 +1111,16 @@ h1, h2, h3 {
 .stage-substeps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .stage-step { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: 12px; }
 .stage-step.state-running { color: var(--ink); }
-.stage-step-meta { display: inline-flex; align-items: baseline; gap: 8px; }
+.stage-step-label { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+.stage-step-meta { display: inline-flex; align-items: baseline; gap: 8px; flex: 0 0 auto; }
 .stage-percent { color: var(--deep); font: 11px var(--mono); }
-.stage-step small { flex-basis: 100%; color: var(--faint); font-size: 10px; }
+.stage-step small {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .monitor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 .monitor-actions .button-download { width: auto; }
 .monitor-actions .button-cancel { min-height: 32px; }
@@ -1172,7 +1185,18 @@ h1, h2, h3 {
 #step-ledger-body[hidden], #step-ledger-empty[hidden], #step-ledger-table[hidden] { display: none; }
 .step-sheet th { text-align: left; font-weight: 650; }
 .step-sheet td { width: 6.5rem; text-align: right; }
-.step-sheet small { display: block; margin-top: 4px; color: var(--coral); font-size: 12px; font-weight: 500; }
+.step-sheet small {
+  display: block;
+  margin-top: 4px;
+  color: var(--coral);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.monitor-main .compare-scroll {
+  max-width: 100%;
+}
 .qc-axis, .qc-row {
   display: grid;
   grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1fr);
@@ -1427,13 +1451,56 @@ h1, h2, h3 {
 
 .monitor-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
   gap: 20px;
   align-items: start;
 }
-.monitor-main, .monitor-side { display: grid; gap: 16px; }
-.monitor-side .panel, .monitor-main .panel {
+.monitor-main,
+.monitor-side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-content: start;
+}
+.monitor-main > *,
+.monitor-side > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Gap owns vertical rhythm inside the two-column monitor; drop legacy top margins. */
+.monitor-main .monitor-block,
+.monitor-side .monitor-block {
+  margin-top: 0;
+}
+.monitor-side .panel,
+.monitor-main .panel {
   padding: 18px;
+  overflow: hidden;
+}
+.monitor-side .record-grid {
+  grid-template-columns: 1fr;
+}
+.monitor-side .record-grid > div + div {
+  padding-left: 0;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+.monitor-side .qc-axis,
+.monitor-side .qc-row {
+  grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.monitor-side .qc-side strong {
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+.monitor-side .monitor-section-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.monitor-side .monitor-section-head p {
+  max-width: none;
 }
 .monitor-log-block { margin-top: 24px; }
 .monitor-error:not([hidden]) {
@@ -1464,9 +1531,11 @@ h1, h2, h3 {
 .download-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .download-row .button { width: auto; }
 
+@media (max-width: 1200px) {
+  .monitor-layout { grid-template-columns: 1fr; }
+}
 @media (max-width: 1100px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .monitor-layout { grid-template-columns: 1fr; }
   .flow-steps { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
@@ -1512,6 +1581,25 @@ body.workbench {
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
+}
+.sidebar-link-label {
+  display: inline-block;
+  will-change: transform;
+  animation: sidebar-text-wave 2.6s ease-in-out infinite;
+}
+.sidebar-nav .sidebar-link:nth-child(1) .sidebar-link-label { animation-delay: 0s; }
+.sidebar-nav .sidebar-link:nth-child(2) .sidebar-link-label { animation-delay: 0.22s; }
+.sidebar-nav .sidebar-link:nth-child(3) .sidebar-link-label { animation-delay: 0.44s; }
+.sidebar-nav .sidebar-link:nth-child(4) .sidebar-link-label { animation-delay: 0.66s; }
+@keyframes sidebar-text-wave {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-link-label {
+    animation: none;
+    will-change: auto;
+  }
 }
 .sidebar-link:hover { background: rgba(255,255,255,.08); color: #fff; }
 .sidebar-link.is-active {
@@ -1691,12 +1779,19 @@ body.workbench > main {
 
 /* —— Round 2 pipeline / assembler cards / compare —— */
 h1, h2, .intro-text h1, .login-shell h1 { font-family: var(--display); }
-.pipeline-timeline .stage-rail { gap: 14px; }
+.pipeline-timeline .stage-rail {
+  display: grid;
+  gap: 14px;
+}
 .pipeline-timeline .stage-method {
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--soft);
+}
+.pipeline-timeline .stage-method::before {
+  left: 22px;
+  top: 34px;
 }
 .pipeline-timeline .stage-step-times {
   display: block;

@@ -9,6 +9,7 @@ from scripts.docker_executor import (
     DockerExecutor,
     mount_roots_for,
     reset_executor_for_tests,
+    shell_tool_command,
     tool_runtime,
 )
 from scripts.software_registry import (
@@ -85,10 +86,17 @@ class RegistryTests(unittest.TestCase):
         tools = load_registry()
         self.assertEqual(tools["fastp"]["image"], "bacterial:latest")
         self.assertEqual(tools["fastp"]["bin"], "/opt/conda/bin")
+        self.assertEqual(
+            tools["validatefastq"]["bin"], "/opt/conda/envs/validatefastq/bin"
+        )
         self.assertEqual(tools["spades"]["bin"], "/opt/conda/envs/spades/bin")
         self.assertEqual(tools["unicycler"]["bin"], "/opt/conda/envs/unicycler/bin")
-        self.assertEqual(tools["quast"]["bin"], "/opt/conda/envs/spades/bin")
+        self.assertEqual(tools["quast"]["bin"], "/opt/conda/envs/quast/bin")
+
         self.assertEqual(resolve_tool(["fastp", "--version"]), "fastp")
+        self.assertEqual(
+            resolve_tool(["biopet-validatefastq", "-i", "/tmp/a.fq"]), "validatefastq"
+        )
         self.assertEqual(resolve_tool(["spades.py", "-o", "/tmp"]), "spades")
         self.assertEqual(
             resolve_tool(["micromamba", "run", "-n", "unicycler", "unicycler", "-h"]),
@@ -96,13 +104,23 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(
             docker_argv(["micromamba", "run", "-n", "unicycler", "unicycler", "-1", "a"]),
-            ["/opt/conda/envs/unicycler/bin/unicycler", "-1", "a"],
+            ["unicycler", "-1", "a"],
         )
-        self.assertEqual(docker_argv(["fastp", "--version"]), ["/opt/conda/bin/fastp", "--version"])
+        self.assertEqual(docker_argv(["fastp", "--version"]), ["fastp", "--version"])
         self.assertEqual(
-            docker_argv(["spades.py", "--version"]),
-            ["/opt/conda/envs/spades/bin/spades.py", "--version"],
+            docker_argv(["biopet-validatefastq", "-i", "/data/a.fq.gz"]),
+            ["biopet-validatefastq", "-i", "/data/a.fq.gz"],
         )
+        self.assertEqual(docker_argv(["spades.py", "--version"]), ["spades.py", "--version"])
+        self.assertEqual(docker_argv(["quast.py", "--version"]), ["quast.py", "--version"])
+        shell = shell_tool_command(["megahit", "--version"])
+        self.assertEqual(shell[:3], ["sh", "-c", 'export PATH="$1" && shift && exec "$@"'])
+        self.assertIn("/opt/conda/bin", shell[4])
+        self.assertEqual(shell[5:], ["megahit", "--version"])
+        quast_shell = shell_tool_command(["quast.py", "--version"])
+        self.assertTrue(quast_shell[4].startswith("/opt/conda/envs/quast/bin:"))
+        self.assertEqual(quast_shell[5:], ["quast.py", "--version"])
+
 
 
 class RuntimeTests(unittest.TestCase):
@@ -167,13 +185,21 @@ class ExecutorTests(unittest.TestCase):
             self.executor.run_tool(command, "fastp filtering", self.log_path)
         self.assertIsNotNone(self.client.last_run)
         self.assertEqual(self.client.last_run["image"], "bacterial:latest")
-        self.assertEqual(self.client.last_run["command"][0], "/opt/conda/bin/fastp")
+        run_cmd = self.client.last_run["command"]
+        self.assertEqual(run_cmd[0], "sh")
+        self.assertEqual(run_cmd[1], "-c")
+        self.assertIn("/opt/conda/bin", run_cmd[4])
+        self.assertEqual(
+            run_cmd[5:],
+            ["fastp", "--in1", str(out / "in.fq"), "--out1", str(out / "out.fq")],
+        )
         self.assertEqual(self.client.last_run["nano_cpus"], 4_000_000_000)
         self.assertEqual(self.client.last_run["mem_limit"], 3 * 1024 ** 3)
         self.assertEqual(self.client.last_run["labels"]["bacterial.assembly.job_id"], job)
         self.assertEqual(self.client.last_run["network_mode"], "none")
         self.assertFalse(self.client.last_run["privileged"])
-        self.assertIn("DOCKER IMAGE:", self.log_path.read_text(encoding="utf-8"))
+        self.assertNotIn("environment", self.client.last_run)
+        self.assertIn("export PATH=", self.log_path.read_text(encoding="utf-8"))
         self.assertTrue(self.client.containers.items[0].removed)
 
     def test_missing_image_raises(self):
@@ -239,7 +265,8 @@ class CommonDockerBridgeTests(unittest.TestCase):
                     log_path,
                 )
         self.assertEqual(client.last_run["image"], "bacterial:latest")
-        self.assertEqual(client.last_run["command"][0], "/opt/conda/bin/fastp")
+        self.assertEqual(client.last_run["command"][0], "sh")
+        self.assertEqual(client.last_run["command"][5], "fastp")
 
 
 if __name__ == "__main__":

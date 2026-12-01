@@ -26,18 +26,30 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
 
+def _ui_log(job: dict) -> Path:
+    """Job monitor ``运行日志`` reads this file via ``/api/jobs/<id>/log``."""
+    return Path(job["log_path"])
+
+
+def _append_step_and_ui(step_log: Path, ui_log: Path, text: str) -> None:
+    append_log(step_log, text)
+    if ui_log.resolve() != step_log.resolve():
+        append_log(ui_log, text)
+
+
 def _run_script(
     script: str,
     arguments: list[str],
     log_path: Path,
     versions_path: Path,
     thread_count: int,
-    job_id: str,
+    job: dict,
     *,
     memory_gib: int | None = None,
     step_name: str | None = None,
     step_id: str | None = None,
 ) -> None:
+    ui_log = _ui_log(job)
     command = [
         sys.executable,
         str(SCRIPTS / script),
@@ -47,10 +59,11 @@ def _run_script(
         "--versions-file",
         str(versions_path),
     ]
-    append_log(log_path, "\n== {} ==\nCOMMAND: {}\n".format(script, " ".join(command)))
+    header = "\n== {} ==\nCOMMAND: {}\n".format(script, " ".join(command))
+    _append_step_and_ui(log_path, ui_log, header)
     env = apply_job_runtime_env(
         os.environ.copy(),
-        job_id=job_id,
+        job_id=str(job["id"]),
         thread_count=thread_count,
         memory_gib=memory_gib,
         step_name=step_name or Path(script).stem,
@@ -66,7 +79,12 @@ def _run_script(
         errors="replace",
     )
     if completed.stdout:
-        append_log(log_path, completed.stdout)
+        # Child already streamed tool output into ``log_path`` via ``--log``.
+        # Mirror the same screen capture into the UI job.log for live polling.
+        if ui_log.resolve() != log_path.resolve():
+            append_log(ui_log, completed.stdout)
+        else:
+            append_log(log_path, completed.stdout)
         print(completed.stdout, end="")
     if completed.returncode:
         raise subprocess.CalledProcessError(completed.returncode, command)
@@ -110,7 +128,7 @@ def run_fastp_step(job: dict, step: dict) -> None:
             log_path,
             versions_path,
             int(job["threads"]),
-            str(job["id"]),
+            job,
             memory_gib=job.get("_memory_gib"),
             step_name="fastp",
             step_id=str(step["id"]),
@@ -157,7 +175,7 @@ def run_assembly_step(job: dict, step: dict) -> None:
             method_log,
             method_versions,
             int(job["threads"]),
-            str(job["id"]),
+            job,
             memory_gib=job.get("_memory_gib"),
             step_name=method,
             step_id=str(step["id"]),
@@ -183,12 +201,14 @@ def run_assembly_step(job: dict, step: dict) -> None:
             encoding="utf-8",
             errors="replace",
         )
+        ui_log = _ui_log(job)
         if completed.stdout:
-            append_log(method_log, completed.stdout)
+            _append_step_and_ui(method_log, ui_log, completed.stdout)
         if completed.returncode:
             raise subprocess.CalledProcessError(completed.returncode, filter_cmd)
         stages.finish(method, exit_code=0)
-        append_log(root_log, "[{}] Method assembly complete\n".format(method))
+        done = "[{}] Method assembly complete\n".format(method)
+        _append_step_and_ui(root_log, ui_log, done)
     except Exception as error:
         stages.finish(
             method,
@@ -227,7 +247,7 @@ def run_quast_step(job: dict, step: dict) -> None:
                 method_log,
                 method_versions,
                 int(job["threads"]),
-                str(job["id"]),
+                job,
                 memory_gib=job.get("_memory_gib"),
                 step_name=step["step_name"],
                 step_id=str(step["id"]),
@@ -241,7 +261,11 @@ def run_quast_step(job: dict, step: dict) -> None:
                 detail=str(error),
                 exit_code=getattr(error, "returncode", None),
             )
-            append_log(method_log, "QUAST {} failed: {}\n".format(label, error))
+            _append_step_and_ui(
+                method_log,
+                _ui_log(job),
+                "QUAST {} failed: {}\n".format(label, error),
+            )
     # ADR 0013/0018: mark this quast work item failed without touching assembly success.
     if failures:
         raise RuntimeError(
@@ -271,6 +295,7 @@ def run_summary_step(job: dict, step: dict) -> None:
                 else:
                     failed.append(method)
     root_log = outdir / "run.log"
+    ui_log = _ui_log(job)
     if successful:
         command = [
             sys.executable,
@@ -289,7 +314,7 @@ def run_summary_step(job: dict, step: dict) -> None:
             errors="replace",
         )
         if completed.stdout:
-            append_log(root_log, completed.stdout)
+            _append_step_and_ui(root_log, ui_log, completed.stdout)
         if completed.returncode:
             raise subprocess.CalledProcessError(completed.returncode, command)
     if not successful:

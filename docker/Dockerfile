@@ -5,7 +5,9 @@ RUN apk add --no-cache bash && mkdir -p /lib64/ /ref/ /script/ /raw_data/ /outdi
     apk add --no-cache --force-overwrite glibc-2.35-r1.apk && rm glibc-2.35-r1.apk && ln -s /usr/glibc-compat/lib/* /lib64/ && \
     wget -q -O /opt/Miniforge3-Linux-x86_64.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && \
     bash /opt/Miniforge3-Linux-x86_64.sh -f -b -p /opt/conda/ && rm -rf /opt/Miniforge3-Linux-x86_64.sh /var/cache/apk/* &&  \
+    /opt/conda/bin/pip3 install quast && \
     /opt/conda/bin/conda install bioconda::fastp bioconda::shovill bioconda::megahit &&  \
-    /opt/conda/bin/mamba create --name spades --channel conda-forge --channel bioconda --channel defaults spades quast && \
+    /opt/conda/bin/mamba create --name validatefastq --channel bioconda biopet-validatefastq && \
+    /opt/conda/bin/mamba create --name spades --channel conda-forge --channel bioconda --channel defaults spades && \
     /opt/conda/bin/mamba create --name unicycler --channel conda-forge --channel bioconda --channel defaults unicycler &&  \
     /opt/conda/bin/conda clean -a -y

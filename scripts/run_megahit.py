@@ -47,6 +47,8 @@ def main() -> int:
     try:
         validate_reads(args.r1, args.r2)
         prepare_output_dir(outdir)
+        # MEGAHIT refuses an existing -o directory, even when empty.
+        outdir.rmdir()
         record_version("MEGAHIT", ["megahit", "--version"], versions_path, log_path)
         command = [
             "megahit",

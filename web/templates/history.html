@@ -153,9 +153,12 @@
             {% endif %}
           </div>
           <div class="history-actions" data-label="操作">
-            {% for name in job.result_files %}
-            <a class="history-file" href="{{ url_for('download_job_file', job_id=job.id, name=name) }}">{{ name }}</a>
-            {% endfor %}
+            {% if job.result_available %}
+            <a class="button button-download" href="{{ url_for('download_job', job_id=job.id) }}">下载结果</a>
+            {% endif %}
+            {% if job.log_available %}
+            <a class="history-monitor" href="{{ url_for('download_job_log', job_id=job.id) }}">下载日志</a>
+            {% endif %}
             {% if job.inputs_available %}
             <button type="button" class="history-rerun" data-rerun-job="{{ job.id }}">重新分析</button>
             <p class="history-rerun-error" role="alert"></p>

@@ -125,6 +125,53 @@ def mount_roots_for(command: Sequence[str]) -> list[Path]:
     return sorted(roots)
 
 
+_DEFAULT_UNIX_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def container_path_env(
+    registry: dict[str, dict] | None = None, *, prefer_bin: str | None = None
+) -> str:
+    """PATH so ``sh -c 'export PATH=… && megahit'`` finds conda binaries."""
+    tools = registry if registry is not None else load_registry()
+    bins: list[str] = []
+    seen: set[str] = set()
+
+    def _add(prefix: str) -> None:
+        value = prefix.rstrip("/")
+        if not value or value in seen:
+            return
+        seen.add(value)
+        bins.append(value)
+
+    if prefer_bin:
+        _add(prefer_bin)
+    for entry in tools.values():
+        _add(str(entry.get("bin") or ""))
+    return ":".join(bins + [_DEFAULT_UNIX_PATH]) if bins else _DEFAULT_UNIX_PATH
+
+
+def shell_tool_command(
+    command: Sequence[str], registry: dict[str, dict] | None = None
+) -> list[str]:
+    """Build ``sh -c 'export PATH=… && exec \"$@\"'`` argv for the tool container."""
+    tools = registry if registry is not None else load_registry()
+    argv = docker_argv(command, tools)
+    tool = resolve_tool(command, tools)
+    prefer = None
+    if tool is not None:
+        prefer = str(tools[tool].get("bin") or "") or None
+    path = container_path_env(tools, prefer_bin=prefer)
+    # Equivalent to: docker run bacterial:latest sh -c 'export PATH=… && megahit …'
+    return [
+        "sh",
+        "-c",
+        'export PATH="$1" && shift && exec "$@"',
+        "bacterial-tool",
+        path,
+        *argv,
+    ]
+
+
 def _docker_client():
     try:
         import docker
@@ -180,9 +227,9 @@ class DockerExecutor:
             )
         image = self.registry[tool]["image"]
         self.ensure_image(image)
-        # Mount from the original host argv; docker_argv only rewrites the
-        # container executable path and must not become a host bind root.
-        argv = docker_argv(command)
+        # Mount from the original host argv; container command uses sh -c + PATH.
+        bare = docker_argv(command, self.registry)
+        container_cmd = shell_tool_command(command, self.registry)
         roots = mount_roots_for(command)
         volumes = {str(root): {"bind": str(root), "mode": "rw"} for root in roots}
         # Version probes may have no host paths; still bind the log parent for consistency.
@@ -197,8 +244,9 @@ class DockerExecutor:
         if step_name:
             labels["bacterial.assembly.step"] = step_name
         user = "{}:{}".format(os.getuid(), os.getgid())
+        display = "sh -c 'export PATH=… && {}'".format(subprocess.list2cmdline(bare))
         header = "\n== {} ==\nDOCKER IMAGE: {}\nCOMMAND: {}\n".format(
-            label, image, subprocess.list2cmdline(argv)
+            label, image, display
         )
         print(header, end="", flush=True)
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -207,7 +255,7 @@ class DockerExecutor:
             log_file.flush()
             container = self.client.containers.run(
                 image=image,
-                command=argv,
+                command=container_cmd,
                 entrypoint=[],
                 detach=True,
                 volumes=volumes,
@@ -235,7 +283,7 @@ class DockerExecutor:
                 except Exception:
                     pass
         if status:
-            raise subprocess.CalledProcessError(status, argv)
+            raise subprocess.CalledProcessError(status, bare)
 
     def _stream_logs(
         self, container, log_file, timeout: float | None, job_id: str | None = None

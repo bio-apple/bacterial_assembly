@@ -20,7 +20,6 @@ from web.job_artifacts import (
     align_comparison,
     comparison_file,
     inputs_ready,
-    notable_output_files,
     parse_comparison_tsv,
 )
 from web.job_serialize import (
@@ -154,7 +153,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
         job["log_available"] = data_file(row["log_path"]) is not None
         job["result_available"] = data_file(row["archive_path"]) is not None
         job["inputs_available"] = inputs_ready(row)
-        job["result_files"] = notable_output_files(row["output_dir"])
         job["runtime_seconds"] = elapsed_seconds(
             job["started_at"], job["completed_at"], current_time
         )

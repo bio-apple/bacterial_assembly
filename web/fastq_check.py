@@ -75,6 +75,42 @@ def write_validation(directory: Path, name: str, payload: dict, log_text: str) -
     )
 
 
+def _docker_validate_runtime(command) -> bool:
+    """Use bacterial image ValidateFastq when TOOL_RUNTIME=docker and no override."""
+    if command is not None:
+        return False
+    try:
+        from scripts.docker_executor import tool_runtime
+    except ImportError:
+        return False
+    try:
+        return tool_runtime() == "docker"
+    except RuntimeError:
+        return False
+
+
+def _run_validatefastq_docker(path: Path, argv: list[str], scratch: Path) -> tuple[int, str]:
+    from scripts.docker_executor import get_executor
+
+    try:
+        get_executor().run_tool(argv, "ValidateFastq", scratch)
+        returncode = 0
+    except subprocess.CalledProcessError as error:
+        returncode = int(error.returncode)
+    except RuntimeError as error:
+        raise FastqCheckUnavailable("ValidateFastq could not be started") from error
+    raw = scratch.read_text(encoding="utf-8") if scratch.is_file() else ""
+    lines = [
+        line
+        for line in raw.splitlines()
+        if line
+        and not line.startswith("== ")
+        and not line.startswith("DOCKER IMAGE:")
+        and not line.startswith("COMMAND:")
+    ]
+    return returncode, "\n".join(lines)
+
+
 def check_fastq_records(path: Path, command=None, log_dir: Path | None = None) -> None:
     if not path.is_file() or path.is_symlink() or path.stat().st_size < 1:
         raise FastqRecordError(FASTQ_RECORDS)
@@ -87,20 +123,31 @@ def check_fastq_records(path: Path, command=None, log_dir: Path | None = None) -
                 FASTQ_GZIP + "\n",
             )
         raise FastqRecordError(FASTQ_GZIP)
+    argv = [*check_command(command), "-i", os.fspath(path)]
+    scratch = None
     try:
-        result = subprocess.run(
-            [*check_command(command), "-i", os.fspath(path)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        if _docker_validate_runtime(command):
+            parent = log_dir if log_dir is not None else path.parent
+            scratch = parent / ".validatefastq-{}.log".format(path.stem)
+            returncode, output = _run_validatefastq_docker(path, argv, scratch)
+        else:
+            result = subprocess.run(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            returncode = result.returncode
+            output = "{}\n{}".format(result.stdout or "", result.stderr or "")
     except OSError as error:
         raise FastqCheckUnavailable("ValidateFastq could not be started") from error
-    output = "{}\n{}".format(result.stdout or "", result.stderr or "")
-    accepted = records_accepted(result.returncode, output)
+    finally:
+        if scratch is not None:
+            scratch.unlink(missing_ok=True)
+    accepted = records_accepted(returncode, output)
     if log_dir is not None:
         write_validation(
             log_dir,
@@ -109,7 +156,7 @@ def check_fastq_records(path: Path, command=None, log_dir: Path | None = None) -
                 "ok": accepted,
                 "gzip": "ok" if _gzip_name(path) else "not_gzip",
                 "tool": "biopet-validatefastq",
-                "returncode": result.returncode,
+                "returncode": returncode,
                 "path": path.name,
             },
             output[-8000:],

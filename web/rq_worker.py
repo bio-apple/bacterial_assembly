@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 
-from rq import Worker
+import os
+
+from rq import SimpleWorker, Worker
 
 from web.queueing import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection
 from web.runtime_config import validate_worker_runtime, wire_tool_runtime_hooks
@@ -23,6 +25,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Process queued jobs then exit",
     )
+    parser.add_argument(
+        "--simple",
+        action="store_true",
+        help="Run jobs in-process (no fork); avoids post-fork DB pool hangs on macOS",
+    )
     args = parser.parse_args(argv)
     validate_worker_runtime(check_docker=True)
     wire_tool_runtime_hooks()
@@ -30,7 +37,13 @@ def main(argv: list[str] | None = None) -> int:
     # Import jobs module so RQ can resolve callables.
     import web.rq_jobs  # noqa: F401
 
-    worker = Worker(
+    use_simple = args.simple or os.environ.get("RQ_SIMPLE_WORKER", "").strip() in {
+        "1",
+        "true",
+        "yes",
+    }
+    worker_cls = SimpleWorker if use_simple else Worker
+    worker = worker_cls(
         [queue_name],
         connection=redis_connection(),
         name="{}-{}".format(args.role, os_getpid()),
@@ -40,8 +53,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def os_getpid() -> int:
-    import os
-
     return os.getpid()
 
 
