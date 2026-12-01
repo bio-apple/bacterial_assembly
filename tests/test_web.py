@@ -206,9 +206,9 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertIn("spades".encode(), history.data)
         self.assertIn("排队中".encode(), history.data)
         self.assertIn("等待开始".encode(), history.data)
-        self.assertIn("下载运行日志".encode(), history.data)
+        self.assertIn("下载日志".encode(), history.data)
         self.assertIn("完成后可下载".encode(), history.data)
-        self.assertNotIn("下载输出结果".encode(), history.data)
+        self.assertNotIn(b'class="button button-download"', history.data)
         queued_log = self.client.get("/api/jobs/{}/log/download".format(job_id))
         self.assertEqual(queued_log.status_code, 200)
         self.assertIn(b"MODULE: bacterial-assembly", queued_log.data)
@@ -236,7 +236,8 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertIn("结束时间".encode(), history.data)
         self.assertIn("运行时间".encode(), history.data)
         self.assertRegex(history.data.decode(), r'class="runtime-value">\s*\d+秒')
-        self.assertIn("下载输出结果".encode(), history.data)
+        self.assertIn("下载结果".encode(), history.data)
+        self.assertIn(b'class="button button-download"', history.data)
         self.assertIn(
             '/api/jobs/{}/download'.format(job_id).encode(),
             history.data,

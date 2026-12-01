@@ -6,7 +6,11 @@ import json
 import logging
 import re
 from pathlib import Path
+from typing import Any
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from web.account_validation import require_password_length
 from web.pg import connection
 
 logger = logging.getLogger(__name__)
@@ -25,11 +29,122 @@ def validate_user_entry(username: object, password_hash: object) -> tuple[str, s
     return username, password_hash
 
 
-def load_users_map() -> dict[str, str]:
-    """Return ``{username: password_hash}`` from PostgreSQL."""
+def hash_password(password: str) -> str:
+    require_password_length(password)
+    return generate_password_hash(password, method="scrypt")
+
+
+def fetch_user(username: str) -> dict[str, Any] | None:
     with connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT username, password_hash FROM users ORDER BY username")
+            cur.execute(
+                "SELECT username, password_hash, created_at, updated_at, disabled "
+                "FROM users WHERE username = %s",
+                (username,),
+            )
+            row = cur.fetchone()
+    if not row:
+        return None
+    validate_user_entry(row["username"], row["password_hash"])
+    return dict(row)
+
+
+def verify_credentials(username: str, password: str) -> bool:
+    row = fetch_user(username)
+    if not row or row.get("disabled"):
+        return False
+    try:
+        return check_password_hash(row["password_hash"], password)
+    except ValueError:
+        return False
+
+
+def is_user_enabled(username: str) -> bool:
+    row = fetch_user(username)
+    return row is not None and not bool(row.get("disabled"))
+
+
+def list_user_accounts() -> list[dict[str, Any]]:
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT username, created_at, updated_at, disabled "
+                "FROM users ORDER BY username"
+            )
+            return [dict(row) for row in cur.fetchall()]
+
+
+def count_enabled_admin_accounts(admin_users: frozenset[str], *, exclude: str | None = None) -> int:
+    if not admin_users:
+        return 0
+    names = [u for u in admin_users if u != exclude]
+    if not names:
+        return 0
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS total FROM users "
+                "WHERE username = ANY(%s) AND disabled = false",
+                (names,),
+            )
+            return int(cur.fetchone()["total"])
+
+
+def create_account(username: str, password: str) -> None:
+    password_hash = hash_password(password)
+    username, password_hash = validate_user_entry(username, password_hash)
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO users (username, password_hash, disabled)
+                VALUES (%s, %s, false)
+                """,
+                (username, password_hash),
+            )
+
+
+def set_account_password(username: str, password: str) -> None:
+    username, password_hash = validate_user_entry(username, hash_password(password))
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE users
+                SET password_hash = %s, updated_at = now()
+                WHERE username = %s
+                """,
+                (password_hash, username),
+            )
+            if cur.rowcount < 1:
+                raise LookupError(username)
+
+
+def set_account_disabled(username: str, disabled: bool) -> None:
+    if not isinstance(username, str) or not _USERNAME.fullmatch(username):
+        raise RuntimeError("Invalid username")
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE users
+                SET disabled = %s, updated_at = now()
+                WHERE username = %s
+                """,
+                (disabled, username),
+            )
+            if cur.rowcount < 1:
+                raise LookupError(username)
+
+
+def load_users_map() -> dict[str, str]:
+    """Return ``{username: password_hash}`` from PostgreSQL (enabled accounts only)."""
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT username, password_hash FROM users "
+                "WHERE disabled = false ORDER BY username"
+            )
             rows = cur.fetchall()
     users: dict[str, str] = {}
     for row in rows:

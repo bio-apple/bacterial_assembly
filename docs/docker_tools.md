@@ -12,7 +12,7 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 | fastp | `/opt/conda/bin` |
 | Shovill | `/opt/conda/bin` |
 | MEGAHIT | `/opt/conda/bin` |
-| QUAST | `/opt/conda/envs/quast/bin` |
+| QUAST（原始、>500 bp、>1000 bp，均为 `quast.py`） | `/opt/conda/bin` |
 | SPAdes | `/opt/conda/envs/spades/bin` |
 | Unicycler（含其依赖 SPAdes） | `/opt/conda/envs/unicycler/bin` |
 

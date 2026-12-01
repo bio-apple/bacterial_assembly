@@ -5,27 +5,56 @@
 <aside class="sidebar" id="app-sidebar" aria-label="主导航">
   <a class="brand sidebar-brand" href="{{ url_for('overview') }}" aria-label="微生物 NGS 数据分析系统首页">
     <span class="brand-icon" aria-hidden="true">MN<i></i></span>
-    <span>MICROBIAL <b>NGS</b></span>
+    <span class="sidebar-brand-copy">
+      <span>MICROBIAL <b>NGS</b></span>
+      <small>细菌短读长组装</small>
+    </span>
   </a>
+  {% set lane_label = {
+    "overview": "总览",
+    "modules": "分析模块",
+    "dashboard": "组装工作台",
+    "history": "任务列表",
+    "admin": "账号管理",
+    "monitor": "任务",
+  }.get(active_page, "工作台") %}
   <nav class="sidebar-nav" aria-label="主要导航">
-    <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
-       href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
-      <span class="sidebar-link-label">总览</span>
-    </a>
-    <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
-       href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
-      <span class="sidebar-link-label">分析模块</span>
-    </a>
-    <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
-       href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
-      <span class="sidebar-link-label">组装工作台</span>
-    </a>
-    <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
-       href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
-      <span class="sidebar-link-label">处理历史</span>
-    </a>
+    <div class="sidebar-group" role="group" aria-label="查看">
+      <p class="sidebar-kicker" aria-hidden="true">看</p>
+      <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
+         href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">总览</span>
+      </a>
+    </div>
+    <div class="sidebar-group" role="group" aria-label="分析">
+      <p class="sidebar-kicker" aria-hidden="true">做</p>
+      <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
+         href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">分析模块</span>
+      </a>
+      <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
+         href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">组装工作台</span>
+      </a>
+    </div>
+    <div class="sidebar-group" role="group" aria-label="回看">
+      <p class="sidebar-kicker" aria-hidden="true">记</p>
+      <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
+         href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">任务列表</span>
+      </a>
+    </div>
+    {% if is_platform_admin %}
+    <div class="sidebar-group" role="group" aria-label="管理">
+      <p class="sidebar-kicker" aria-hidden="true">管</p>
+      <a class="sidebar-link{% if active_page == 'admin' %} is-active{% endif %}"
+         href="{{ url_for('admin_accounts') }}"{% if active_page == 'admin' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">账号管理</span>
+      </a>
+    </div>
+    {% endif %}
   </nav>
-  <p class="sidebar-foot">BIOINFORMATICS WORKFLOW</p>
+  <p class="sidebar-foot"><span>当前</span>{{ lane_label }}</p>
 </aside>
 <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
 <header class="topbar">
@@ -43,6 +72,7 @@
     </div>
     <span class="system-state"><i></i> Linux 工作节点</span>
     <span class="user-tag">{{ username }}</span>
+    <a class="text-button text-button-link" href="{{ url_for('change_password') }}">修改密码</a>
     <form method="post" action="{{ url_for('logout') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="text-button" type="submit">退出</button>

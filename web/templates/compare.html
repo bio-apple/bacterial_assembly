@@ -17,7 +17,7 @@
         <h1>运行比较</h1>
         <p>指标并排展示，不据此自动判定「更优」组装。</p>
       </div>
-      <a class="monitor-back" href="{{ url_for('job_history') }}">返回处理历史</a>
+      <a class="monitor-back" href="{{ url_for('job_history') }}">返回任务列表</a>
     </header>
     <p class="compare-jobs">
       <a href="{{ url_for('job_page', job_id=left.id) }}">{{ left.sample }} · {{ left.id[:8] }} · {{ status_labels[left.status] }}</a>

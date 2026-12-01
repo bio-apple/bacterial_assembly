@@ -184,14 +184,18 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def analysis_module_context():
+        from web.platform_admin import is_platform_admin
+
         modules = app.config["ANALYSIS_MODULES"]
         active_module_id = next(
             (module["id"] for module in modules if module["endpoint"] == request.endpoint),
             None,
         )
+        username = session.get("username")
         return {
             "analysis_modules": modules,
             "active_module_id": active_module_id,
+            "is_platform_admin": is_platform_admin(username) if username else False,
             "active_page": {
                 "overview": "overview",
                 "job_history": "history",
@@ -200,6 +204,8 @@ def create_app(test_config: dict | None = None) -> Flask:
                 "dashboard": "dashboard",
                 "job_page": "monitor",
                 "job_report": "monitor",
+                "admin_accounts": "admin",
+                "change_password": "modules",
             }.get(request.endpoint, "modules"),
         }
 
@@ -218,10 +224,25 @@ def create_app(test_config: dict | None = None) -> Flask:
         if not expected or not hmac.compare_digest(supplied, expected):
             abort(400, description="Invalid CSRF token")
 
+    def session_account_active() -> bool:
+        username = session.get("username")
+        if not username:
+            return False
+        if os.environ.get("DATABASE_URL", "").strip():
+            from web.users_store import is_user_enabled
+
+            return is_user_enabled(username)
+        return username in app.config.get("USERS", {})
+
     def login_required(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
             if not session.get("username"):
+                if request.path.startswith("/api/"):
+                    return fail("authentication_required", "需要登录。", 401)
+                return redirect(url_for("login"))
+            if not session_account_active():
+                session.clear()
                 if request.path.startswith("/api/"):
                     return fail("authentication_required", "需要登录。", 401)
                 return redirect(url_for("login"))
@@ -240,13 +261,18 @@ def create_app(test_config: dict | None = None) -> Flask:
         require_csrf()
         username = request.form.get("username", "")
         password = request.form.get("password", "")
-        password_hash = app.config["USERS"].get(username)
-        valid = False
-        if password_hash:
-            try:
-                valid = check_password_hash(password_hash, password)
-            except ValueError:
-                valid = False
+        if os.environ.get("DATABASE_URL", "").strip():
+            from web.users_store import verify_credentials
+
+            valid = verify_credentials(username, password)
+        else:
+            password_hash = app.config["USERS"].get(username)
+            valid = False
+            if password_hash:
+                try:
+                    valid = check_password_hash(password_hash, password)
+                except ValueError:
+                    valid = False
         if not valid:
             time.sleep(0.25)
             return (

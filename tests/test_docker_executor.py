@@ -91,7 +91,7 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(tools["spades"]["bin"], "/opt/conda/envs/spades/bin")
         self.assertEqual(tools["unicycler"]["bin"], "/opt/conda/envs/unicycler/bin")
-        self.assertEqual(tools["quast"]["bin"], "/opt/conda/envs/quast/bin")
+        self.assertEqual(tools["quast"]["bin"], "/opt/conda/bin")
 
         self.assertEqual(resolve_tool(["fastp", "--version"]), "fastp")
         self.assertEqual(
@@ -118,7 +118,7 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("/opt/conda/bin", shell[4])
         self.assertEqual(shell[5:], ["megahit", "--version"])
         quast_shell = shell_tool_command(["quast.py", "--version"])
-        self.assertTrue(quast_shell[4].startswith("/opt/conda/envs/quast/bin:"))
+        self.assertTrue(quast_shell[4].startswith("/opt/conda/bin:"))
         self.assertEqual(quast_shell[5:], ["quast.py", "--version"])
 
 
