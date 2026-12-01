@@ -11,7 +11,7 @@ if __package__:
         add_read_arguments,
         assigned_threads,
         cpu_share,
-        memory_share_gib,
+        assigned_memory_gib,
         prepare_output_dir,
         record_version,
         report_script_error,
@@ -25,7 +25,7 @@ else:
         add_read_arguments,
         assigned_threads,
         cpu_share,
-        memory_share_gib,
+        assigned_memory_gib,
         prepare_output_dir,
         record_version,
         report_script_error,
@@ -41,7 +41,7 @@ def main() -> int:
     add_output_arguments(parser)
     args = parser.parse_args()
     threads = assigned_threads() if os.environ.get("_ASSEMBLY_ASSIGNED_THREADS") else cpu_share()
-    memory_bytes = memory_share_gib() * (1024 ** 3)
+    memory_bytes = assigned_memory_gib() * (1024 ** 3)
     outdir = Path(args.outdir)
     log_path, versions_path = reporting_paths(args, outdir)
     try:

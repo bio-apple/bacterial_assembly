@@ -1,6 +1,6 @@
 # Web 工作台
 
-工作台定位为「微生物 NGS 数据分析系统」。用户登录后进入 `/overview`，再从 `/modules` 进入细菌基因组组装模块。安装与进程配置见 [host_deployment.md](host_deployment.md)。
+工作台定位为「微生物 NGS 数据分析系统」。用户登录后进入首页 `/modules`（模块目录），再进入细菌基因组组装模块。机器占用在 `/overview`。安装与进程配置见 [host_deployment.md](host_deployment.md)。
 
 ## 账号与密钥
 

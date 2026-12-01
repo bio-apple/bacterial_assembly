@@ -150,6 +150,36 @@ def container_path_env(
     return ":".join(bins + [_DEFAULT_UNIX_PATH]) if bins else _DEFAULT_UNIX_PATH
 
 
+def container_library_path(
+    registry: dict[str, dict] | None = None, *, prefer_bin: str | None = None
+) -> str:
+    """Shared libs for conda tool binaries (OpenMP, glibc compat) inside the image."""
+    tools = registry if registry is not None else load_registry()
+    libs: list[str] = []
+    seen: set[str] = set()
+
+    def _add(prefix: str) -> None:
+        if not prefix:
+            return
+        # Sibling of the bin directory, as a container path. Do not resolve on the host.
+        parent, _slash, _name = prefix.rstrip("/").rpartition("/")
+        lib_dir = "{}/lib".format(parent) if parent else ""
+        if not lib_dir or lib_dir in seen:
+            return
+        seen.add(lib_dir)
+        libs.append(lib_dir)
+
+    if prefer_bin:
+        _add(prefer_bin)
+    for entry in tools.values():
+        _add(str(entry.get("bin") or ""))
+    for extra in ("/opt/conda/lib", "/usr/glibc-compat/lib", "/lib64"):
+        if extra not in seen:
+            seen.add(extra)
+            libs.append(extra)
+    return ":".join(libs)
+
+
 def shell_tool_command(
     command: Sequence[str], registry: dict[str, dict] | None = None
 ) -> list[str]:
@@ -161,13 +191,15 @@ def shell_tool_command(
     if tool is not None:
         prefer = str(tools[tool].get("bin") or "") or None
     path = container_path_env(tools, prefer_bin=prefer)
+    lib_path = container_library_path(tools, prefer_bin=prefer)
     # Equivalent to: docker run bacterial:latest sh -c 'export PATH=… && megahit …'
     return [
         "sh",
         "-c",
-        'export PATH="$1" && shift && exec "$@"',
+        'export PATH="$1" LD_LIBRARY_PATH="$2" && shift 2 && exec "$@"',
         "bacterial-tool",
         path,
+        lib_path,
         *argv,
     ]
 

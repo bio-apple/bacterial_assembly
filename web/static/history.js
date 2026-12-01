@@ -70,6 +70,33 @@
     });
   });
 
+  document.querySelectorAll("[data-delete-job]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (window.confirmAction) {
+        const accepted = await window.confirmAction("删除任务");
+        if (!accepted) return;
+      }
+      button.disabled = true;
+      const response = await fetch(`/api/jobs/${encodeURIComponent(button.dataset.deleteJob)}/delete`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-CSRF-Token": csrf || "", Accept: "application/json" },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      if (!response.ok) {
+        button.disabled = false;
+        const note = button.parentElement.querySelector(".history-rerun-error");
+        if (note) note.textContent = payload.error || "任务没有删除。";
+        return;
+      }
+      window.location.reload();
+    });
+  });
+
   document.querySelectorAll("[data-live-duration]").forEach((duration) => {
     const initialSeconds = Number(duration.dataset.elapsedSeconds);
     const started = performance.now();

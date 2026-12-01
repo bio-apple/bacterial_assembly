@@ -377,6 +377,34 @@ def register_routes(bp: Blueprint, hooks) -> None:
         status_code = 200 if outcome.previous_status == "queued" else 202
         return jsonify(job=serialize_job(fresh)), status_code
 
+    @bp.post("/api/jobs/<job_id>/delete", endpoint="delete_job")
+    @login_required
+    def delete_job(job_id):
+        require_csrf()
+        row = owned_job(job_id)
+        if row["status"] in ("queued", "running", "cancelling"):
+            try:
+                from web.cancel import request_cancel
+
+                outcome = request_cancel(job_id, owner=session["username"])
+            except Exception:
+                current_app.logger.exception("Stop before delete failed for job %s", job_id)
+                return fail("delete_blocked", "分析还在跑，任务没有删除。", 503)
+            if outcome.status is None:
+                abort(404)
+            if not outcome.stopped:
+                return fail("delete_blocked", "分析容器没有停下来，任务没有删除。", 503)
+        try:
+            from web.job_delete import remove_owned_job
+
+            remove_owned_job(row, Path(current_app.config["DATA_ROOT"]))
+        except LookupError:
+            abort(404)
+        except Exception:
+            current_app.logger.exception("Delete failed for job %s", job_id)
+            return fail("delete_failed", "任务没有删除，请稍后重试。", 500)
+        return jsonify(deleted=job_id)
+
     @bp.get("/jobs/<job_id>", endpoint="job_page")
     @login_required
     def job_page(job_id):

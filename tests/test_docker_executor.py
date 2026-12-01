@@ -7,6 +7,7 @@ from unittest import mock
 
 from scripts.docker_executor import (
     DockerExecutor,
+    container_library_path,
     mount_roots_for,
     reset_executor_for_tests,
     shell_tool_command,
@@ -94,6 +95,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(tools["quast"]["bin"], "/opt/conda/bin")
 
         self.assertEqual(resolve_tool(["fastp", "--version"]), "fastp")
+        self.assertEqual(resolve_tool(["skesa", "--version"]), "shovill")
         self.assertEqual(
             resolve_tool(["biopet-validatefastq", "-i", "/tmp/a.fq"]), "validatefastq"
         )
@@ -114,12 +116,18 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(docker_argv(["spades.py", "--version"]), ["spades.py", "--version"])
         self.assertEqual(docker_argv(["quast.py", "--version"]), ["quast.py", "--version"])
         shell = shell_tool_command(["megahit", "--version"])
-        self.assertEqual(shell[:3], ["sh", "-c", 'export PATH="$1" && shift && exec "$@"'])
+        self.assertEqual(
+            shell[:3],
+            ["sh", "-c", 'export PATH="$1" LD_LIBRARY_PATH="$2" && shift 2 && exec "$@"'],
+        )
         self.assertIn("/opt/conda/bin", shell[4])
-        self.assertEqual(shell[5:], ["megahit", "--version"])
+        self.assertIn("/opt/conda/lib", shell[5])
+        self.assertEqual(shell[6:], ["megahit", "--version"])
         quast_shell = shell_tool_command(["quast.py", "--version"])
         self.assertTrue(quast_shell[4].startswith("/opt/conda/bin:"))
-        self.assertEqual(quast_shell[5:], ["quast.py", "--version"])
+        self.assertEqual(quast_shell[6:], ["quast.py", "--version"])
+        unicycler_ld = container_library_path(prefer_bin="/opt/conda/envs/unicycler/bin")
+        self.assertIn("/opt/conda/envs/unicycler/lib", unicycler_ld)
 
 
 
@@ -189,8 +197,9 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(run_cmd[0], "sh")
         self.assertEqual(run_cmd[1], "-c")
         self.assertIn("/opt/conda/bin", run_cmd[4])
+        self.assertIn("/opt/conda/lib", run_cmd[5])
         self.assertEqual(
-            run_cmd[5:],
+            run_cmd[6:],
             ["fastp", "--in1", str(out / "in.fq"), "--out1", str(out / "out.fq")],
         )
         self.assertEqual(self.client.last_run["nano_cpus"], 4_000_000_000)
@@ -266,7 +275,7 @@ class CommonDockerBridgeTests(unittest.TestCase):
                 )
         self.assertEqual(client.last_run["image"], "bacterial:latest")
         self.assertEqual(client.last_run["command"][0], "sh")
-        self.assertEqual(client.last_run["command"][5], "fastp")
+        self.assertEqual(client.last_run["command"][6], "fastp")
 
 
 if __name__ == "__main__":

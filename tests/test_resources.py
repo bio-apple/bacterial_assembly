@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -5,7 +6,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.common import assigned_threads, cpu_share, memory_share_gib, physical_memory_bytes
+from scripts.common import (
+    assigned_memory_gib,
+    assigned_threads,
+    cpu_share,
+    memory_share_gib,
+    physical_memory_bytes,
+)
 from scripts.resource_budget import read_runtime_limits
 from scripts.resource_limits import (
     allocation_log,
@@ -117,9 +124,38 @@ class ResourceShareTests(unittest.TestCase):
         self.assertEqual((cpu, source), (5, "host"))
         self.assertEqual(cpu_share(cpu), 4)
 
+    def test_assigned_memory_reads_pipeline_quota(self):
+        with patch.dict(os.environ, {"_ASSEMBLY_METHOD_MEMORY_GIB": "6"}):
+            self.assertEqual(assigned_memory_gib(), 6)
+
     def test_assigned_threads_reads_pipeline_quota(self):
         with patch.dict("os.environ", {"_ASSEMBLY_ASSIGNED_THREADS": "7"}):
             self.assertEqual(assigned_threads(), 7)
+
+    def test_docker_engine_caps_method_memory(self):
+        two_gib = 2 * 1024 ** 3
+        with patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
+            with patch(
+                "scripts.resource_budget.physical_memory_bytes",
+                return_value=32 * 1024 ** 3,
+            ):
+                with patch(
+                    "scripts.resource_budget.read_cgroup",
+                    return_value={
+                        "quota_cpus": None,
+                        "cpuset_cpus": None,
+                        "memory_bytes": None,
+                        "generation": None,
+                    },
+                ):
+                    with patch(
+                        "scripts.resource_budget.docker_engine_memory_bytes",
+                        return_value=two_gib,
+                    ):
+                        budget = read_runtime_limits()
+        self.assertEqual(budget["memory_limit_bytes"], two_gib)
+        self.assertEqual(budget["memory_source"], "docker")
+        self.assertEqual(budget["method_memory_gib"], 1)
 
     def test_runtime_budget_matches_cpu_share_on_host(self):
         budget = read_runtime_limits()
@@ -148,6 +184,7 @@ class ResourceShareTests(unittest.TestCase):
                             " tree = ast.parse(source);"
                             " text = ast.dump(tree);"
                             " assert 'assigned_threads' in text;"
+                            " assert 'assigned_memory_gib' in text;"
                             " assert '_ASSEMBLY_ASSIGNED_THREADS' in source"
                         ),
                     ],

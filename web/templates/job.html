@@ -248,6 +248,7 @@
             <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
             {% endif %}
             <a class="monitor-log-link" href="{{ url_for('download_job_log', job_id=job.id) }}">下载运行日志</a>
+            <button type="button" class="history-delete" id="delete-job" data-delete-job="{{ job.id }}">删除任务</button>
           </div>
           <p id="rerun-error" class="history-rerun-error" role="alert"></p>
           <div id="report-links" class="report-links">

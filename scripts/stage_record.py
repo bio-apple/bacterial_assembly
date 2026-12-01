@@ -7,9 +7,12 @@ supplies a real fraction; assembly tools do not.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import threading
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -163,19 +166,69 @@ class StageRecord:
     def __init__(self, path: Path, assemblers: list[str], *, resume: bool = False):
         self.path = Path(path)
         self._lock = threading.Lock()
-        if resume and self.path.is_file():
-            loaded = load_stage_record(self.path)
-            if loaded.get("stages"):
-                self.data = {
-                    "updated_at": loaded.get("updated_at") or utc_now(),
-                    "stages": loaded["stages"],
-                }
-                return
-        self.data = {
-            "updated_at": utc_now(),
-            "stages": planned_stages(list(assemblers)),
+        self._lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        with self._file_lock():
+            if resume and self.path.is_file():
+                loaded = load_stage_record(self.path)
+                if loaded.get("stages"):
+                    self.data = {
+                        "updated_at": loaded.get("updated_at") or utc_now(),
+                        "stages": loaded["stages"],
+                    }
+                    return
+            if self.path.is_file():
+                loaded = load_stage_record(self.path)
+                if loaded.get("stages"):
+                    self.data = {
+                        "updated_at": loaded.get("updated_at") or utc_now(),
+                        "stages": loaded["stages"],
+                    }
+                    return
+            self.data = {
+                "updated_at": utc_now(),
+                "stages": planned_stages(list(assemblers)),
+            }
+            self._write()
+
+    @contextmanager
+    def _file_lock(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock_path.open("a+b") as lock_handle:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+    def _merge_stages_from_disk(self) -> None:
+        if not self.path.is_file():
+            return
+        loaded = load_stage_record(self.path)
+        disk_stages = loaded.get("stages") or []
+        if not disk_stages:
+            return
+        disk_by_id = {
+            stage["id"]: stage
+            for stage in disk_stages
+            if isinstance(stage, dict) and isinstance(stage.get("id"), str)
         }
-        self._write()
+        for stage in self.data["stages"]:
+            overlay = disk_by_id.get(stage["id"])
+            if overlay is None:
+                continue
+            for key in (
+                "state",
+                "started_at",
+                "finished_at",
+                "updated_at",
+                "detail",
+                "exit_code",
+                "percent",
+            ):
+                if key in overlay:
+                    stage[key] = overlay[key]
+        if isinstance(loaded.get("updated_at"), str):
+            self.data["updated_at"] = loaded["updated_at"]
 
     def _find(self, stage_id: str) -> dict:
         for stage in self.data["stages"]:
@@ -186,31 +239,42 @@ class StageRecord:
     def _write(self) -> None:
         self.data["updated_at"] = utc_now()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
-        temporary.write_text(
-            json.dumps(self.data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
+        temporary = self.path.with_name(
+            "{}.{}.{}.tmp".format(self.path.name, os.getpid(), uuid.uuid4().hex)
         )
-        os.replace(temporary, self.path)
+        payload = json.dumps(self.data, ensure_ascii=False, indent=2)
+        try:
+            temporary.write_text(payload, encoding="utf-8")
+            os.replace(temporary, self.path)
+        finally:
+            try:
+                if temporary.exists():
+                    temporary.unlink()
+            except OSError:
+                pass
 
     def start(self, stage_id: str, detail: str | None = None) -> None:
         with self._lock:
-            stage = self._find(stage_id)
-            now = utc_now()
-            stage["state"] = "running"
-            stage["started_at"] = stage["started_at"] or now
-            stage["finished_at"] = None
-            stage["updated_at"] = now
-            if detail is not None:
-                stage["detail"] = detail[:500]
-            self._write()
+            with self._file_lock():
+                self._merge_stages_from_disk()
+                stage = self._find(stage_id)
+                now = utc_now()
+                stage["state"] = "running"
+                stage["started_at"] = stage["started_at"] or now
+                stage["finished_at"] = None
+                stage["updated_at"] = now
+                if detail is not None:
+                    stage["detail"] = detail[:500]
+                self._write()
 
     def note(self, stage_id: str, detail: str) -> None:
         with self._lock:
-            stage = self._find(stage_id)
-            stage["detail"] = detail[:500]
-            stage["updated_at"] = utc_now()
-            self._write()
+            with self._file_lock():
+                self._merge_stages_from_disk()
+                stage = self._find(stage_id)
+                stage["detail"] = detail[:500]
+                stage["updated_at"] = utc_now()
+                self._write()
 
     def finish(
         self,
@@ -224,30 +288,34 @@ class StageRecord:
         if isinstance(exit_code, bool) or (exit_code is not None and not isinstance(exit_code, int)):
             raise ValueError("exit_code must be an integer")
         with self._lock:
-            stage = self._find(stage_id)
-            now = utc_now()
-            stage["state"] = state
-            stage["started_at"] = stage["started_at"] or now
-            stage["finished_at"] = now
-            stage["updated_at"] = now
-            if detail is not None:
-                stage["detail"] = detail[:500]
-            if exit_code is not None:
-                stage["exit_code"] = exit_code
-            self._write()
+            with self._file_lock():
+                self._merge_stages_from_disk()
+                stage = self._find(stage_id)
+                now = utc_now()
+                stage["state"] = state
+                stage["started_at"] = stage["started_at"] or now
+                stage["finished_at"] = now
+                stage["updated_at"] = now
+                if detail is not None:
+                    stage["detail"] = detail[:500]
+                if exit_code is not None:
+                    stage["exit_code"] = exit_code
+                self._write()
 
     def fail_running(self, detail: str | None = None) -> None:
         with self._lock:
-            now = utc_now()
-            changed = False
-            for stage in self.data["stages"]:
-                if stage["state"] != "running":
-                    continue
-                stage["state"] = "failed"
-                stage["finished_at"] = now
-                stage["updated_at"] = now
-                if detail:
-                    stage["detail"] = detail[:500]
-                changed = True
-            if changed:
-                self._write()
+            with self._file_lock():
+                self._merge_stages_from_disk()
+                now = utc_now()
+                changed = False
+                for stage in self.data["stages"]:
+                    if stage["state"] != "running":
+                        continue
+                    stage["state"] = "failed"
+                    stage["finished_at"] = now
+                    stage["updated_at"] = now
+                    if detail:
+                        stage["detail"] = detail[:500]
+                    changed = True
+                if changed:
+                    self._write()

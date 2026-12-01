@@ -116,7 +116,7 @@ class WebWorkbenchTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], "/overview")
+        self.assertEqual(response.headers["Location"], "/modules")
         dashboard = client.get("/")
         token = re.search(rb'name="csrf-token" content="([^"]+)"', dashboard.data)
         self.assertIsNotNone(token)

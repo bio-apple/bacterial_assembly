@@ -19,6 +19,7 @@ tools:
     bin: /opt/conda/bin
     executables:
       - shovill
+      - skesa
   megahit:
     image: bacterial:latest
     bin: /opt/conda/bin

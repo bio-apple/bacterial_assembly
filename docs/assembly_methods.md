@@ -21,7 +21,7 @@
 ## Shovill
 
 - 脚本：`scripts/run_shovill.py`
-- 显式 `--assembler skesa`
+- 显式 `--assembler skesa`；SKESA 与 Shovill 同在镜像 `/opt/conda/bin`，版本检查也在容器内执行
 - 线程 / 内存：`--cpus`、`--ram`（GiB）
 - 成功时输出：`assemblies/shovill/contigs.fa`
 

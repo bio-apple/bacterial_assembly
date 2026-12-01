@@ -60,6 +60,20 @@ def memory_share_gib(total_bytes: int | None = None) -> int:
     return max(1, (total * 9) // 10 // (1024 ** 3))
 
 
+def assigned_memory_gib() -> int:
+    """GiB quota from the pipeline, otherwise 90% of the host or cgroup limit."""
+    assigned = os.environ.get("_ASSEMBLY_METHOD_MEMORY_GIB")
+    if assigned is None:
+        return memory_share_gib()
+    try:
+        gib = int(assigned)
+    except ValueError as error:
+        raise RuntimeError("invalid internal assembly memory allocation") from error
+    if gib < 1:
+        raise RuntimeError("internal assembly memory allocation must be positive")
+    return gib
+
+
 def assigned_threads() -> int:
     assigned = os.environ.get("_ASSEMBLY_ASSIGNED_THREADS")
     if assigned is None:

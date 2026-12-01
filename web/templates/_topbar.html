@@ -3,16 +3,16 @@
   菜单
 </button>
 <aside class="sidebar" id="app-sidebar" aria-label="主导航">
-  <a class="brand sidebar-brand" href="{{ url_for('overview') }}" aria-label="微生物 NGS 数据分析系统首页">
+  <a class="brand sidebar-brand" href="{{ url_for('module_index') }}" aria-label="微生物 NGS 数据分析系统首页">
     <span class="brand-icon" aria-hidden="true">MN<i></i></span>
     <span class="sidebar-brand-copy">
       <span>MICROBIAL <b>NGS</b></span>
-      <small>细菌短读长组装</small>
+      <small>微生物 NGS 数据分析系统</small>
     </span>
   </a>
   {% set lane_label = {
     "overview": "总览",
-    "modules": "分析模块",
+    "modules": "首页",
     "dashboard": "组装工作台",
     "history": "任务列表",
     "admin": "账号管理",
@@ -21,6 +21,10 @@
   <nav class="sidebar-nav" aria-label="主要导航">
     <div class="sidebar-group" role="group" aria-label="查看">
       <p class="sidebar-kicker" aria-hidden="true">看</p>
+      <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
+         href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
+        <span class="sidebar-link-label">首页</span>
+      </a>
       <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
          href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">总览</span>
@@ -28,10 +32,6 @@
     </div>
     <div class="sidebar-group" role="group" aria-label="分析">
       <p class="sidebar-kicker" aria-hidden="true">做</p>
-      <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
-         href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">分析模块</span>
-      </a>
       <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
          href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">组装工作台</span>

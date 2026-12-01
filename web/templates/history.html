@@ -135,6 +135,7 @@
               {% else %}
               <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
               {% endif %}
+              <button type="button" class="history-delete" data-delete-job="{{ job.id }}">删除任务</button>
             </div>
           </div>
           <div class="history-cell history-ended" data-label="结束时间">

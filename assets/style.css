@@ -676,9 +676,9 @@ h1, h2, h3 {
 }
 .history-file { color: var(--brand); font: 9px var(--mono); text-decoration: none; }
 .history-file:hover { color: var(--coral); text-decoration: underline; }
-.history-rerun { min-height: 27px; padding: 4px 8px; color: var(--coral); background: transparent; border: 1px solid #e4b5a6; border-radius: 3px; cursor: pointer; font-size: 10px; font-weight: 650; }
-.history-rerun:hover { background: var(--coral-soft); }
-.history-rerun:disabled { opacity: .6; cursor: wait; }
+.history-rerun, .history-delete { min-height: 27px; padding: 4px 8px; color: var(--coral); background: transparent; border: 1px solid #e4b5a6; border-radius: 3px; cursor: pointer; font-size: 10px; font-weight: 650; }
+.history-rerun:hover, .history-delete:hover { background: var(--coral-soft); }
+.history-rerun:disabled, .history-delete:disabled { opacity: .6; cursor: wait; }
 .history-rerun-error { flex-basis: 100%; margin: 0; color: var(--coral); font-size: 10px; }
 .history-rerun-error:empty { display: none; }
 .history-compare { margin-top: 22px; }
