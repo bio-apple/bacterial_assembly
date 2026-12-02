@@ -148,8 +148,10 @@ def create_app(test_config: dict | None = None) -> Flask:
                 "Cannot initialise PostgreSQL schema; check DATABASE_URL and database "
                 "availability ({})".format(type(error).__name__)
             ) from error
-        from web.users_store import resolve_users
+        from web.users_store import ensure_platform_admin, resolve_users
 
+        if os.environ.get("DATABASE_URL", "").strip():
+            ensure_platform_admin()
         app.config["USERS"] = resolve_users(
             configured=configured_users if isinstance(configured_users, dict) else None,
             users_file=Path(app.config["USERS_FILE"]),

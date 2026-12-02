@@ -34,6 +34,33 @@ def hash_password(password: str) -> str:
     return generate_password_hash(password, method="scrypt")
 
 
+def ensure_platform_admin() -> None:
+    """Create the admin account once. An existing row keeps its password."""
+    from web.platform_admin import (
+        PLATFORM_ADMIN_INITIAL_PASSWORD,
+        PLATFORM_ADMIN_USERNAME,
+    )
+
+    if fetch_user(PLATFORM_ADMIN_USERNAME):
+        return
+    password_hash = generate_password_hash(
+        PLATFORM_ADMIN_INITIAL_PASSWORD, method="scrypt"
+    )
+    username, password_hash = validate_user_entry(
+        PLATFORM_ADMIN_USERNAME, password_hash
+    )
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO users (username, password_hash, disabled)
+                VALUES (%s, %s, false)
+                ON CONFLICT (username) DO NOTHING
+                """,
+                (username, password_hash),
+            )
+
+
 def fetch_user(username: str) -> dict[str, Any] | None:
     with connection() as conn:
         with conn.cursor() as cur:
@@ -72,22 +99,6 @@ def list_user_accounts() -> list[dict[str, Any]]:
                 "FROM users ORDER BY username"
             )
             return [dict(row) for row in cur.fetchall()]
-
-
-def count_enabled_admin_accounts(admin_users: frozenset[str], *, exclude: str | None = None) -> int:
-    if not admin_users:
-        return 0
-    names = [u for u in admin_users if u != exclude]
-    if not names:
-        return 0
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) AS total FROM users "
-                "WHERE username = ANY(%s) AND disabled = false",
-                (names,),
-            )
-            return int(cur.fetchone()["total"])
 
 
 def create_account(username: str, password: str) -> None:

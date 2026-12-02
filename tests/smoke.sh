@@ -146,6 +146,7 @@ chmod +x "$MOCKS/"*
 printf '@read/1\nACGT\n+\nIIII\n' > "$TMP/r1.fastq"
 printf '@read/2\nTGCA\n+\nIIII\n' > "$TMP/r2.fastq"
 export PATH="$MOCKS:$PATH"
+export ASSEMBLY_SMOKE_EXECUTOR=path
 export MOCK_CALL_LOG="$TMP/calls.log"
 export PYTHONDONTWRITEBYTECODE=1
 
@@ -450,6 +451,7 @@ for line in Path(sys.argv[1]).read_text().splitlines():
 assert observed_tools == {"fastp", "spades", "unicycler", "shovill", "megahit", "quast"}
 PY
 
+unset ASSEMBLY_SMOKE_EXECUTOR
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$ROOT/tests"
 
 echo "Pipeline smoke tests passed."

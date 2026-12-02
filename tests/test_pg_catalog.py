@@ -356,15 +356,10 @@ class CatalogIntakeTests(PgCatalogBase):
 
 
 class CancelPostgresTests(PgCatalogBase):
-    def setUp(self):
-        super().setUp()
-        patcher = mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_cancel_queued_job_updates_postgres(self):
         job_id = self.new_job()
-        outcome = cancel.request_cancel(job_id, owner=self.owner)
+        with mock.patch.object(cancel, "_stop_containers", return_value=(True, None)):
+            outcome = cancel.request_cancel(job_id, owner=self.owner)
         self.assertTrue(outcome.accepted)
         self.assertTrue(outcome.stopped)
         self.assertEqual((outcome.previous_status, outcome.status), ("queued", "cancelled"))
@@ -445,9 +440,9 @@ class CancelPostgresTests(PgCatalogBase):
 class FlaskPostgresTests(PgCatalogBase):
     def setUp(self):
         super().setUp()
-        patcher = mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        stop_patch = mock.patch.object(cancel, "_stop_containers", return_value=(True, None))
+        stop_patch.start()
+        self.addCleanup(stop_patch.stop)
         from web.app import create_app
 
         # create_app() repoints the process-wide temp dir at its data root: undo it

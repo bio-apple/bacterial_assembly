@@ -132,10 +132,15 @@ class RegistryTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.TestCase):
-    def test_default_runtime_is_local(self):
+    def test_default_runtime_is_docker(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("TOOL_RUNTIME", None)
-            self.assertEqual(tool_runtime(), "local")
+            self.assertEqual(tool_runtime(), "docker")
+
+    def test_rejects_local_runtime(self):
+        with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"}):
+            with self.assertRaises(RuntimeError):
+                tool_runtime()
 
     def test_rejects_unknown_runtime(self):
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "k8s"}):
@@ -243,7 +248,7 @@ class CommonDockerBridgeTests(unittest.TestCase):
         reset_executor_for_tests()
         os.environ.pop("TOOL_RUNTIME", None)
 
-    def test_run_command_uses_local_by_default(self):
+    def test_unregistered_command_stays_in_process(self):
         from scripts import common
 
         log_path = Path(self.tmpdir.name) / "log.txt"

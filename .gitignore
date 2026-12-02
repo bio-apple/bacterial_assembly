@@ -6,4 +6,3 @@ __pycache__/
 deploy/.env
 deploy/users.json
 *.sqlite3
-.mamba/

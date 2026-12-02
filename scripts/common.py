@@ -143,7 +143,8 @@ def _uses_docker_runtime(command: Sequence[str]) -> bool:
         from docker_executor import tool_runtime
         from software_registry import resolve_tool
 
-    return tool_runtime() == "docker" and resolve_tool(command) is not None
+    tool_runtime()
+    return resolve_tool(command) is not None
 
 
 def record_version(

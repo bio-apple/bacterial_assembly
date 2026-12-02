@@ -1,0 +1,190 @@
+"""Account self-service and platform-admin management routes."""
+
+from __future__ import annotations
+
+from functools import wraps
+
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from psycopg.errors import UniqueViolation
+
+from web.pg import IntegrityError, UniqueViolation
+from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
+from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
+from web.users_store import (
+    create_account,
+    list_user_accounts,
+    set_account_disabled,
+    set_account_password,
+    verify_credentials,
+)
+
+
+def register_routes(bp: Blueprint, hooks) -> None:
+    login_required = hooks.login_required
+    require_csrf = hooks.require_csrf
+    csrf_token = hooks.csrf_token
+
+    def platform_admin_required(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if not is_platform_admin(session.get("username")):
+                abort(404)
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    @bp.get("/account/password")
+    @login_required
+    def change_password():
+        return render_template(
+            "change_password.html",
+            username=session["username"],
+            csrf_token=csrf_token(),
+            error=None,
+            min_length=MIN_PASSWORD_LENGTH,
+        )
+
+    @bp.post("/account/password")
+    @login_required
+    def change_password_post():
+        require_csrf()
+        old_password = request.form.get("old_password", "")
+        new_password = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        username = session["username"]
+        if not verify_credentials(username, old_password):
+            return (
+                render_template(
+                    "change_password.html",
+                    username=username,
+                    csrf_token=csrf_token(),
+                    error="当前密码不正确。",
+                    min_length=MIN_PASSWORD_LENGTH,
+                ),
+                400,
+            )
+        if new_password != confirm:
+            return (
+                render_template(
+                    "change_password.html",
+                    username=username,
+                    csrf_token=csrf_token(),
+                    error="两次输入的新密码不一致。",
+                    min_length=MIN_PASSWORD_LENGTH,
+                ),
+                400,
+            )
+        try:
+            require_password_length(new_password)
+            set_account_password(username, new_password)
+        except ValueError as error:
+            return (
+                render_template(
+                    "change_password.html",
+                    username=username,
+                    csrf_token=csrf_token(),
+                    error=str(error),
+                    min_length=MIN_PASSWORD_LENGTH,
+                ),
+                400,
+            )
+        flash("密码已更新，下次登录请使用新密码。")
+        return redirect(url_for("overview"))
+
+    @bp.get("/admin/accounts")
+    @login_required
+    def admin_accounts():
+        admin = is_platform_admin(session.get("username"))
+        return render_template(
+            "admin_accounts.html",
+            username=session["username"],
+            csrf_token=csrf_token(),
+            accounts=list_user_accounts() if admin else [],
+            manage_accounts=admin,
+            min_length=MIN_PASSWORD_LENGTH,
+            messages=[],
+        )
+
+    @bp.post("/admin/accounts/create")
+    @platform_admin_required
+    def admin_create_account():
+        require_csrf()
+        username_raw = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        try:
+            normalize_username(username_raw)
+            require_password_length(password)
+            create_account(username_raw, password)
+        except ValueError as error:
+            flash(str(error))
+            return redirect(url_for("admin_accounts"))
+        except UniqueViolation:
+            flash("该账号已存在。")
+            return redirect(url_for("admin_accounts"))
+        except IntegrityError:
+            flash("开通账号失败，请稍后重试。")
+            return redirect(url_for("admin_accounts"))
+        except RuntimeError:
+            flash("账号名格式无效。")
+            return redirect(url_for("admin_accounts"))
+        flash(f"已开通账号 {username_raw}。")
+        return redirect(url_for("admin_accounts"))
+
+    @bp.post("/admin/accounts/reset-password")
+    @platform_admin_required
+    def admin_reset_password():
+        require_csrf()
+        target = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        try:
+            require_password_length(password)
+            set_account_password(target, password)
+        except ValueError as error:
+            flash(str(error))
+            return redirect(url_for("admin_accounts"))
+        except LookupError:
+            flash("账号不存在。")
+            return redirect(url_for("admin_accounts"))
+        except RuntimeError:
+            flash("账号名无效。")
+            return redirect(url_for("admin_accounts"))
+        flash(f"已重置 {target} 的密码。")
+        return redirect(url_for("admin_accounts"))
+
+    @bp.post("/admin/accounts/set-disabled")
+    @platform_admin_required
+    def admin_set_disabled():
+        require_csrf()
+        target = request.form.get("username", "").strip()
+        disabled_raw = request.form.get("disabled", "").strip().lower()
+        disabled = disabled_raw in {"1", "true", "yes", "on"}
+        actor = session["username"]
+        if disabled and target == PLATFORM_ADMIN_USERNAME:
+            flash("不能禁用平台管理员。")
+            return redirect(url_for("admin_accounts"))
+        if target == actor and disabled:
+            flash("不能禁用当前登录账号。")
+            return redirect(url_for("admin_accounts"))
+        try:
+            set_account_disabled(target, disabled)
+        except LookupError:
+            flash("账号不存在。")
+            return redirect(url_for("admin_accounts"))
+        except RuntimeError:
+            flash("账号名无效。")
+            return redirect(url_for("admin_accounts"))
+        if disabled:
+            flash(f"已禁用账号 {target}。")
+        else:
+            flash(f"已重新启用账号 {target}。")
+        return redirect(url_for("admin_accounts"))

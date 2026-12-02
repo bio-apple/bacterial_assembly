@@ -1,12 +1,11 @@
 """分析任务方法级 CPU/内存预算：主机与 cgroup 取紧后 90%。
 
-TOOL_RUNTIME=docker 时再与 Docker Engine 可见内存取更小值。工具参数按这个配额写，
+再与 Docker Engine 可见内存取更小值。工具参数按这个配额写，
 容器上限是配额加 1 GiB。这样不会向只有数 GiB 的 Docker Desktop 要二十多 GiB。
 """
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -20,9 +19,7 @@ from scripts.resource_limits import allocation_log, combine_cpu, combine_memory,
 
 
 def docker_engine_memory_bytes() -> int | None:
-    """Bytes Docker can give a container, or None when not using the docker runtime."""
-    if os.environ.get("TOOL_RUNTIME", "").strip().lower() != "docker":
-        return None
+    """Bytes Docker can give a container, or None when the Engine cannot be queried."""
     try:
         result = subprocess.run(
             ["docker", "info", "--format", "{{.MemTotal}}"],

@@ -30,12 +30,10 @@ JOB_PATH_RE = re.compile(r"(.*/jobs/[0-9a-fA-F-]{36})(?:/|$)")
 
 
 def tool_runtime() -> str:
-    value = os.environ.get("TOOL_RUNTIME", "local").strip().lower()
-    if value in {"", "local"}:
-        return "local"
-    if value == "docker":
+    value = os.environ.get("TOOL_RUNTIME", "docker").strip().lower()
+    if value in {"", "docker"}:
         return "docker"
-    raise RuntimeError("TOOL_RUNTIME must be 'docker' or 'local', got {!r}".format(value))
+    raise RuntimeError("TOOL_RUNTIME must be 'docker', got {!r}".format(value))
 
 
 def _memory_limit_bytes() -> int:
@@ -395,8 +393,29 @@ class DockerExecutor:
 _DEFAULT_EXECUTOR: DockerExecutor | None = None
 
 
+class _PathCommandExecutor:
+    """Run a tool argv on PATH. Used only by tests/smoke.sh, not a runtime."""
+
+    def run_tool(self, command, label, log_path, timeout=None):
+        del label, timeout
+        log_path = Path(log_path)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(
+            [str(part) for part in command],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(proc.stdout or "")
+        if proc.returncode:
+            raise subprocess.CalledProcessError(proc.returncode, list(command), proc.stdout)
+
+
 def get_executor() -> DockerExecutor:
     global _DEFAULT_EXECUTOR
+    if os.environ.get("ASSEMBLY_SMOKE_EXECUTOR", "").strip() == "path":
+        return _PathCommandExecutor()  # type: ignore[return-value]
     if _DEFAULT_EXECUTOR is None:
         _DEFAULT_EXECUTOR = DockerExecutor()
     return _DEFAULT_EXECUTOR

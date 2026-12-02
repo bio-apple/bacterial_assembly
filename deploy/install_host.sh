@@ -12,8 +12,6 @@ ENV_FILE="${ETC_DIR}/assembly.env"
 USERS_FILE="${ETC_DIR}/users.json"
 SERVICE_USER="${ASSEMBLY_SERVICE_USER:-bacterial}"
 VENV="${ASSEMBLY_VENV:-${REPO}/.venv}"
-MAMBA_ROOT="${ASSEMBLY_MAMBA_ROOT:-${REPO}/.mamba}"
-MAMBA_ENV="${ASSEMBLY_MAMBA_ENV:-${MAMBA_ROOT}/envs/validate}"
 INSTALL_DEPS=0
 START_SERVICES=0
 SKIP_MIGRATE=0
@@ -44,8 +42,6 @@ while [[ $# -gt 0 ]]; do
 done
 
 VENV="${ASSEMBLY_VENV:-${REPO}/.venv}"
-MAMBA_ROOT="${ASSEMBLY_MAMBA_ROOT:-${REPO}/.mamba}"
-MAMBA_ENV="${ASSEMBLY_MAMBA_ENV:-${MAMBA_ROOT}/envs/validate}"
 
 die() { echo "error: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
@@ -183,33 +179,6 @@ ensure_venv() {
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$VENV" || true
 }
 
-ensure_mamba_validate() {
-  if [[ -x "${MAMBA_ENV}/bin/ValidateFastq" ]] || command -v ValidateFastq >/dev/null 2>&1; then
-    info "ValidateFastq available"
-    return 0
-  fi
-  if ! command -v micromamba >/dev/null 2>&1 && [[ ! -x "${MAMBA_ROOT}/bin/micromamba" ]]; then
-    cat <<EOF >&2
-error: ValidateFastq not on PATH and micromamba not found.
-Install micromamba, then:
-  export MAMBA_ROOT_PREFIX=${MAMBA_ROOT}
-  micromamba create -y -p ${MAMBA_ENV} -c conda-forge -c bioconda \\
-    python=3.10 biopet-validatefastq=0.1.1 openjdk=8
-See docs/host_deployment.md
-EOF
-    exit 1
-  fi
-  local mm
-  mm=$(command -v micromamba || true)
-  [[ -n "$mm" ]] || mm="${MAMBA_ROOT}/bin/micromamba"
-  info "Creating micromamba env for ValidateFastq at ${MAMBA_ENV}"
-  mkdir -p "$MAMBA_ROOT"
-  MAMBA_ROOT_PREFIX="$MAMBA_ROOT" "$mm" create -y -p "$MAMBA_ENV" \
-    -c conda-forge -c bioconda \
-    python=3.10 biopet-validatefastq=0.1.1 openjdk=8
-  chown -R "${SERVICE_USER}:${SERVICE_USER}" "$MAMBA_ROOT" || true
-}
-
 ensure_env_file() {
   mkdir -p "$ETC_DIR"
   chmod 755 "$ETC_DIR"
@@ -222,7 +191,6 @@ ensure_env_file() {
       -e "s|^ASSEMBLY_DATA_ROOT=.*|ASSEMBLY_DATA_ROOT=${DATA_ROOT}|" \
       -e "s|^ASSEMBLY_USERS_FILE=.*|ASSEMBLY_USERS_FILE=${USERS_FILE}|" \
       -e "s|^ASSEMBLY_VENV=.*|ASSEMBLY_VENV=${VENV}|" \
-      -e "s|^ASSEMBLY_MAMBA_ENV=.*|ASSEMBLY_MAMBA_ENV=${MAMBA_ENV}|" \
       "${DEPLOY}/assembly.env.example" >"$ENV_FILE"
     chmod 600 "$ENV_FILE"
     chown root:"$SERVICE_USER" "$ENV_FILE" || chmod 600 "$ENV_FILE"
@@ -259,10 +227,10 @@ run_migrate() {
   source "$ENV_FILE"
   set +a
   export PYTHONPATH="$REPO"
-  export PATH="${MAMBA_ENV}/bin:${VENV}/bin:${PATH}"
+  export PATH="${VENV}/bin:${PATH}"
   sudo -u "$SERVICE_USER" -E env \
     PYTHONPATH="$REPO" \
-    PATH="${MAMBA_ENV}/bin:${VENV}/bin:${PATH}" \
+    PATH="${VENV}/bin:${PATH}" \
     ASSEMBLY_DATA_ROOT="$ASSEMBLY_DATA_ROOT" \
     ASSEMBLY_USERS_FILE="$ASSEMBLY_USERS_FILE" \
     DATABASE_URL="$DATABASE_URL" \
@@ -275,7 +243,7 @@ run_migrate() {
     info "Importing accounts from ${USERS_FILE} into PostgreSQL"
     sudo -u "$SERVICE_USER" -E env \
       PYTHONPATH="$REPO" \
-      PATH="${MAMBA_ENV}/bin:${VENV}/bin:${PATH}" \
+      PATH="${VENV}/bin:${PATH}" \
       ASSEMBLY_USERS_FILE="$USERS_FILE" \
       DATABASE_URL="$DATABASE_URL" \
       "${VENV}/bin/python" -m web.migrate_users_json --users "$USERS_FILE"
@@ -287,7 +255,6 @@ install_units() {
   local unit
   for unit in bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service; do
     sed \
-      -e "s|/opt/bacterial-assembly/\\.mamba/envs/validate|${MAMBA_ENV}|g" \
       -e "s|/opt/bacterial-assembly/\\.venv|${VENV}|g" \
       -e "s|/opt/bacterial-assembly|${REPO}|g" \
       -e "s|/etc/bacterial-assembly/assembly.env|${ENV_FILE}|g" \
@@ -334,7 +301,6 @@ main() {
   ensure_repo
   ensure_data_dirs
   ensure_venv
-  ensure_mamba_validate
   ensure_env_file
   ensure_users_file
   run_migrate

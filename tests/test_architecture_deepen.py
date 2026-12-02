@@ -326,11 +326,13 @@ class CancelRequestTests(unittest.TestCase):
         self.assertIsNone(outcome.notice_kind)
         self.assertFalse(any("cancelled" in item for item in order if item.startswith("sql:UPDATE jobs")))
 
-    def test_local_runtime_skips_container_stop(self):
+    def test_local_runtime_is_rejected_while_stopping(self):
         from web import cancel
 
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"}):
-            self.assertEqual(cancel._stop_containers("j1"), (True, None))
+            stopped, reason = cancel._stop_containers("j1")
+        self.assertFalse(stopped)
+        self.assertIn("RuntimeError", reason)
 
     def test_docker_runtime_failure_reports_not_stopped(self):
         from web import cancel

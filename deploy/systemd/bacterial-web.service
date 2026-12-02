@@ -11,7 +11,7 @@ SupplementaryGroups=docker
 WorkingDirectory=/opt/bacterial-assembly
 EnvironmentFile=/etc/bacterial-assembly/assembly.env
 Environment=PYTHONPATH=/opt/bacterial-assembly
-Environment=PATH=/opt/bacterial-assembly/.mamba/envs/validate/bin:/opt/bacterial-assembly/.venv/bin:/usr/local/bin:/usr/bin
+Environment=PATH=/opt/bacterial-assembly/.venv/bin:/usr/local/bin:/usr/bin
 ExecStart=/opt/bacterial-assembly/.venv/bin/gunicorn \
   --workers 2 \
   --timeout 3600 \

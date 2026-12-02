@@ -14,7 +14,7 @@
 /opt/bacterial-assembly/.venv/bin/python /opt/bacterial-assembly/web/password_hash.py
 ```
 
-账号由管理员预配，不提供公开注册。
+平台管理员是账号 `admin`。应用启动时若还没有这个账号，写入初始密码 `123456` 的哈希；已存在则不改密码。只有 `admin` 可以开通账号、重置他人密码、禁用或启用。不提供公开注册。
 
 ## 上传与校验
 

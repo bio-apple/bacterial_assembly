@@ -9,7 +9,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-host.txt
 ```
 
-`requirements-host.txt` 与 `requirements-web.txt` 钉同一组 Web/Worker 依赖。ValidateFastq / OpenJDK 用 micromamba 安装（见宿主机部署文档）。宿主机不安装 SPAdes、fastp、QUAST 等组装工具。
+`requirements-host.txt` 与 `requirements-web.txt` 钉同一组 Web/Worker 依赖。ValidateFastq 与组装、QUAST 都由 `bacterial:latest` 执行。宿主机不安装这些生信二进制。
 
 ## 生信工具镜像
 

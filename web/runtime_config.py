@@ -27,21 +27,17 @@ def _require_database_and_redis() -> None:
 
 
 def tool_runtime_value() -> str:
-    value = os.environ.get("TOOL_RUNTIME", "local").strip().lower()
-    if value in {"", "local"}:
-        return "local"
-    if value == "docker":
+    value = os.environ.get("TOOL_RUNTIME", "docker").strip().lower()
+    if value in {"", "docker"}:
         return "docker"
-    raise RuntimeConfigError(
-        "TOOL_RUNTIME must be 'docker' or 'local', got {!r}".format(value)
-    )
+    raise RuntimeConfigError("TOOL_RUNTIME must be 'docker', got {!r}".format(value))
 
 
 def validate_worker_runtime(*, check_docker: bool = True) -> None:
     """Fail fast for RQ worker processes."""
     _require_database_and_redis()
-    runtime = tool_runtime_value()
-    if runtime == "docker" and check_docker:
+    tool_runtime_value()
+    if check_docker:
         _ping_docker()
 
 
@@ -50,8 +46,8 @@ def validate_web_runtime(*, check_docker: bool = False) -> None:
     secret = os.environ.get("ASSEMBLY_WEB_SECRET", "").strip()
     # create_app also enforces length; keep a light check here for workers sharing module
     _require_database_and_redis()
-    runtime = tool_runtime_value()
-    if runtime == "docker" and check_docker:
+    tool_runtime_value()
+    if check_docker:
         _ping_docker()
     if secret is not None and secret == "" and os.environ.get("FLASK_ENV") == "production":
         raise RuntimeConfigError("ASSEMBLY_WEB_SECRET is required")

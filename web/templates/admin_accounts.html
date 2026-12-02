@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "_head_meta.html" %}
+  <title>用户管理 · 微生物 NGS 数据分析系统</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="workbench">
+  {% include "_topbar.html" %}
+  <main id="main-content" class="dashboard history-page">
+    <section class="history-intro" aria-labelledby="admin-title">
+      <div>
+        <p class="eyebrow">ADMIN / ACCOUNTS</p>
+        <h1 id="admin-title">用户管理</h1>
+        {% if manage_accounts %}
+        <p>账号 admin 开通预配置账号，重置密码或禁用/启用账号。不提供注册或删除；历史任务归属保持不变。</p>
+        {% else %}
+        <p>开通、重置他人密码和禁用只对账号 admin 开放。你可以修改自己的密码。</p>
+        {% endif %}
+      </div>
+    </section>
+
+    {% for message in get_flashed_messages() %}
+    <p class="history-flash" role="status">{{ message }}</p>
+    {% endfor %}
+
+    {% if not manage_accounts %}
+    <p><a class="button button-primary" href="{{ url_for('change_password') }}">修改密码</a></p>
+    {% else %}
+    <section class="panel submit-panel admin-form-panel" aria-labelledby="create-heading">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">PROVISION</p>
+          <h2 id="create-heading">开通预配置账号</h2>
+        </div>
+      </div>
+      <form class="history-filters admin-create-form" method="post" action="{{ url_for('admin_create_account') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>账号名
+          <input name="username" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9_.-]{1,64}">
+        </label>
+        <label>初始密码
+          <input name="password" type="password" autocomplete="new-password" required minlength="{{ min_length }}">
+        </label>
+        <div class="history-filter-actions">
+          <button class="button button-primary" type="submit">开通账号</button>
+        </div>
+      </form>
+      <p class="history-filter-note">密码为明文输入，服务端以 scrypt 哈希存储；至少 {{ min_length }} 个字符。</p>
+    </section>
+
+    <section class="history-panel admin-accounts-panel" aria-label="实验室账号列表">
+      <div class="history-columns admin-accounts-columns" aria-hidden="true">
+        <span>账号</span>
+        <span>开通时间</span>
+        <span>最近更新</span>
+        <span>状态</span>
+        <span>操作</span>
+      </div>
+      {% if accounts %}
+      <div class="history-list admin-accounts-list">
+        {% for row in accounts %}
+        <article class="history-entry admin-accounts-row">
+          <div class="history-cell" data-label="账号">
+            <strong>{{ row.username }}</strong>
+          </div>
+          <div class="history-cell" data-label="开通时间">
+            <time class="local-time" data-timestamp="{{ row.created_at }}" datetime="{{ row.created_at }}">{{ row.created_at }}</time>
+          </div>
+          <div class="history-cell" data-label="最近更新">
+            <time class="local-time" data-timestamp="{{ row.updated_at }}" datetime="{{ row.updated_at }}">{{ row.updated_at }}</time>
+          </div>
+          <div class="history-cell" data-label="状态">
+            {% if row.disabled %}
+            <span class="status-pill status-cancelled">已禁用</span>
+            {% else %}
+            <span class="status-pill status-succeeded">正常</span>
+            {% endif %}
+          </div>
+          <div class="history-cell admin-accounts-actions" data-label="操作">
+            <form class="admin-inline-form" method="post" action="{{ url_for('admin_reset_password') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="username" value="{{ row.username }}">
+              <label class="admin-reset-label">
+                <span class="sr-only">为 {{ row.username }} 设置新密码</span>
+                <input name="password" type="password" placeholder="新密码" autocomplete="new-password" minlength="{{ min_length }}" required>
+              </label>
+              <button class="button button-ghost" type="submit">重置密码</button>
+            </form>
+            <form class="admin-inline-form" method="post" action="{{ url_for('admin_set_disabled') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="username" value="{{ row.username }}">
+              <input type="hidden" name="disabled" value="{% if row.disabled %}0{% else %}1{% endif %}">
+              {% if row.disabled %}
+              <button class="button button-primary" type="submit">启用</button>
+              {% else %}
+              <button class="button button-ghost" type="submit">禁用</button>
+              {% endif %}
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="history-empty">尚无账号记录。</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='history.js') }}" defer></script>
+</body>
+</html>

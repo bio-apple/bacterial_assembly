@@ -10,7 +10,6 @@ Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用�
 - PostgreSQL 16+（或兼容）
 - Redis 7+（或兼容）
 - Nginx（对外 HTTPS）
-- 可选：micromamba（安装 ValidateFastq / OpenJDK）
 
 ## 1. 安装系统依赖
 
@@ -42,19 +41,7 @@ python3 -m venv /opt/bacterial-assembly/.venv
 /opt/bacterial-assembly/.venv/bin/pip install -r requirements-host.txt
 ```
 
-## 4. ValidateFastq（micromamba）
-
-```bash
-# 示例：仓库旁 micromamba 根
-export MAMBA_ROOT_PREFIX=/opt/bacterial-assembly/.mamba
-micromamba create -y -p /opt/bacterial-assembly/.mamba/envs/validate \
-  -c conda-forge -c bioconda \
-  python=3.10 biopet-validatefastq=0.1.1 openjdk=8
-```
-
-systemd 单元把该 env 的 `bin` 放在 `PATH` 前面。
-
-## 5. 环境变量
+## 4. 环境变量
 
 ```bash
 sudo mkdir -p /etc/bacterial-assembly
@@ -81,11 +68,11 @@ POSTGRES_PASSWORD='...' docker compose up -d
 # REDIS_URL=redis://127.0.0.1:56379/0
 ```
 
-## 6. 数据目录
+## 5. 数据目录
 
 默认示例：`/srv/bacterial-assembly/data`（与 env 一致）。布局见 [architecture.md](architecture.md)。属主应为服务用户 `bacterial`。
 
-## 7. 数据库迁移
+## 6. 数据库迁移
 
 ```bash
 export $(sudo grep -v '^#' /etc/bacterial-assembly/assembly.env | xargs)
@@ -96,7 +83,7 @@ export PYTHONPATH=/opt/bacterial-assembly
 # /opt/bacterial-assembly/.venv/bin/python -m web.migrate_sqlite_to_postgres --sqlite /path/to/jobs.sqlite3
 ```
 
-## 8. Systemd
+## 7. Systemd
 
 单元模板在 `deploy/systemd/`。安装脚本会按实际路径写入 `/etc/systemd/system/`：
 
@@ -125,7 +112,7 @@ sudo ./deploy/stop.sh
 
 服务用户加入 `docker` 组后方能调用 Engine（Worker 跑工具；Web 取消任务时也可能停容器）。docker 组成员实质上可取得宿主机高权限；仅授可信运维账户，并限制 socket 暴露。
 
-## 9. Nginx
+## 8. Nginx
 
 ```bash
 sudo cp deploy/nginx/bacterial-assembly.conf /etc/nginx/conf.d/
@@ -135,13 +122,13 @@ sudo nginx -t && sudo systemctl reload nginx
 
 反代至 `127.0.0.1:8000`；勿对公网开放 Gunicorn、PostgreSQL、Redis 或 Docker socket。正式环境使用 HTTPS，并保持 `ASSEMBLY_SESSION_COOKIE_SECURE=true`。
 
-## 10. 访问与检查
+## 9. 访问与检查
 
 - Web：`https://<你的域名>/`（经 Nginx）
 - Worker：`systemctl status bacterial-worker-qc bacterial-worker-assembly`
 - 工具是否走容器：任务日志 / `docker ps` 应出现镜像 `bacterial:latest` 的容器；宿主机 PATH 上不应依赖同名生信二进制
 
-## 11. 升级
+## 10. 升级
 
 1. `git pull`（或同步代码）
 2. `pip install -r requirements-host.txt`
@@ -149,15 +136,15 @@ sudo nginx -t && sudo systemctl reload nginx
 4. 工具版本变更：`./docker/build.sh` 后重启 Worker
 5. `./deploy/restart.sh`
 
-## 12. 备份与恢复
+## 11. 备份与恢复
 
 备份：`ASSEMBLY_DATA_ROOT` 全树、PostgreSQL dump、`/etc/bacterial-assembly/`（env + users）。恢复后先起 PG/Redis，再 `migrate_pg`（若需要），再 start 服务。
 
-## 13. 常见问题
+## 12. 常见问题
 
 | 现象 | 排查 |
 | --- | --- |
-| 上传记录校验失败 | `ValidateFastq` / Java 是否在服务 `PATH` |
+| 上传记录校验失败 | 镜像 `bacterial:latest` 是否含 ValidateFastq，Web 能否访问 Docker Engine |
 | 工具容器起不来 | `docker info`；用户是否在 `docker` 组；镜像是否已 build |
 | 容器写权限错误 | 数据目录属主与容器内 `uid:gid`（与 Worker 进程一致） |
 | 取消不停容器 | Web 与 Worker 均需 `TOOL_RUNTIME=docker` 且能访问 Docker API |

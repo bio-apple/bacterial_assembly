@@ -76,17 +76,8 @@ def write_validation(directory: Path, name: str, payload: dict, log_text: str) -
 
 
 def _docker_validate_runtime(command) -> bool:
-    """Use bacterial image ValidateFastq when TOOL_RUNTIME=docker and no override."""
-    if command is not None:
-        return False
-    try:
-        from scripts.docker_executor import tool_runtime
-    except ImportError:
-        return False
-    try:
-        return tool_runtime() == "docker"
-    except RuntimeError:
-        return False
+    """ValidateFastq runs in the tool image unless the caller supplies a command."""
+    return command is None
 
 
 def _run_validatefastq_docker(path: Path, argv: list[str], scratch: Path) -> tuple[int, str]:

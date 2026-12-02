@@ -27,7 +27,7 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 生信工具在统一镜像 `bacterial:latest` 中运行（见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（环境内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
 
-宿主机：Flask、Gunicorn；`TOOL_RUNTIME=docker` 时 ValidateFastq 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`），`local` 可用 micromamba。见 [docs/installation.md](docs/installation.md)。
+宿主机：Flask、Gunicorn。ValidateFastq 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）。工具运行时只有 `docker`。见 [docs/installation.md](docs/installation.md)。
 
 ## 安装与快速开始
 

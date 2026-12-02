@@ -81,7 +81,7 @@ Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 
 - 全部所选组装失败 → `failed`
 - 至少一种组装成功且至少一种失败 → `partial_success`
 - 全部组装成功 → `succeeded`（QUAST 失败不改变该终态；终态以 `assembly_outcome.json` + `finished_status` 裁决）
-- 取消保留已完成产物；`TOOL_RUNTIME=docker` 下停容器失败时任务保持 `cancelling`，接口可重试，成功停容器后再到 `cancelled`
+- 取消保留已完成产物；停容器失败时任务保持 `cancelling`，接口可重试，成功停容器后再到 `cancelled`
 
 **工作项**（PostgreSQL `job_steps`）：`pending` | `queued` | `running` | `succeeded` | `failed` | `cancelled` | `skipped`
 

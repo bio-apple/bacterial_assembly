@@ -32,7 +32,7 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 
 | 变量 | 含义 |
 | --- | --- |
-| `TOOL_RUNTIME` | `docker` 或 `local`（未设置时为 `local`；生产 EnvironmentFile 为 `docker`） |
+| `TOOL_RUNTIME` | 只能是 `docker`。未设置时也是 `docker`。其他值会拒绝启动 |
 | `_ASSEMBLY_JOB_ID` | 容器标签 `bacterial.assembly.job_id` |
 | `_ASSEMBLY_STEP_NAME` | 容器标签 `bacterial.assembly.step` |
 | `_ASSEMBLY_STEP_ID` | 写入 Postgres `job_steps.container_id` 的步骤主键 |
@@ -43,7 +43,7 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 
 ## 调用
 
-`scripts/common.run_command` / `record_version`：注册表内命令且 `TOOL_RUNTIME=docker` 时走 `scripts/docker_executor.py`。容器内等价于：
+`scripts/common.run_command` / `record_version`：注册表内的命令走 `scripts/docker_executor.py`。容器内等价于：
 
 ```bash
 docker run bacterial:latest sh -c 'export PATH=/opt/conda/bin:/opt/conda/envs/...:$PATH && megahit …'

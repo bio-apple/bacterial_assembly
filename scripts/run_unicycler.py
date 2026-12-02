@@ -48,50 +48,27 @@ def main() -> int:
     memory_gib = assigned_memory_gib()
     outdir = Path(args.outdir)
     log_path, versions_path = reporting_paths(args, outdir)
-    try:
-        from scripts.docker_executor import tool_runtime
-    except ImportError:
-        from docker_executor import tool_runtime
-
-    if tool_runtime() == "docker":
-        unicycler = ["unicycler"]
-    else:
-        unicycler = ["micromamba", "run", "-n", "unicycler", "unicycler"]
+    unicycler = ["unicycler"]
     try:
         validate_reads(args.r1, args.r2)
         prepare_output_dir(outdir)
         record_version(
             "Unicycler", unicycler + ["--version"], versions_path, log_path
         )
-        if tool_runtime() == "docker":
-            # Bundled in the unicycler image; do not resolve spades.py to the SPAdes tool image.
-            try:
-                from scripts.software_registry import load_registry
-            except ImportError:
-                from software_registry import load_registry
+        # Bundled in the unicycler image; do not resolve spades.py to the SPAdes tool image.
+        try:
+            from scripts.software_registry import load_registry
+        except ImportError:
+            from software_registry import load_registry
 
-            label = load_registry().get("unicycler", {}).get(
-                "bundled_spades_label",
-                "bundled in bacterial:/opt/conda/envs/unicycler",
-            )
-            line = "Unicycler SPAdes\t{}\n".format(label)
-            with versions_path.open("a", encoding="utf-8") as versions_file:
-                versions_file.write(line)
-            append_log(log_path, "VERSION: {}".format(line.rstrip()))
-        else:
-            record_version(
-                "Unicycler SPAdes",
-                [
-                    "micromamba",
-                    "run",
-                    "-n",
-                    "unicycler",
-                    "spades.py",
-                    "--version",
-                ],
-                versions_path,
-                log_path,
-            )
+        label = load_registry().get("unicycler", {}).get(
+            "bundled_spades_label",
+            "bundled in bacterial:/opt/conda/envs/unicycler",
+        )
+        line = "Unicycler SPAdes\t{}\n".format(label)
+        with versions_path.open("a", encoding="utf-8") as versions_file:
+            versions_file.write(line)
+        append_log(log_path, "VERSION: {}".format(line.rstrip()))
         command = unicycler + [
             "-1",
             args.r1,

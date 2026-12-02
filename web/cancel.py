@@ -141,14 +141,13 @@ def _stop_containers(job_id: str) -> tuple[bool, str | None]:
     """
     Stop tool containers for a job.
 
-    Returns ``(True, None)`` when nothing needs stopping (TOOL_RUNTIME=local) or
-    all job containers are verified stopped; ``(False, reason)`` otherwise.
+    Returns ``(True, None)`` when every tool container for the job is stopped.
+    ``(False, reason)`` when the engine cannot be reached or a container is still running.
     """
     try:
         from scripts.docker_executor import JOB_LABEL, get_executor, tool_runtime
 
-        if tool_runtime() != "docker":
-            return True, None
+        tool_runtime()
         executor = get_executor()
         executor.stop_job_containers(str(job_id))
         # stop_job_containers swallows per-container errors: verify nothing still runs.

@@ -1,0 +1,209 @@
+"""Account management and auth helpers (unit + optional PostgreSQL integration)."""
+
+import os
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
+
+from werkzeug.security import generate_password_hash
+
+from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
+from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
+
+
+class PlatformAdminTests(unittest.TestCase):
+    def test_only_admin_is_platform_admin(self):
+        with mock.patch.dict(os.environ, {"ASSEMBLY_ADMIN_USERS": "ops,demo"}, clear=False):
+            self.assertTrue(is_platform_admin(PLATFORM_ADMIN_USERNAME))
+            self.assertFalse(is_platform_admin("ops"))
+            self.assertFalse(is_platform_admin("demo"))
+            self.assertFalse(is_platform_admin(None))
+            self.assertFalse(is_platform_admin(""))
+
+
+class PasswordPolicyTests(unittest.TestCase):
+    def test_password_length_minimum(self):
+        with self.assertRaises(ValueError):
+            require_password_length("short")
+        require_password_length("a" * MIN_PASSWORD_LENGTH)
+
+    def test_normalize_username_rejects_invalid(self):
+        with self.assertRaises(RuntimeError):
+            normalize_username("bad name!")
+        self.assertEqual(normalize_username("lab_user"), "lab_user")
+
+
+PG_SUITE = bool(os.environ.get("DATABASE_URL", "").strip())
+
+if PG_SUITE:
+    _PROCESS_TEMP = tempfile.gettempdir()
+
+    from web.app import create_app
+    from web.migrate_pg import apply_migrations
+    from web.pg import connection
+    from web.users_store import (
+        create_account,
+        ensure_platform_admin,
+        fetch_user,
+        set_account_disabled,
+        verify_credentials,
+    )
+
+    def setUpModule():
+        apply_migrations()
+
+    class AccountsPgTests(unittest.TestCase):
+        def setUp(self):
+            self.user = "usr_" + uuid.uuid4().hex[:8]
+            password = "x" * MIN_PASSWORD_LENGTH + "!"
+            self.password = password
+            self.tmp = tempfile.TemporaryDirectory(dir=_PROCESS_TEMP)
+            self.root = Path(self.tmp.name)
+            ensure_platform_admin()
+            create_account(self.user, password)
+            self.app = create_app(
+                {
+                    "SECRET_KEY": "x" * 40,
+                    "DATA_ROOT": str(self.root),
+                    "USERS": {
+                        self.user: generate_password_hash(password, method="scrypt"),
+                    },
+                }
+            )
+            self.client = self.app.test_client()
+
+        def tearDown(self):
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM users WHERE username = %s", (self.user,))
+            self.tmp.cleanup()
+
+        def login(self, username: str) -> None:
+            with self.client.session_transaction() as sess:
+                sess["username"] = username
+                sess["csrf_token"] = "test-csrf"
+
+        def test_disabled_user_rejected_by_credential_check(self):
+            set_account_disabled(self.user, True)
+            self.assertFalse(verify_credentials(self.user, self.password))
+
+        def test_non_admin_sees_password_link_not_provisioning(self):
+            self.login(self.user)
+            response = self.client.get("/admin/accounts")
+            self.assertEqual(response.status_code, 200)
+            body = response.get_data(as_text=True)
+            self.assertIn("修改密码", body)
+            self.assertIn("只对账号 admin 开放", body)
+            self.assertIn(">用户管理</span>", body)
+            self.assertNotIn("开通预配置账号", body)
+            denied = self.client.post(
+                "/admin/accounts/create",
+                data={"csrf_token": "test-csrf", "username": "new-user", "password": self.password},
+            )
+            self.assertEqual(denied.status_code, 404)
+
+        def test_admin_can_load_admin_page(self):
+            self.login(PLATFORM_ADMIN_USERNAME)
+            response = self.client.get("/admin/accounts")
+            self.assertEqual(response.status_code, 200)
+            body = response.get_data(as_text=True)
+            self.assertIn("用户管理", body)
+            self.assertIn("开通预配置账号", body)
+
+        def test_admin_can_create_user_and_cannot_be_disabled(self):
+            created = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, created)
+            self.login(PLATFORM_ADMIN_USERNAME)
+            created_response = self.client.post(
+                "/admin/accounts/create",
+                data={
+                    "csrf_token": "test-csrf",
+                    "username": created,
+                    "password": self.password,
+                },
+            )
+            self.assertEqual(created_response.status_code, 302)
+            self.assertTrue(verify_credentials(created, self.password))
+            short = self.client.post(
+                "/admin/accounts/create",
+                data={
+                    "csrf_token": "test-csrf",
+                    "username": created + "b",
+                    "password": "123456",
+                },
+                follow_redirects=True,
+            )
+            self.assertEqual(short.status_code, 200)
+            self.assertIn("至少需要 12 个字符", short.get_data(as_text=True))
+            self.assertIsNone(fetch_user(created + "b"))
+            denied = self.client.post(
+                "/admin/accounts/set-disabled",
+                data={
+                    "csrf_token": "test-csrf",
+                    "username": PLATFORM_ADMIN_USERNAME,
+                    "disabled": "1",
+                },
+                follow_redirects=True,
+            )
+            self.assertEqual(denied.status_code, 200)
+            self.assertIn("不能禁用平台管理员", denied.get_data(as_text=True))
+            admin = fetch_user(PLATFORM_ADMIN_USERNAME)
+            self.assertIsNotNone(admin)
+            self.assertFalse(admin["disabled"])
+
+        def test_ensure_platform_admin_does_not_replace_password(self):
+            ensure_platform_admin()
+            original = fetch_user(PLATFORM_ADMIN_USERNAME)
+            self.assertIsNotNone(original)
+            replacement = generate_password_hash("z" * MIN_PASSWORD_LENGTH, method="scrypt")
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET password_hash = %s WHERE username = %s",
+                        (replacement, PLATFORM_ADMIN_USERNAME),
+                    )
+            try:
+                ensure_platform_admin()
+                current = fetch_user(PLATFORM_ADMIN_USERNAME)
+                self.assertEqual(current["password_hash"], replacement)
+                self.assertTrue(
+                    verify_credentials(PLATFORM_ADMIN_USERNAME, "z" * MIN_PASSWORD_LENGTH)
+                )
+            finally:
+                with connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "UPDATE users SET password_hash = %s, disabled = %s WHERE username = %s",
+                            (
+                                original["password_hash"],
+                                original["disabled"],
+                                PLATFORM_ADMIN_USERNAME,
+                            ),
+                        )
+
+        def _delete_user(self, username: str) -> None:
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM users WHERE username = %s", (username,))
+
+        def test_disabled_session_cleared_on_next_request(self):
+            self.login(self.user)
+            set_account_disabled(self.user, True)
+            response = self.client.get("/overview", follow_redirects=False)
+            self.assertIn(response.status_code, {302, 303})
+            self.assertIn("/login", response.headers.get("Location", ""))
+
+else:
+
+    class AccountsPgTests(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            raise unittest.SkipTest("DATABASE_URL is not set; PostgreSQL account tests skipped")
+
+
+if __name__ == "__main__":
+    unittest.main()
