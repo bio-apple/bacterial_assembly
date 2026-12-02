@@ -240,6 +240,10 @@ _Avoid_: 宿主机架构（判定输入，不是 Docker 平台字符串）、把
 运行 Flask、Gunicorn、Worker 与编排逻辑的宿主机进程环境（不含组装/评估二进制）；生信软件在工具容器中执行。
 _Avoid_: 工具容器、应用容器镜像
 
+**开机自启**:
+Linux 部署机上通过 systemd 将应用运行时的 Web 与两个 Worker 单元挂到 `multi-user.target`，宿主机重启后自动拉起；不含桌面快捷方式，也不由本仓库登记 PostgreSQL、Redis 或 Docker Engine。
+_Avoid_: 快捷方式、LaunchAgent、macOS 登录项
+
 **工具容器**:
 运行统一镜像 `bacterial:latest` 的 Docker 容器，经挂载读写当前任务数据；容器内按注册表 `bin` 调用对应 conda 路径下的生信二进制。
 _Avoid_: 应用运行时、微服务

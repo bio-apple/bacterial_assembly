@@ -22,7 +22,7 @@ usage: $0 [options]
   --repo PATH           Install / link repository path (default: ${REPO})
   --data-root PATH      ASSEMBLY_DATA_ROOT (default: ${DATA_ROOT})
   --install-deps        Attempt apt/dnf install of python3, venv, postgres, redis, nginx
-  --start               systemctl enable --now web + workers after install
+  --start               Start web + workers immediately after install (boot enable is always applied)
   --skip-migrate        Do not run python -m web.migrate_pg
   -h, --help            Show help
 EOF
@@ -280,9 +280,17 @@ install_nginx() {
   fi
 }
 
+enable_boot_units() {
+  info "Registering Web + workers for boot (systemd enable)"
+  systemctl enable bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
+}
+
 maybe_start() {
-  [[ "$START_SERVICES" -eq 1 ]] || { info "Units installed; start with: ${DEPLOY}/start.sh"; return 0; }
-  systemctl enable --now bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
+  if [[ "$START_SERVICES" -ne 1 ]]; then
+    info "Boot enabled; start now with: ${DEPLOY}/start.sh"
+    return 0
+  fi
+  systemctl start bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
   systemctl --no-pager --full status bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service || true
 }
 
@@ -305,6 +313,7 @@ main() {
   ensure_users_file
   run_migrate
   install_units
+  enable_boot_units
   install_nginx
   maybe_start
   info "Done. See docs/host_deployment.md"

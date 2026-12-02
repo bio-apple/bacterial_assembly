@@ -93,8 +93,14 @@ export PYTHONPATH=/opt/bacterial-assembly
 
 ```bash
 sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
-# 填好 assembly.env 中的密钥与 DATABASE_URL 后可：
+# 填好 assembly.env 中的密钥与 DATABASE_URL 后可立刻拉起：
 sudo ./deploy/install_host.sh --start
+```
+
+安装脚本在写入三个 unit 之后总会执行 `systemctl enable`，宿主机重启后会自动拉起 Web 与两个 Worker（见 CONTEXT **开机自启**）。`--start` 只表示装完当即 `start`，与是否登记开机无关。若 unit 是手工拷贝的、未走过安装脚本，可单独登记：
+
+```bash
+sudo ./deploy/enable_boot.sh
 ```
 
 管理：
@@ -106,7 +112,7 @@ sudo ./deploy/logs.sh
 sudo ./deploy/stop.sh
 ```
 
-上述脚本**不会**停止 PostgreSQL、Redis、Docker 或 Nginx。
+上述脚本**不会**启动、停止或登记 PostgreSQL、Redis、Docker 或 Nginx 的开机自启；这三类依赖须由运维在系统里自行 `enable`，且应先于应用运行时起来（unit 里 `After=` 仅表达顺序，不保证依赖已 enable）。
 
 ### Docker 组安全
 
