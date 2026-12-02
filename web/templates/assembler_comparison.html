@@ -56,26 +56,6 @@
     {% if item.extra_labels %}
     <p class="assembly-missing">比较表里还有这次没有选择的组装方法：{{ item.extra_labels | join("、") }}。未列入上表。</p>
     {% endif %}
-    <div class="metric-charts">
-      {% for chart in item.charts %}
-      <figure class="metric-chart">
-        <figcaption>{{ chart.title }}</figcaption>
-        {% if chart.bars %}
-        <div class="metric-bars">
-          {% for bar in chart.bars %}
-          <div class="metric-bar-row">
-            <span class="metric-bar-name">{{ bar.label }}</span>
-            <span class="metric-bar-track" aria-hidden="true"><span class="metric-bar-fill" style="width: {{ bar.width }}%"></span></span>
-            <span class="metric-bar-value">{{ bar.text }}</span>
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-        <p class="report-note">{{ chart.empty }}</p>
-        {% endif %}
-      </figure>
-      {% endfor %}
-    </div>
     {% endif %}
   </div>
   {% endfor %}

@@ -15,7 +15,7 @@ from web.job_artifacts import (
     overlay_ns_per_100k,
     pipeline_comparisons,
 )
-from web.reports import qc_metrics, qc_sheet
+from web.reports import KNOWN_METRICS, qc_metrics, qc_sheet
 
 
 class ReportMetricTests(unittest.TestCase):
@@ -154,11 +154,15 @@ class ReportMetricTests(unittest.TestCase):
             for relative in files:
                 path = output / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
-                payload = (
-                    "# contigs\t1\nN50\t10\n"
-                    if path.suffix == ".tsv"
-                    else ">contig\nACGT\n"
-                )
+                if path.suffix == ".tsv":
+                    n50 = "30" if "gt500bp" in relative else "40"
+                    payload = (
+                        "# contigs\t2\nTotal length\t100\nLargest contig\t80\n"
+                        f"N50\t{n50}\nL50\t2\nGC (%)\t40.0\n"
+                        "# N's per 100 kbp\t0.00\nGenome fraction\t99.0\n"
+                    )
+                else:
+                    payload = ">contig\nACGT\n"
                 path.write_text(payload, encoding="utf-8")
 
             app = Flask(
@@ -176,8 +180,30 @@ class ReportMetricTests(unittest.TestCase):
                     str(output),
                     ["spades", "megahit"],
                     [
-                        {"assembler": "spades", "metrics": {"N50": "10"}},
-                        {"assembler": "megahit", "metrics": {"N50": "20"}},
+                        {
+                            "assembler": "spades",
+                            "metrics": {
+                                "# contigs": "6",
+                                "Total length": "200",
+                                "Largest contig": "120",
+                                "N50": "10",
+                                "L50": "3",
+                                "GC (%)": "40.0",
+                                "# N's per 100 kbp": "0.00",
+                            },
+                        },
+                        {
+                            "assembler": "megahit",
+                            "metrics": {
+                                "# contigs": "7",
+                                "Total length": "210",
+                                "Largest contig": "130",
+                                "N50": "20",
+                                "L50": "3",
+                                "GC (%)": "41.0",
+                                "# N's per 100 kbp": "0.00",
+                            },
+                        },
                     ],
                     [output],
                 )
@@ -199,6 +225,25 @@ class ReportMetricTests(unittest.TestCase):
         self.assertIn("/assemblies/spades/gt500/download", html)
         self.assertIn("/assemblies/megahit/gt1000/download", html)
         self.assertNotIn("/assemblies/megahit/gt500/download", html)
+        self.assertNotIn("metric-charts", html)
+        for comparison in comparisons:
+            self.assertEqual(
+                [metric["name"] for metric in comparison["metrics"]],
+                list(KNOWN_METRICS),
+            )
+        values_by_scope = {
+            comparison["scope"]: {
+                column["id"]: {
+                    metric["name"]: metric["cells"][index]["text"]
+                    for metric in comparison["metrics"]
+                }
+                for index, column in enumerate(comparison["columns"])
+            }
+            for comparison in comparisons
+        }
+        self.assertEqual(values_by_scope["original"]["spades"]["N50"], "10")
+        self.assertEqual(values_by_scope["gt500"]["spades"]["N50"], "30")
+        self.assertEqual(values_by_scope["gt1000"]["megahit"]["N50"], "40")
 
 
 if __name__ == "__main__":

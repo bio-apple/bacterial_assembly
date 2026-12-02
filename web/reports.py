@@ -153,23 +153,15 @@ def comparison_view(
     if not rows and not noted:
         return _empty_comparison(waiting)
     present = {}
-    metric_order = []
     for item in rows:
         name = item.get("assembler")
         if not isinstance(name, str) or not name or name in present:
             continue
         metrics = item.get("metrics") if isinstance(item.get("metrics"), dict) else {}
         present[name] = metrics
-        for metric in metrics:
-            if metric not in metric_order:
-                metric_order.append(metric)
-    if not metric_order and noted:
-        metric_order = list(KNOWN_METRICS)
     columns = [{"id": name, "label": assembler_label(name)} for name in assemblers]
-    ordered = [metric for metric in KNOWN_METRICS if metric in metric_order]
-    ordered.extend(metric for metric in metric_order if metric not in ordered)
     table = []
-    for metric in ordered:
+    for metric in KNOWN_METRICS:
         cells = []
         for name in assemblers:
             values = present.get(name)
