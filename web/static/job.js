@@ -3,7 +3,6 @@
   if (!root) return;
 
   const jobId = root.dataset.jobId;
-  const viewTitle = document.querySelector("#job-view-title");
   const status = document.querySelector("#job-status");
   const stageLabel = document.querySelector("#current-stage");
   const stageProgress = document.querySelector("#stage-progress");
@@ -17,7 +16,6 @@
   const panelResults = document.querySelector("#panel-results");
   const panelDetails = document.querySelector("#panel-details");
   let activeTab = root.dataset.jobTab === "details" ? "details" : "results";
-  let latestSoftware = "尚未开始";
 
   const statusLabels = {
     queued: "排队中",
@@ -239,9 +237,6 @@
       button.classList.toggle("is-active", selected);
       button.setAttribute("aria-selected", String(selected));
     });
-    if (viewTitle) {
-      viewTitle.textContent = activeTab === "results" ? "样本与组装比较" : latestSoftware;
-    }
     if (pushUrl) {
       const url = new URL(window.location.href);
       url.searchParams.set("tab", activeTab);
@@ -253,8 +248,6 @@
   function render(job) {
     const progress = job.progress;
     const current = progress.current || {};
-    latestSoftware = current.software || "尚未开始";
-    if (viewTitle && activeTab === "details") viewTitle.textContent = latestSoftware;
     noteStatus(job.status);
     status.className = `status-pill status-${job.status}`;
     status.textContent = statusLabels[job.status] || job.status;

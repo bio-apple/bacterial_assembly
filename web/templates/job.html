@@ -27,16 +27,7 @@
   <main id="main-content" class="dashboard monitor-page" data-job-monitor data-job-id="{{ job.id }}" data-job-status="{{ job.status }}" data-job-tab="{{ active_tab }}">
     <header class="monitor-intro">
       <div>
-        <p class="eyebrow">TASK / {{ job.id[:8] }}</p>
-        <p class="monitor-sample">{{ job.sample }} · {{ job.assemblers | join(" / ") }}</p>
-        {% if job.rerun_of %}
-        <p class="history-lineage">
-          <a href="{{ url_for('job_page', job_id=job.rerun_of, tab='details') }}">原任务 {{ job.rerun_of[:8] }}</a>
-          <span aria-hidden="true">→</span>
-          <a href="{{ url_for('job_page', job_id=job.id, tab=active_tab) }}" aria-current="page">新任务 {{ job.id[:8] }}</a>
-        </p>
-        {% endif %}
-        <h1 id="job-view-title">{% if active_tab == "results" %}样本与组装比较{% else %}{{ progress.current.software or "尚未开始" }}{% endif %}</h1>
+        <h1 id="job-view-title">{{ job.sample }}</h1>
       </div>
       <div class="monitor-intro-actions">
         <button type="button" class="button button-cancel" id="cancel-job"{% if job.status not in ("queued", "running") %} hidden{% endif %}>取消任务</button>
