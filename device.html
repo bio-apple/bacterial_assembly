@@ -57,7 +57,48 @@
     <article class="host-meter host-meter-memory"><span>内存</span><strong>—</strong><div class="host-track" aria-hidden="true"><i style="--fill:0%"></i></div><small>静态预览无监控</small></article>
     <article class="host-meter host-meter-disk"><span>数据盘</span><strong>—</strong><div class="host-track" aria-hidden="true"><i style="--fill:0%"></i></div><small>静态预览无监控</small></article>
   </section>
-  <footer class="page-footer"><span>MICROBIAL NGS</span><span>THIS HOST</span><span>CPU · MEMORY · DISK</span></footer>
+  <section class="deploy-rack" aria-labelledby="deploy-dirs-title">
+    <div class="deploy-rack-head">
+      <p class="eyebrow">DATA LAYOUT</p>
+      <h2 id="deploy-dirs-title">目录结构</h2>
+      <p>分析读写都在数据根之下。以下为目录示意；静态预览不会读取或暴露部署机上的真实路径。</p>
+    </div>
+    <ol class="deploy-tickets">
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>数据根</strong><span>运行时文件所在的根目录</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>任务目录</strong><span>每次分析任务的工作区与结果</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/jobs/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>上传·接收中</strong><span>尚未拼完的分片上传</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/uploads/incoming/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>上传·分片</strong><span>上传分片暂存</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/uploads/chunks/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>上传·可分析</strong><span>记录校验通过后的测序文件</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/uploads/validated/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>临时目录</strong><span>校验与工具运行的临时文件</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/temp/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>报告目录</strong><span>写出的分析报告</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/reports/</code></div>
+      </li>
+      <li class="deploy-ticket">
+        <div class="deploy-ticket-meta"><strong>归档目录</strong><span>打包后的任务归档</span></div>
+        <div class="deploy-ticket-path"><code>ASSEMBLY_DATA_ROOT/archive/</code></div>
+      </li>
+    </ol>
+  </section>
+  <footer class="page-footer"><span>MICROBIAL NGS</span><span>THIS HOST</span><span>CPU · MEMORY · DISK · PATHS</span></footer>
 </main>
   </div>
 </body>

@@ -43,12 +43,86 @@
 <main id="main-content" class="dashboard monitor-page">
   <header class="monitor-intro">
     <div>
+      <p class="eyebrow">ANALYSIS JOB</p>
       <h1 id="job-view-title">isolate_01</h1>
     </div>
-    <a class="monitor-back" href="overview.html">返回首页</a>
+    <div class="monitor-intro-actions">
+      <button type="button" class="button button-cancel" disabled>取消任务</button>
+      <a class="monitor-back" href="overview.html">返回首页</a>
+    </div>
   </header>
-  <p class="report-note">静态预览不连接任务。真实进度、日志与取消请使用宿主机 Web。</p>
-  <p><a class="button" href="report.html">查看分析报告示意</a></p>
+  <nav class="job-view-tabs" aria-label="任务视图">
+    <a class="job-view-tab is-active" href="#result-preview" aria-current="page">分析结果</a>
+    <a class="job-view-tab" href="#detail-preview">任务详情</a>
+  </nav>
+  <section class="monitor-live" aria-label="任务进度示意">
+    <dl class="monitor-facts">
+      <div><dt>任务状态</dt><dd><span class="status-pill status-idle">静态预览</span></dd></div>
+      <div><dt>当前阶段</dt><dd>不加载真实进度</dd></div>
+      <div><dt>阶段进度</dt><dd>未报告</dd></div>
+      <div><dt>已运行时间</dt><dd>—</dd></div>
+      <div><dt>最后更新</dt><dd>—</dd></div>
+    </dl>
+  </section>
+  <p class="report-note">静态预览不连接任务。真实进度、日志、取消与结果请在宿主机 Web 中查看。</p>
+
+  <div class="monitor-layout monitor-layout-single" id="result-preview">
+    <div class="monitor-main">
+      <section class="panel monitor-block">
+        <div class="monitor-section-head"><h2>样本与测序数据</h2><p>样本是生物材料；测序数据是一次测序产生的双端 reads。</p></div>
+        <p class="report-note">静态预览不加载样本信息或测序文件。</p>
+      </section>
+      <section class="panel monitor-block" aria-labelledby="qc-title">
+        <div class="monitor-section-head"><h2 id="qc-title">质量控制</h2><span>fastp HTML 报告</span></div>
+        <p class="report-note">过滤前后指标与 HTML 报告仅在实际分析结果中显示。</p>
+      </section>
+      <section class="monitor-block" aria-labelledby="comparison-title">
+        <div class="monitor-section-head"><h2 id="comparison-title">结果汇总</h2><p>一次只查看一个长度口径。</p></div>
+        <fieldset class="length-scopes">
+          <legend>长度口径</legend>
+          <label><input type="radio" name="scope" checked disabled>原始组装</label>
+          <label><input type="radio" name="scope" disabled>&gt;500 bp</label>
+          <label><input type="radio" name="scope" disabled>&gt;1000 bp</label>
+        </fieldset>
+        <p class="report-note">静态预览不加载 QUAST 指标。这里不会根据 N50 自动推荐最佳组装。</p>
+      </section>
+      <p><a class="button button-primary" href="report.html">查看分析报告示意 →</a></p>
+    </div>
+  </div>
+
+  <section class="monitor-layout" id="detail-preview">
+    <div class="monitor-main">
+      <section class="panel monitor-block pipeline-timeline" aria-labelledby="pipeline-title">
+        <div class="monitor-section-head"><h2 id="pipeline-title">组装流水线</h2><p>先运行 fastp，再按所选顺序串行执行组装方法；单个方法失败不取消其他方法。</p></div>
+        <ol class="stage-rail">
+          <li class="stage-method"><span class="stage-node" aria-hidden="true"></span><div><strong>FASTQ 记录检查</strong><span class="stage-state">静态预览</span></div></li>
+          <li class="stage-method"><span class="stage-node" aria-hidden="true"></span><div><strong>fastp 质控</strong><span class="stage-state">静态预览</span></div></li>
+          <li class="stage-method"><span class="stage-node" aria-hidden="true"></span><div><strong>所选组装方法与 QUAST</strong><span class="stage-state">静态预览</span></div></li>
+          <li class="stage-method"><span class="stage-node" aria-hidden="true"></span><div><strong>分析汇总</strong><span class="stage-state">静态预览</span></div></li>
+        </ol>
+      </section>
+      <section class="panel monitor-block">
+        <div class="monitor-section-head"><h2>分析步骤</h2><p>步骤状态与整次任务状态分别记录。</p></div>
+        <div class="compare-scroll"><table class="compare-table step-sheet">
+          <thead><tr><th>分析步骤</th><th>状态</th><th>开始</th><th>结束</th><th>耗时</th></tr></thead>
+          <tbody><tr><td colspan="5">静态预览不加载步骤记录。</td></tr></tbody>
+        </table></div>
+      </section>
+      <section class="panel monitor-block">
+        <div class="monitor-section-head"><h2>分析参数</h2><p>展示本次任务实际保存的选择。</p></div>
+        <dl class="record-grid">
+          <div><dt>组装方法</dt><dd>—</dd></div>
+          <div><dt>SPAdes k-mer</dt><dd>—</dd></div>
+          <div><dt>SPAdes careful</dt><dd>—</dd></div>
+          <div><dt>线程与内存</dt><dd>由工具运行配置分配</dd></div>
+        </dl>
+      </section>
+      <section class="panel monitor-log monitor-log-block">
+        <div class="monitor-section-head"><h2>运行日志</h2><p>记录分析步骤的工具输出。</p></div>
+        <p class="report-note">静态预览不连接日志接口。</p>
+      </section>
+    </div>
+  </section>
 </main>
   </div>
 </body>

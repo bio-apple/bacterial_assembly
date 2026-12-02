@@ -1,0 +1,73 @@
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_page(name: str) -> str:
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+class StaticPreviewParityTests(unittest.TestCase):
+    def test_assembly_preview_matches_live_submission_flow(self):
+        preview = read_page("dashboard.html")
+        live = (ROOT / "web" / "templates" / "dashboard.html").read_text(
+            encoding="utf-8"
+        )
+
+        for text in ("STEP 01 · UPLOAD FASTQ", "STEP 02 · SAMPLE",
+                     "STEP 03 · ASSEMBLY CONFIG", "STEP 04 · REVIEW &amp; SUBMIT"):
+            self.assertIn(text, preview)
+        for text in ("样本编号", "测序平台", "fastp 质控", "QUAST 评估"):
+            self.assertIn(text, preview)
+        self.assertIn("按选择顺序串行执行", preview)
+        self.assertIn("按选择顺序串行执行", live)
+        self.assertIn("静态预览不会实际上传、校验或入队", preview)
+
+    def test_job_preview_contains_live_monitor_sections(self):
+        preview = read_page("job.html")
+        live = (ROOT / "web" / "templates" / "job.html").read_text(
+            encoding="utf-8"
+        )
+
+        for text in ("分析结果", "任务详情", "任务状态", "当前阶段", "阶段进度",
+                     "组装流水线", "分析步骤", "分析参数", "运行日志"):
+            self.assertIn(text, preview)
+            self.assertIn(text, live)
+        self.assertIn("report.html", preview)
+        self.assertIn("静态预览不连接任务", preview)
+
+    def test_report_and_device_previews_cover_current_page_sections(self):
+        report = read_page("report.html")
+        live_report = (ROOT / "web" / "templates" / "report_body.html").read_text(
+            encoding="utf-8"
+        )
+        for title in ("组装摘要", "组装方法比较", "下载结果", "样本与测序数据",
+                      "分析参数", "软件版本", "质量控制", "异常提示"):
+            self.assertIn(title, report)
+            self.assertIn(title, live_report)
+
+        device = read_page("device.html")
+        live_device = (ROOT / "web" / "templates" / "device.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("目录结构", device)
+        self.assertIn("目录结构", live_device)
+        for label in ("任务目录", "上传·接收中", "上传·分片",
+                      "上传·可分析", "临时目录", "报告目录", "归档目录"):
+            self.assertIn(label, device)
+
+    def test_history_and_login_preview_keep_current_labels(self):
+        history = read_page("history.html")
+        for label in ("分析模块", "所属用户", "任务状态", "起始时间",
+                      "结束时间", "运行时间", "操作"):
+            self.assertIn(label, history)
+
+        login = read_page("login.html")
+        self.assertIn('class="password-toggle"', login)
+        self.assertIn("静态预览不会发起认证请求", login)
+
+
+if __name__ == "__main__":
+    unittest.main()

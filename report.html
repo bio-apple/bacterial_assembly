@@ -44,14 +44,61 @@
   <header class="monitor-intro">
     <div>
       <p class="eyebrow">RESULTS</p>
-      <h1>分析结果</h1>
-      <p class="monitor-sample">摘要、比较和下载。静态预览不加载指标。</p>
+      <h1>分析报告</h1>
+      <p class="monitor-sample">汇总组装指标、样本记录、软件版本与质量控制信息。</p>
     </div>
     <a class="monitor-back" href="job.html">返回任务</a>
   </header>
-  <section class="panel" style="padding:18px;margin-bottom:16px"><h2>A. 组装摘要</h2><p class="report-note">静态预览不加载指标。记录为 0 的指标仍显示 0；没有读到的指标显示暂无数据。</p></section>
-  <section class="panel" style="padding:18px;margin-bottom:16px"><h2>B. 组装方法比较</h2><p class="report-note">部署后显示真实比较表。</p></section>
-  <section class="panel" style="padding:18px"><h2>C. 下载结果</h2><p class="report-note">静态页无下载接口。</p></section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <div class="monitor-section-head"><h2>A. 组装摘要</h2><p>仅展示本次报告中已写出的 QUAST 指标；缺失项不填充。</p></div>
+    <p class="report-note">静态预览不加载真实指标。实际报告中，记录为 0 的值显示为 0，未记录的指标显示为暂无数据。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <div class="monitor-section-head"><h2>B. 组装方法比较</h2><p>只比较本次选择的方法，并按长度口径分别查看。</p></div>
+    <fieldset class="length-scopes">
+      <legend>长度口径</legend>
+      <label><input type="radio" name="scope" checked disabled>原始组装</label>
+      <label><input type="radio" name="scope" disabled>&gt;500 bp</label>
+      <label><input type="radio" name="scope" disabled>&gt;1000 bp</label>
+    </fieldset>
+    <div class="compare-scroll">
+      <table class="compare-table metric-sheet">
+        <thead><tr><th scope="col">指标</th><th scope="col">所选组装方法</th></tr></thead>
+        <tbody><tr><th scope="row">QUAST 指标</th><td>静态预览不加载</td></tr></tbody>
+      </table>
+    </div>
+    <p class="compare-rule">不同长度口径分别比较；指标本身不构成生物学合格判断，也不自动推荐最佳组装。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <div class="monitor-section-head"><h2>C. 下载结果</h2><p>实际分析页面提供下列结果下载入口。</p></div>
+    <div class="download-row">
+      <button class="button button-primary" type="button" disabled>下载 HTML 报告</button>
+      <button class="button" type="button" disabled>下载 TSV</button>
+      <button class="button" type="button" disabled>下载结果归档</button>
+      <button class="button" type="button" disabled>下载运行日志</button>
+    </div>
+    <p class="report-note">静态预览不连接下载接口。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <h2>样本与测序数据</h2>
+    <p class="report-note">报告记录样本信息、测序批次、测序平台及输入文件校验信息；静态预览不展示真实记录。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <h2>分析参数</h2>
+    <p class="report-note">报告记录本次所选组装方法及对应参数；静态预览不加载任务参数。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <h2>软件版本</h2>
+    <p class="report-note">软件版本取自本次运行记录；静态预览不展示版本号。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px;margin-bottom:20px">
+    <h2>质量控制</h2>
+    <p class="report-note">fastp 指标按过滤前、过滤后展示；缺失字段不填充为 0。静态预览不加载真实指标。</p>
+  </section>
+  <section class="monitor-block panel" style="padding:18px">
+    <h2>异常提示</h2>
+    <p class="report-note">静态预览不加载任务异常。指标用于查看，不设置生物学硬阈值。</p>
+  </section>
 </main>
   </div>
 </body>

@@ -49,7 +49,7 @@
         <span class="module-extension" role="note"><span class="module-plus" aria-hidden="true">+</span><span>新分析模块</span><small>接入后显示于此</small></span>
       </nav>
       <h1 id="page-title">从 reads 到 contigs</h1>
-      <p class="intro-copy">上传一对 Illumina FASTQ，选择组装方法。fastp 与 QUAST 会自动运行。静态预览不能选择文件或提交。</p>
+      <p class="intro-copy">按四步准备 Illumina 双端 FASTQ、样本信息与组装配置。fastp 与 QUAST 会自动运行。静态预览不能选择文件或提交。</p>
     </div>
     <figure class="workflow-map" aria-label="分析流程：双端 FASTQ、fastp 过滤、所选组装器、QUAST 评估">
       <div class="workflow-stage workflow-input"><span class="workflow-label">INPUT</span><div class="read-pair"><span class="read-tag read-one">R1</span><span class="read-tag read-two">R2</span></div><strong>Paired FASTQ</strong></div>
@@ -76,9 +76,11 @@
         <div class="lane-link"><i></i><span>PAIRED</span><i></i></div>
         <div class="file-lane"><span class="lane-tag lane-tag-alt">R2</span><span class="lane-content"><b>Read 2 (*)</b><small class="file-name">静态预览 · 不可选择文件</small></span><span class="file-pick">浏览</span></div>
       </div>
+      <p class="eyebrow">STEP 02 · SAMPLE</p>
       <div class="sample-fields" style="margin-top:16px">
         <p class="form-message">（*）为必填</p>
         <label class="field field-wide"><span>样本编号 (*)</span><input value="isolate_01" disabled></label>
+        <small class="field-wide">同一账号下样本编号不能重复。再次使用已有编号会沿用样本信息；本次仍会创建新的测序数据。</small>
         <label class="field"><span>样本名称</span><input disabled></label>
         <label class="field"><span>菌种名称</span><input disabled></label>
         <label class="field"><span>菌株编号</span><input disabled></label>
@@ -89,7 +91,43 @@
         <label class="field"><span>测序平台</span><input disabled></label>
         <label class="field field-wide"><span>备注</span><input disabled></label>
       </div>
-      <p class="resource-policy">组装方法 (*)，至少选择一种，并按选择顺序串行执行。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。方法包括 SPAdes、Unicycler、Shovill/SKESA、MEGAHIT。</p>
+      <p class="resource-policy">测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。样本信息中留空的选填项不会清除已有内容。</p>
+      <p class="eyebrow">STEP 03 · ASSEMBLY CONFIG</p>
+      <fieldset class="assembler-select">
+        <legend>组装方法 (*) <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
+        <div class="assembler-card-list">
+          <div class="assembler-card">
+            <label class="assembler-option" style="border:0;padding:0;background:transparent;box-shadow:none"><input type="checkbox" disabled><span class="check-box"></span></label>
+            <div><strong>spades</strong><span class="tool-meta">短读长 de Bruijn 图组装。常见于标准 Illumina 细菌基因组。</span></div>
+            <div class="order-actions"><button type="button" disabled aria-label="上移 SPAdes">↑</button><button type="button" disabled aria-label="下移 SPAdes">↓</button></div>
+          </div>
+          <div class="assembler-card">
+            <label class="assembler-option" style="border:0;padding:0;background:transparent;box-shadow:none"><input type="checkbox" disabled><span class="check-box"></span></label>
+            <div><strong>unicycler</strong><span class="tool-meta">细菌短读长组装流程；此处使用 Illumina-only 模式。</span></div>
+            <div class="order-actions"><button type="button" disabled aria-label="上移 Unicycler">↑</button><button type="button" disabled aria-label="下移 Unicycler">↓</button></div>
+          </div>
+          <div class="assembler-card">
+            <label class="assembler-option" style="border:0;padding:0;background:transparent;box-shadow:none"><input type="checkbox" disabled><span class="check-box"></span></label>
+            <div><strong>shovill</strong><span class="tool-meta">细菌基因组快速组装封装，当前使用 SKESA 引擎。</span></div>
+            <div class="order-actions"><button type="button" disabled aria-label="上移 Shovill">↑</button><button type="button" disabled aria-label="下移 Shovill">↓</button></div>
+          </div>
+          <div class="assembler-card">
+            <label class="assembler-option" style="border:0;padding:0;background:transparent;box-shadow:none"><input type="checkbox" disabled><span class="check-box"></span></label>
+            <div><strong>megahit</strong><span class="tool-meta">面向大规模短读长数据的高效组装。</span></div>
+            <div class="order-actions"><button type="button" disabled aria-label="上移 MEGAHIT">↑</button><button type="button" disabled aria-label="下移 MEGAHIT">↓</button></div>
+          </div>
+        </div>
+        <p class="selection-order">所选组装方法按选择顺序串行执行；失败的方法不阻止其余方法。</p>
+      </fieldset>
+      <p class="resource-policy">每种组装方法尝试使用约 90% 的逻辑 CPU 和物理内存。样本任务仍按提交顺序排队。</p>
+      <p class="eyebrow">STEP 04 · REVIEW &amp; SUBMIT</p>
+      <ul class="review-list">
+        <li><strong>样本编号</strong><span>isolate_01</span></li>
+        <li><strong>R1 / R2</strong><span>静态预览 · 未选择文件</span></li>
+        <li><strong>校验</strong><span>未执行</span></li>
+        <li><strong>组装方法</strong><span>未选择</span></li>
+        <li><strong>后续流程</strong><span>fastp 质控 → 所选组装 → QUAST 评估</span></li>
+      </ul>
       <p class="form-message">静态预览不会实际上传、校验或入队。</p>
       <p><a class="button" href="job.html">查看任务监控示意 →</a></p>
     </section>
