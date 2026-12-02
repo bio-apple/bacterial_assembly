@@ -145,18 +145,10 @@ def _stop_containers(job_id: str) -> tuple[bool, str | None]:
     ``(False, reason)`` when the engine cannot be reached or a container is still running.
     """
     try:
-        from scripts.docker_executor import JOB_LABEL, get_executor, tool_runtime
+        from scripts.docker_executor import get_executor, tool_runtime
 
         tool_runtime()
-        executor = get_executor()
-        executor.stop_job_containers(str(job_id))
-        # stop_job_containers swallows per-container errors: verify nothing still runs.
-        remaining = executor.client.containers.list(
-            filters={"label": "{}={}".format(JOB_LABEL, job_id)}
-        )
-        if remaining:
-            return False, "{} 个分析容器仍在运行".format(len(remaining))
-        return True, None
+        return get_executor().stop_job(str(job_id))
     except Exception as error:  # noqa: BLE001
         logger.exception("could not stop containers for job %s", job_id)
         return False, "无法停止分析容器（{}）".format(type(error).__name__)

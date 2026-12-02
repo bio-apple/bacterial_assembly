@@ -73,29 +73,28 @@ def _job_id() -> str | None:
     return value or None
 
 
-_CANCEL_POLL = None
-_CONTAINER_RECORDER = None
+def _ensure_docker_executor() -> "DockerExecutor":
+    global _DEFAULT_EXECUTOR
+    if not isinstance(_DEFAULT_EXECUTOR, DockerExecutor):
+        _DEFAULT_EXECUTOR = DockerExecutor()
+    return _DEFAULT_EXECUTOR
 
 
 def set_cancel_poll(callback) -> None:
-    """Inject CancelPoll adapter (e.g. web.step_store.job_cancel_requested)."""
-    global _CANCEL_POLL
-    _CANCEL_POLL = callback
+    """Attach a cancel probe to the process executor."""
+    _ensure_docker_executor().cancel_probe = callback
 
 
 def set_container_recorder(callback) -> None:
-    """Inject set_container adapter without importing web from this module at load time."""
-    global _CONTAINER_RECORDER
-    _CONTAINER_RECORDER = callback
+    """Attach a container recorder to the process executor."""
+    _ensure_docker_executor().container_recorder = callback
 
 
 def _job_cancel_requested(job_id: str) -> bool:
-    if _CANCEL_POLL is None:
+    executor = _DEFAULT_EXECUTOR
+    if not isinstance(executor, DockerExecutor):
         return False
-    try:
-        return bool(_CANCEL_POLL(job_id))
-    except Exception:
-        return False
+    return executor.job_cancel_requested(job_id)
 
 
 def mount_roots_for(command: Sequence[str]) -> list[Path]:
@@ -218,9 +217,35 @@ def _docker_client():
 
 
 class DockerExecutor:
-    def __init__(self, client=None, registry: dict | None = None):
+    def __init__(
+        self,
+        client=None,
+        registry: dict | None = None,
+        cancel_probe=None,
+        container_recorder=None,
+    ):
         self._client = client
         self._registry = registry
+        self.cancel_probe = cancel_probe
+        self.container_recorder = container_recorder
+
+    def job_cancel_requested(self, job_id: str) -> bool:
+        if self.cancel_probe is None:
+            return False
+        try:
+            return bool(self.cancel_probe(job_id))
+        except Exception:
+            return False
+
+    def stop_job(self, job_id: str) -> tuple[bool, str | None]:
+        """Stop tool containers and report whether any are still running."""
+        self.stop_job_containers(str(job_id))
+        remaining = self.client.containers.list(
+            filters={"label": "{}={}".format(JOB_LABEL, job_id)}
+        )
+        if remaining:
+            return False, "{} 个分析容器仍在运行".format(len(remaining))
+        return True, None
 
     @property
     def client(self):
@@ -298,9 +323,9 @@ class DockerExecutor:
                 privileged=False,
             )
             step_id = os.environ.get("_ASSEMBLY_STEP_ID", "").strip()
-            if step_id and _CONTAINER_RECORDER is not None:
+            if step_id and self.container_recorder is not None:
                 try:
-                    _CONTAINER_RECORDER(step_id, container.id, image)
+                    self.container_recorder(step_id, container.id, image)
                 except Exception:
                     pass
             try:
@@ -328,7 +353,7 @@ class DockerExecutor:
                     raise TimeoutError("container timed out for {}".format(container.id))
                 if job_id and now - last_cancel_check >= 2.0:
                     last_cancel_check = now
-                    if _job_cancel_requested(job_id):
+                    if self.job_cancel_requested(job_id):
                         container.stop(timeout=10)
                         raise RuntimeError("job cancelled")
                 text = chunk.decode("utf-8", "replace") if isinstance(chunk, bytes) else str(chunk)
@@ -348,7 +373,7 @@ class DockerExecutor:
                 if deadline is not None and time.monotonic() > deadline:
                     container.stop(timeout=10)
                     raise TimeoutError("container timed out for {}".format(container.id))
-                if job_id and _job_cancel_requested(job_id):
+                if job_id and self.job_cancel_requested(job_id):
                     container.stop(timeout=10)
                     raise RuntimeError("job cancelled")
                 time.sleep(0.2)
@@ -413,16 +438,11 @@ class _PathCommandExecutor:
 
 
 def get_executor() -> DockerExecutor:
-    global _DEFAULT_EXECUTOR
     if os.environ.get("ASSEMBLY_SMOKE_EXECUTOR", "").strip() == "path":
         return _PathCommandExecutor()  # type: ignore[return-value]
-    if _DEFAULT_EXECUTOR is None:
-        _DEFAULT_EXECUTOR = DockerExecutor()
-    return _DEFAULT_EXECUTOR
+    return _ensure_docker_executor()
 
 
 def reset_executor_for_tests() -> None:
-    global _DEFAULT_EXECUTOR, _CANCEL_POLL, _CONTAINER_RECORDER
+    global _DEFAULT_EXECUTOR
     _DEFAULT_EXECUTOR = None
-    _CANCEL_POLL = None
-    _CONTAINER_RECORDER = None

@@ -90,25 +90,20 @@ def submit_analysis_task(
     output_dir: str,
     log_path: str,
 ) -> bool:
-    """
-    After the catalog insert: plan PG steps + enqueue, with unified compensation on failure.
-    Returns True if RQ pipeline was used.
-    """
-    try:
-        return enqueue_rq_pipeline(
-            job_id=job_id,
-            owner=owner,
-            sample=sample,
-            assemblers=assemblers,
-            threads=threads,
-            spades_kmers=spades_kmers,
-            spades_careful=spades_careful,
-            input_r1=input_r1,
-            input_r2=input_r2,
-            output_dir=output_dir,
-            log_path=log_path,
-        )
-    except Exception:
-        logger.exception("submit_analysis_task failed for %s", job_id)
-        compensate_failed_enqueue(job_id)
-        raise
+    """Compatibility name for the intake enqueue. Compensation lives there."""
+    from web.analysis_task_intake import enqueue_analysis_task
+
+    enqueue_analysis_task(
+        job_id=job_id,
+        owner=owner,
+        sample=sample,
+        assemblers=assemblers,
+        threads=threads,
+        spades_kmers=spades_kmers,
+        spades_careful=spades_careful,
+        input_r1=input_r1,
+        input_r2=input_r2,
+        output_dir=output_dir,
+        log_path=log_path,
+    )
+    return use_rq_pipeline()

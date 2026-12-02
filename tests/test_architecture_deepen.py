@@ -347,13 +347,14 @@ class CancelRequestTests(unittest.TestCase):
         from web import cancel
 
         executor = mock.MagicMock()
-        executor.client.containers.list.return_value = [object()]
+        executor.stop_job.return_value = (False, "1 个分析容器仍在运行")
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", return_value=executor):
                 stopped, reason = cancel._stop_containers("j1")
         self.assertFalse(stopped)
-        executor.stop_job_containers.assert_called_once_with("j1")
-        executor.client.containers.list.return_value = []
+        self.assertIn("仍在运行", reason)
+        executor.stop_job.assert_called_once_with("j1")
+        executor.stop_job.return_value = (True, None)
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", return_value=executor):
                 self.assertEqual(cancel._stop_containers("j1"), (True, None))

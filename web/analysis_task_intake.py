@@ -225,18 +225,23 @@ def enqueue_analysis_task(
     output_dir: str,
     log_path: str,
 ) -> None:
-    from web.job_submit import submit_analysis_task
+    """Plan steps and enqueue the first work item. The catalog row must already exist."""
+    from web.job_submit import compensate_failed_enqueue, enqueue_rq_pipeline
 
-    submit_analysis_task(
-        job_id=job_id,
-        owner=owner,
-        sample=sample,
-        assemblers=assemblers,
-        threads=threads,
-        spades_kmers=spades_kmers,
-        spades_careful=spades_careful,
-        input_r1=input_r1,
-        input_r2=input_r2,
-        output_dir=output_dir,
-        log_path=log_path,
-    )
+    try:
+        enqueue_rq_pipeline(
+            job_id=job_id,
+            owner=owner,
+            sample=sample,
+            assemblers=assemblers,
+            threads=threads,
+            spades_kmers=spades_kmers,
+            spades_careful=spades_careful,
+            input_r1=input_r1,
+            input_r2=input_r2,
+            output_dir=output_dir,
+            log_path=log_path,
+        )
+    except Exception:
+        compensate_failed_enqueue(job_id)
+        raise

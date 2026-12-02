@@ -27,37 +27,14 @@ def plan_and_insert_job(
     output_dir: str,
     log_path: str,
 ) -> list[str]:
-    """Insert PG job + pending steps. Returns step ids in creation order."""
+    """Insert pending steps for a catalog row. Returns step ids in creation order."""
+    del owner, sample, threads, spades_kmers, spades_careful, input_r1, input_r2, output_dir, log_path
     step_ids: list[str] = []
     with connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO jobs (
-                    id, owner, status, assemblers, threads, sample,
-                    spades_kmers, spades_careful, input_r1, input_r2,
-                    output_dir, log_path
-                ) VALUES (
-                    %s, %s, 'queued', %s, %s, %s,
-                    %s, %s, %s, %s,
-                    %s, %s
-                )
-                ON CONFLICT (id) DO NOTHING
-                """,
-                (
-                    job_id,
-                    owner,
-                    json.dumps(assemblers),
-                    threads,
-                    sample,
-                    spades_kmers,
-                    spades_careful,
-                    input_r1,
-                    input_r2,
-                    output_dir,
-                    log_path,
-                ),
-            )
+            cur.execute("SELECT id FROM jobs WHERE id = %s", (job_id,))
+            if cur.fetchone() is None:
+                raise RuntimeError("analysis task {} is not in the catalog".format(job_id))
             fastp_id = new_id()
             cur.execute(
                 """

@@ -65,12 +65,9 @@ def _ping_docker() -> None:
 
 
 def wire_tool_runtime_hooks() -> None:
-    """Inject CancelPoll / set_container adapters into scripts.docker_executor."""
-    try:
-        from scripts.docker_executor import set_cancel_poll, set_container_recorder
-        from web.step_store import job_cancel_requested, set_container
+    """Attach cancel and container adapters to the process tool executor."""
+    from scripts.docker_executor import set_cancel_poll, set_container_recorder
+    from web.step_store import job_cancel_requested, set_container
 
-        set_cancel_poll(job_cancel_requested)
-        set_container_recorder(set_container)
-    except Exception:
-        pass
+    set_cancel_poll(job_cancel_requested)
+    set_container_recorder(set_container)

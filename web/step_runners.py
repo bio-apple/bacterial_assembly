@@ -18,7 +18,7 @@ from scripts.pipeline_core import (
     filtered_contig_paths,
     quast_targets,
 )
-from scripts.stage_record import QUAST_EVALUATIONS, StageRecord, quast_stage_id
+from scripts.stage_record import QUAST_EVALUATIONS
 from web.job_paths import work_dir_for_job
 from web.pg import connection
 
@@ -108,10 +108,6 @@ def run_fastp_step(job: dict, step: dict) -> None:
     versions_path = outdir / "versions.txt"
     if not versions_path.exists():
         versions_path.write_text("", encoding="utf-8")
-    stages = StageRecord(
-        outdir / "stages.json", json.loads(job["assemblers"]), resume=True
-    )
-    stages.start("fastp")
     try:
         _run_script(
             "run_fastp.py",
@@ -133,9 +129,7 @@ def run_fastp_step(job: dict, step: dict) -> None:
             step_name="fastp",
             step_id=str(step["id"]),
         )
-        stages.finish("fastp", exit_code=0)
-    except Exception as error:
-        stages.finish("fastp", "failed", detail=str(error), exit_code=getattr(error, "returncode", None))
+    except Exception:
         raise
 
 
@@ -151,10 +145,6 @@ def run_assembly_step(job: dict, step: dict) -> None:
     method_log = outdir / "logs" / "{}.log".format(method)
     method_versions = outdir / "logs" / "{}.versions.txt".format(method)
     root_log = outdir / "run.log"
-    stages = StageRecord(
-        outdir / "stages.json", json.loads(job["assemblers"]), resume=True
-    )
-    stages.start(method)
     arguments = [
         "--r1",
         str(filtered_r1),
@@ -182,7 +172,6 @@ def run_assembly_step(job: dict, step: dict) -> None:
         )
         contigs = contig_path(outdir, method)
         filtered_500, filtered_1000 = filtered_contig_paths(outdir, method)
-        stages.note(method, "正在按长度过滤 contig")
         filter_cmd = [
             sys.executable,
             str(SCRIPTS / "filter_contigs.py"),
@@ -206,16 +195,9 @@ def run_assembly_step(job: dict, step: dict) -> None:
             _append_step_and_ui(method_log, ui_log, completed.stdout)
         if completed.returncode:
             raise subprocess.CalledProcessError(completed.returncode, filter_cmd)
-        stages.finish(method, exit_code=0)
         done = "[{}] Method assembly complete\n".format(method)
         _append_step_and_ui(root_log, ui_log, done)
-    except Exception as error:
-        stages.finish(
-            method,
-            "failed",
-            detail=str(error),
-            exit_code=getattr(error, "returncode", None),
-        )
+    except Exception:
         raise
 
 
@@ -227,20 +209,13 @@ def run_quast_step(job: dict, step: dict) -> None:
     outdir = work_dir_for_job(job)
     method_log = outdir / "logs" / "{}.log".format(method)
     method_versions = outdir / "logs" / "{}.versions.txt".format(method)
-    stages = StageRecord(
-        outdir / "stages.json", json.loads(job["assemblers"]), resume=True
-    )
     failures = 0
     for (evaluation, quast_dir, label), (evaluation_id, evaluation_label) in zip(
         quast_targets(outdir, method), QUAST_EVALUATIONS
     ):
-        stage_id = quast_stage_id(method, evaluation_id)
         try:
             if not evaluation.is_file() or evaluation.stat().st_size == 0:
-                stages.start(stage_id)
-                stages.finish(stage_id, "done", detail="没有达到阈值的 contig", exit_code=0)
                 continue
-            stages.start(stage_id, detail=evaluation_label)
             _run_script(
                 "run_quast.py",
                 ["--contigs", str(evaluation), "--outdir", str(quast_dir)],
@@ -252,15 +227,8 @@ def run_quast_step(job: dict, step: dict) -> None:
                 step_name=step["step_name"],
                 step_id=str(step["id"]),
             )
-            stages.finish(stage_id, exit_code=0)
         except Exception as error:
             failures += 1
-            stages.finish(
-                stage_id,
-                "failed",
-                detail=str(error),
-                exit_code=getattr(error, "returncode", None),
-            )
             _append_step_and_ui(
                 method_log,
                 _ui_log(job),
@@ -324,9 +292,6 @@ def run_summary_step(job: dict, step: dict) -> None:
     else:
         outcome, exit_code = "succeeded", 0
     write_outcome(outdir, outcome, selected, successful, failed, exit_code)
-    stages = StageRecord(outdir / "stages.json", selected, resume=True)
-    stages.start("comparison")
-    stages.finish("comparison", exit_code=0)
 
 
 # Re-export for callers that imported contig map from this module.

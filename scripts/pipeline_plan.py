@@ -1,7 +1,7 @@
 """Planned pipeline steps for one bacterial assembly analysis task.
 
-This is the plan skeleton shared by Web 步骤读模型 and Worker StageRecord writes.
-File-state vocabulary (waiting/done) stays in stage_record; step statuses live in web.step_read_model.
+This is the plan skeleton for PostgreSQL job steps.
+stages.json is the command-line adapter in stage_record; step statuses live in web.step_read_model.
 """
 
 from __future__ import annotations
