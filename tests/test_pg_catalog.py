@@ -510,6 +510,78 @@ class FlaskPostgresTests(PgCatalogBase):
         self.assertIn(b"visible_sample", filtered.data)
         self.assertEqual(self.client.get("/api/jobs/not-a-uuid").status_code, 404)
 
+    def test_assembly_result_downloads_follow_method_and_length_scope(self):
+        job_id = self.new_job(sample="assembly_downloads", assemblers=("spades", "megahit"))
+        output = Path(self.app.config["DATA_ROOT"]) / "jobs" / job_id / "output"
+        outputs = {
+            "assemblies/spades/contigs.fasta": ">spades-original\nACGT\n",
+            "assemblies/spades/contigs_gt500bp.fasta": ">spades-gt500\nACGT\n",
+            "assemblies/megahit/final.contigs.fa": ">megahit-original\nTGCA\n",
+            "assemblies/megahit/contigs_gt1000bp.fasta": ">megahit-gt1000\nTGCA\n",
+            "quast/spades/gt500bp/report.tsv": "# contigs\t1\nN50\t10\n",
+            "quast/megahit/gt1000bp/report.tsv": "# contigs\t1\nN50\t20\n",
+        }
+        for relative, content in outputs.items():
+            path = output / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        (output / "comparison.tsv").write_text(
+            "Assembler\tN50\nspades\t10\nmegahit\t20\n",
+            encoding="utf-8",
+        )
+        with connection() as db:
+            execute(db, "UPDATE jobs SET output_dir = %s WHERE id = %s", (str(output), job_id))
+
+        page = self.client.get("/jobs/{}?tab=results".format(job_id))
+        self.assertEqual(page.status_code, 200)
+        page_text = page.get_data(as_text=True)
+        self.assertIn("/assemblies/spades/original/download", page_text)
+        self.assertIn("/assemblies/spades/gt500/download", page_text)
+        self.assertIn("/assemblies/megahit/gt1000/download", page_text)
+        self.assertNotIn("/assemblies/megahit/gt500/download", page_text)
+
+        cases = (
+            (
+                "spades",
+                "original",
+                "spades-original",
+                "assembly_downloads-spades-original-contigs.fasta",
+            ),
+            (
+                "spades",
+                "gt500",
+                "spades-gt500",
+                "assembly_downloads-spades-gt500-contigs_gt500bp.fasta",
+            ),
+            (
+                "megahit",
+                "gt1000",
+                "megahit-gt1000",
+                "assembly_downloads-megahit-gt1000-contigs_gt1000bp.fasta",
+            ),
+        )
+        for assembler, scope, content, filename in cases:
+            response = self.client.get(
+                "/api/jobs/{}/assemblies/{}/{}/download".format(job_id, assembler, scope)
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(content.encode(), response.data)
+            self.assertIn(filename, response.headers["Content-Disposition"])
+            response.close()
+
+        self.assertEqual(
+            self.client.get(
+                "/api/jobs/{}/assemblies/unicycler/original/download".format(job_id)
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/jobs/{}/assemblies/spades/unknown/download".format(job_id)
+            ).status_code,
+            404,
+        )
+
     def test_overview_cards_link_to_status_filters(self):
         empty = self.client.get("/overview")
         empty_text = empty.get_data(as_text=True)

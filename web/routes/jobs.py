@@ -36,6 +36,7 @@ from web.errors import (
     parameter_message,
 )
 from web.job_artifacts import (
+    assembly_result_relative_path,
     fastp_html_file,
     pipeline_directories,
     resolve_output_file,
@@ -45,7 +46,7 @@ from web.job_serialize import ASSEMBLERS, data_file, serialize_job
 from web.notices import note_job
 from web.pg import DatabaseError, execute
 from web.report_io import send_regular_report, store_report_files
-from web.reports import report_tsv
+from web.reports import report_tsv, selected_assemblers
 from web.step_read_model import job_step_view
 from web.storage_paths import append_job_log, contained_path
 
@@ -407,6 +408,28 @@ def register_routes(bp: Blueprint, hooks) -> None:
             as_attachment=True,
             download_name=download_name,
             mimetype="application/octet-stream",
+        )
+
+    @bp.get(
+        "/api/jobs/<job_id>/assemblies/<assembler>/<scope>/download",
+        endpoint="download_assembly_result",
+    )
+    @login_required
+    def download_assembly_result(job_id, assembler, scope):
+        row = owned_job(job_id)
+        relative = assembly_result_relative_path(assembler, scope)
+        if relative is None or assembler not in (
+            selected_assemblers(row["assemblers"]) or []
+        ):
+            abort(404)
+        path = resolve_output_file(row["output_dir"], relative)
+        sample = secure_filename(row["sample"]) or job_id[:8]
+        filename = relative.rsplit("/", 1)[-1]
+        return send_file(
+            path,
+            as_attachment=True,
+            download_name="{}-{}-{}-{}".format(sample, assembler, scope, filename),
+            mimetype="text/plain; charset=utf-8",
         )
 
     @bp.post("/api/jobs/<job_id>/rerun", endpoint="rerun_job")

@@ -7,8 +7,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from flask import Flask, render_template
+
 from scripts.summarize_quast import main
-from web.job_artifacts import overlay_ns_per_100k
+from web.job_artifacts import (
+    assembly_result_relative_path,
+    overlay_ns_per_100k,
+    pipeline_comparisons,
+)
 from web.reports import qc_metrics, qc_sheet
 
 
@@ -125,6 +131,74 @@ class ReportMetricTests(unittest.TestCase):
             )
         self.assertEqual(rows[0]["metrics"]["# N's per 100 kbp"], "1.50")
         self.assertEqual(rows[1]["metrics"]["# N's per 100 kbp"], "暂无数据")
+
+    def test_comparison_links_only_existing_fasta_for_each_scope(self):
+        self.assertEqual(
+            assembly_result_relative_path("spades", "original"),
+            "assemblies/spades/contigs.fasta",
+        )
+        self.assertIsNone(assembly_result_relative_path("unknown", "original"))
+        self.assertIsNone(assembly_result_relative_path("spades", "../secret"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "jobs" / "job-1" / "output"
+            files = (
+                "assemblies/spades/contigs.fasta",
+                "assemblies/megahit/final.contigs.fa",
+                "assemblies/spades/contigs_gt500bp.fasta",
+                "assemblies/megahit/contigs_gt1000bp.fasta",
+                "quast/spades/gt500bp/report.tsv",
+                "quast/megahit/gt1000bp/report.tsv",
+            )
+            for relative in files:
+                path = output / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                payload = (
+                    "# contigs\t1\nN50\t10\n"
+                    if path.suffix == ".tsv"
+                    else ">contig\nACGT\n"
+                )
+                path.write_text(payload, encoding="utf-8")
+
+            app = Flask(
+                "assembly-download-test",
+                template_folder=str(Path(__file__).parents[1] / "web" / "templates"),
+            )
+            app.config["DATA_ROOT"] = root
+            app.add_url_rule(
+                "/api/jobs/<job_id>/assemblies/<assembler>/<scope>/download",
+                endpoint="download_assembly_result",
+                view_func=lambda **_kwargs: "",
+            )
+            with app.app_context():
+                comparisons = pipeline_comparisons(
+                    str(output),
+                    ["spades", "megahit"],
+                    [
+                        {"assembler": "spades", "metrics": {"N50": "10"}},
+                        {"assembler": "megahit", "metrics": {"N50": "20"}},
+                    ],
+                    [output],
+                )
+                downloads = {
+                    item["scope"]: [download["id"] for download in item["downloads"]]
+                    for item in comparisons
+                }
+                with app.test_request_context():
+                    html = render_template(
+                        "assembler_comparison.html",
+                        comparisons=comparisons,
+                        job={"id": "job-1"},
+                    )
+
+        self.assertEqual(downloads["original"], ["spades", "megahit"])
+        self.assertEqual(downloads["gt500"], ["spades"])
+        self.assertEqual(downloads["gt1000"], ["megahit"])
+        self.assertIn("/assemblies/spades/original/download", html)
+        self.assertIn("/assemblies/spades/gt500/download", html)
+        self.assertIn("/assemblies/megahit/gt1000/download", html)
+        self.assertNotIn("/assemblies/megahit/gt500/download", html)
 
 
 if __name__ == "__main__":

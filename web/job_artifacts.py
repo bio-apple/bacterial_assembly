@@ -11,9 +11,10 @@ from pathlib import Path, PurePosixPath
 
 from flask import abort, current_app
 
+from scripts.assembly_outcome import ASSEMBLER_OUTPUTS
 from web.job_paths import pipeline_root_candidates
 from web.job_serialize import ASSEMBLERS, column_value
-from web.reports import THRESHOLD_ABSENT, scope_comparison
+from web.reports import THRESHOLD_ABSENT, assembler_label, scope_comparison
 from web.storage_paths import contained_path, is_inside
 
 RESULT_FILENAMES = {"comparison.tsv"}
@@ -21,6 +22,11 @@ RESULT_SUFFIXES = (".fasta", ".fa", ".fna", ".fas")
 FASTP_JSON_LIMIT = 20 * 1024 * 1024
 QUAST_SCOPE_DIRS = {"gt500": "gt500bp", "gt1000": "gt1000bp"}
 FILTERED_CONTIG_FILES = {"gt500": "contigs_gt500bp.fasta", "gt1000": "contigs_gt1000bp.fasta"}
+ASSEMBLY_SCOPES = {
+    "original": ASSEMBLER_OUTPUTS,
+    "gt500": {name: FILTERED_CONTIG_FILES["gt500"] for name in ASSEMBLERS},
+    "gt1000": {name: FILTERED_CONTIG_FILES["gt1000"] for name in ASSEMBLERS},
+}
 
 
 def output_name_rejected(name: str) -> bool:
@@ -81,6 +87,13 @@ def notable_output_files(output_dir: str) -> list[str]:
                 found.append(path.relative_to(root).as_posix())
     found.sort()
     return found
+
+
+def assembly_result_relative_path(assembler: str, scope: str) -> str | None:
+    filename = ASSEMBLY_SCOPES.get(scope, {}).get(assembler)
+    if filename is None:
+        return None
+    return "assemblies/{}/{}".format(assembler, filename)
 
 
 def pipeline_directories(output_dir: str) -> list[Path]:
@@ -226,6 +239,17 @@ def pipeline_comparisons(
                 waiting="这一口径还没有评估结果。",
             )
         )
+    output_files = set(notable_output_files(output_dir))
+    for view in views:
+        view["downloads"] = []
+        if not view["ready"]:
+            continue
+        for column in view["columns"]:
+            relative = assembly_result_relative_path(column["id"], view["scope"])
+            if relative in output_files:
+                view["downloads"].append(
+                    {"id": column["id"], "label": assembler_label(column["id"])}
+                )
     return views
 
 

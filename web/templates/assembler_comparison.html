@@ -41,6 +41,15 @@
         <caption>{{ item.caption }}</caption>
       </table>
     </div>
+    {% if item.downloads %}
+    <div class="download-row assembly-download-row" role="group" aria-label="下载{{ item.scope_label }}组装结果">
+      {% for download in item.downloads %}
+      <a class="button" href="{{ url_for('download_assembly_result', job_id=job.id, assembler=download.id, scope=item.scope) }}">下载 {{ download.label }} 组装结果</a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="report-note">此长度口径暂无可下载的组装结果。</p>
+    {% endif %}
     {% if item.missing_labels %}
     <p class="assembly-missing">这次选择了、但这一口径没有记录：{{ item.missing_labels | join("、") }}。</p>
     {% endif %}
