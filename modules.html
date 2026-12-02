@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F6F7FB">
-  <title>模块目录 · 静态预览</title>
+  <title>分析模块 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/demo.css">
 </head>
@@ -14,53 +14,77 @@
     <span><a href="index.html">项目页</a> · <a href="https://github.com/bio-apple/bacterial_assembly">仓库</a></span>
   </div>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="主导航">
-      <a class="brand sidebar-brand" href="overview.html">
+    <aside class="sidebar" id="app-sidebar" aria-label="主导航">
+      <a class="brand sidebar-brand" href="overview.html" aria-label="微生物 NGS 数据分析系统首页">
         <span class="brand-icon" aria-hidden="true">MN<i></i></span>
-        <span>MICROBIAL <b>NGS</b></span>
+        <span class="sidebar-brand-copy"><span>MICROBIAL <b>NGS</b></span><small>微生物 NGS 数据分析系统</small></span>
       </a>
-      <nav class="sidebar-nav">
-      <a class="sidebar-link" href="overview.html">总览</a>
-      <a class="sidebar-link is-active" href="modules.html" aria-current="page">分析模块</a>
-      <a class="sidebar-link" href="dashboard.html">基因组组装</a>
-      <a class="sidebar-link" href="history.html">任务列表</a>
+      <nav class="sidebar-nav" aria-label="主要导航">
+        <a class="sidebar-link" href="overview.html"><span class="sidebar-link-label">首页</span></a>
+        <div class="sidebar-group" role="group" aria-label="分析模块">
+          <a class="sidebar-link is-active" href="modules.html" aria-current="page"><span class="sidebar-link-label">分析模块</span></a>
+          <a class="sidebar-link sidebar-child" href="dashboard.html"><span class="sidebar-link-label">基因组组装</span></a>
+          <div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">物种鉴定</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">耐药基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">毒力基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">分子分型</span><small>规划中</small></div>
+        </div>
+        <a class="sidebar-link" href="history.html"><span class="sidebar-link-label">任务列表</span></a>
+        <a class="sidebar-link" href="accounts.html"><span class="sidebar-link-label">用户管理</span></a>
+        <a class="sidebar-link" href="device.html"><span class="sidebar-link-label">硬件信息</span></a>
       </nav>
-      <p class="sidebar-foot">STATIC PREVIEW</p>
+      <p class="sidebar-foot"><span>当前</span>分析模块</p>
     </aside>
-    <header class="topbar">
-      <div class="topbar-right">
-        <span class="system-state"><i></i> 静态演示</span>
-        <span class="user-tag">demo</span>
-        <a class="text-button" href="login.html">退出</a>
-      </div>
-    </header>
-
-    <main id="main-content" class="dashboard module-portal">
-      <section class="module-portal-intro">
-        <div class="portal-copy">
-          <p class="eyebrow">MODULE DIRECTORY</p>
-          <h1>分析模块</h1>
-          <p>列出已启用的分析模块。从卡片进入对应工作台。</p>
-        </div>
-      </section>
-      <section class="module-directory">
-        <div class="instrument-stack">
-          <a class="instrument-card" href="dashboard.html">
-            <div class="instrument-head">
-              <span class="instrument-code">GA</span>
-              <div class="instrument-title">
-                <span class="instrument-id">Genome assembly</span>
-                <h3>基因组组装</h3>
-                <p>Illumina 双端 reads 质控、组装与 QUAST 评估。</p>
-              </div>
-              <div class="instrument-flags"><span class="instrument-enabled">已启用</span></div>
+    <header class="topbar"><div class="topbar-right">
+      <span class="notice-slip"><span class="notice-slip-kicker">实验室通知</span><span class="notice-slip-line">暂无任务动态</span></span>
+      <span class="system-state"><i></i> Linux 工作节点</span>
+      <span class="user-tag">demo</span>
+      <a class="text-button text-button-link" href="password.html">修改密码</a>
+      <a class="text-button" href="login.html">退出</a>
+    </div></header>
+    
+<main id="main-content" class="dashboard module-portal">
+  <section class="module-portal-intro" aria-labelledby="portal-title">
+    <div class="portal-copy">
+      <p class="eyebrow">MICROBIAL NGS / DATA ANALYSIS</p>
+      <h1 id="portal-title">微生物 NGS<br><span>数据分析系统</span></h1>
+      <p>模块目录只列出已启用的分析模块。从卡片进入该分析模块。规划中的模块只在侧栏标出。</p>
+    </div>
+    <div class="portal-signal-board" role="img" aria-label="双端测序数据进入分析模块">
+      <span class="signal-caption">PAIRED-END INPUT</span>
+      <div class="signal-reads"><span>R1</span><i></i><b></b><span>R2</span><i></i><b></b></div>
+      <div class="signal-trunk" aria-hidden="true"></div>
+      <span class="signal-hub">NGS</span>
+      <div class="signal-outputs"><span>1 MODULE</span></div>
+      <span class="signal-foot">READS <i>→</i> MODULES</span>
+    </div>
+  </section>
+  <section class="module-directory" aria-labelledby="directory-title">
+    <div class="module-directory-heading"><div><p class="eyebrow">MODULE DIRECTORY</p><h2 id="directory-title">模块目录</h2></div><span class="module-count"><b>1</b> 已启用</span></div>
+    <section class="category-bench is-single">
+      <div class="category-main"><div class="instrument-stack">
+        <a class="instrument-card" href="dashboard.html">
+          <div class="instrument-head">
+            <span class="instrument-code">GA</span>
+            <div class="instrument-title">
+              <span class="instrument-id">Genome assembly</span>
+              <h3>基因组组装</h3>
+              <p>Illumina 双端 reads 质控、组装与 QUAST 评估。</p>
             </div>
-            <div class="instrument-action"><span>进入工作台预览</span><b>→</b></div>
-          </a>
-        </div>
-      </section>
-    </main>
-
+            <div class="instrument-flags"><span class="instrument-version">模块版本 1.0</span><span class="instrument-enabled">已启用</span></div>
+          </div>
+          <p class="instrument-purpose">对一对 Illumina 双端 FASTQ 做质量过滤和短读长组装，并用 QUAST 评估每份组装结果。</p>
+          <dl class="instrument-spec">
+            <div><dt>输入</dt><dd>Illumina 双端 FASTQ</dd></div>
+            <div><dt>软件</dt><dd>fastp · SPAdes · Unicycler · Shovill/SKESA · MEGAHIT · QUAST</dd></div>
+            <div><dt>最近一次运行</dt><dd>尚未运行</dd></div>
+            <div><dt>本账号</dt><dd class="instrument-state is-idle">空闲</dd></div>
+          </dl>
+          <div class="instrument-action"><span>进入基因组组装</span><b aria-hidden="true">→</b></div>
+        </a>
+      </div></div>
+    </section>
+    <p class="module-directory-note">未启用的模块不会出现在目录中。运行状态只统计当前账号的任务。静态预览不统计真实任务。</p>
+  </section>
+  <footer class="page-footer"><span>MICROBIAL NGS</span><span>MODULE DIRECTORY</span><span>RESULTS ARE USER-SCOPED</span></footer>
+</main>
   </div>
 </body>
 </html>

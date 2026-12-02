@@ -2,7 +2,7 @@
 
 当前分析模块是细菌基因组组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
 
-项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览。运行中的 Web 侧栏是首页、分析模块、任务列表、用户管理、硬件信息。
+项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。预览不能登录、上传或提交。封面仍是项目页入口；任务监控、运行比较和分析报告可以打开，但不在侧栏里。
 
 ## 核心能力
 
