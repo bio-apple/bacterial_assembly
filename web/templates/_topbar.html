@@ -3,7 +3,7 @@
   菜单
 </button>
 <aside class="sidebar" id="app-sidebar" aria-label="主导航">
-  <a class="brand sidebar-brand" href="{{ url_for('module_index') }}" aria-label="微生物 NGS 数据分析系统首页">
+  <a class="brand sidebar-brand" href="{{ url_for('overview') }}" aria-label="微生物 NGS 数据分析系统首页">
     <span class="brand-icon" aria-hidden="true">MN<i></i></span>
     <span class="sidebar-brand-copy">
       <span>MICROBIAL <b>NGS</b></span>
@@ -11,49 +11,47 @@
     </span>
   </a>
   {% set lane_label = {
-    "overview": "总览",
-    "device": "设备信息",
-    "modules": "首页",
+    "overview": "首页",
+    "device": "硬件信息",
+    "modules": "分析模块",
     "dashboard": "基因组组装",
     "history": "任务列表",
     "admin": "用户管理",
     "monitor": "任务",
-  }.get(active_page, "工作台") %}
+  }.get(active_page, "首页") %}
   <nav class="sidebar-nav" aria-label="主要导航">
-    <div class="sidebar-group" role="group" aria-label="查看">
+    <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
+       href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
+      <span class="sidebar-link-label">首页</span>
+    </a>
+    <div class="sidebar-group" role="group" aria-label="分析模块">
       <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
          href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">首页</span>
+        <span class="sidebar-link-label">分析模块</span>
       </a>
-      <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
-         href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">总览</span>
-      </a>
-      <a class="sidebar-link{% if active_page == 'device' %} is-active{% endif %}"
-         href="{{ url_for('device_info') }}"{% if active_page == 'device' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">设备信息</span>
-      </a>
-    </div>
-    <div class="sidebar-group" role="group" aria-label="分析">
-      <a class="sidebar-link{% if active_page == 'dashboard' %} is-active{% endif %}"
+      <a class="sidebar-link sidebar-child{% if active_page == 'dashboard' %} is-active{% endif %}"
          href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
         <span class="sidebar-link-label">基因组组装</span>
       </a>
+      {% for planned in ["物种鉴定", "耐药基因分析", "毒力基因分析", "分子分型"] %}
+      <div class="sidebar-link sidebar-child is-planned" role="note">
+        <span class="sidebar-link-label">{{ planned }}</span>
+        <small>规划中</small>
+      </div>
+      {% endfor %}
     </div>
-    <div class="sidebar-group" role="group" aria-label="回看">
-      <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
-         href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">任务列表</span>
-      </a>
-    </div>
-    {% if is_platform_admin %}
-    <div class="sidebar-group" role="group" aria-label="管理">
-      <a class="sidebar-link{% if active_page == 'admin' %} is-active{% endif %}"
-         href="{{ url_for('admin_accounts') }}"{% if active_page == 'admin' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">用户管理</span>
-      </a>
-    </div>
-    {% endif %}
+    <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
+       href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
+      <span class="sidebar-link-label">任务列表</span>
+    </a>
+    <a class="sidebar-link{% if active_page == 'admin' %} is-active{% endif %}"
+       href="{{ url_for('admin_accounts') }}"{% if active_page == 'admin' %} aria-current="page"{% endif %}>
+      <span class="sidebar-link-label">用户管理</span>
+    </a>
+    <a class="sidebar-link{% if active_page == 'device' %} is-active{% endif %}"
+       href="{{ url_for('device_info') }}"{% if active_page == 'device' %} aria-current="page"{% endif %}>
+      <span class="sidebar-link-label">硬件信息</span>
+    </a>
   </nav>
   <p class="sidebar-foot"><span>当前</span>{{ lane_label }}</p>
 </aside>

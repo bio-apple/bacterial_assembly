@@ -1,6 +1,6 @@
 # 宿主机部署
 
-Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用系统包、外部实例，或仓库根目录 `docker compose up -d`（持久化卷）；仅六个生信工具使用 Docker 镜像（ADR 0020 / 0029）。
+Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用系统包、外部实例，或仓库根目录 `docker compose up -d`（持久化卷）；生信工具使用 Docker 镜像 `bacterial:latest`。
 
 ## 系统要求
 
@@ -30,10 +30,10 @@ sudo apt-get install -y python3 python3-venv postgresql redis-server nginx
 ```bash
 cd /path/to/bacterial_assembly
 ./docker/build.sh
-docker images | grep bacterial-assembly
+docker images bacterial
 ```
 
-平台解析见 ADR 0019（`--platform` > `PLATFORM` > 宿主机）。
+平台解析：`--platform` > `PLATFORM` > 宿主机。
 
 ## 3. Python 虚拟环境
 
@@ -83,7 +83,7 @@ POSTGRES_PASSWORD='...' docker compose up -d
 
 ## 6. 数据目录
 
-默认示例：`/srv/bacterial-assembly/data`（与 env 一致）。布局见 ADR 0009。属主应为服务用户 `bacterial`。
+默认示例：`/srv/bacterial-assembly/data`（与 env 一致）。布局见 [architecture.md](architecture.md)。属主应为服务用户 `bacterial`。
 
 ## 7. 数据库迁移
 
@@ -163,4 +163,4 @@ sudo nginx -t && sudo systemctl reload nginx
 | 取消不停容器 | Web 与 Worker 均需 `TOOL_RUNTIME=docker` 且能访问 Docker API |
 | 会话 cookie 异常 | HTTPS 反代头；`ASSEMBLY_SESSION_COOKIE_SECURE` |
 
-工作台账号与任务状态说明见 [web_deployment.md](web_deployment.md)。安全见 [security.md](security.md)。
+账号与任务状态见 [web_deployment.md](web_deployment.md)。安全见 [security.md](security.md)。

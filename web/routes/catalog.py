@@ -123,7 +123,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
     def history_filters() -> dict:
         sample = request.args.get("sample", "")
         if "\x00" in sample:
-            abort(400, description="样本名称不正确。")
+            abort(400, description="样本编号不正确。")
         module_id = request.args.get("module", "")
         known_modules = {module["id"] for module in current_app.config["ANALYSIS_MODULES"]}
         if module_id and module_id not in known_modules:

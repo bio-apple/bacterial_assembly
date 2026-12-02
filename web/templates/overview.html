@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "_head_meta.html" %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>总览 · 微生物 NGS 数据分析系统</title>
+  <title>首页 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="workbench">
@@ -16,7 +16,7 @@
       <div>
         <p class="eyebrow">THIS ACCOUNT</p>
         <h1 id="overview-title">当前账号的分析情况。</h1>
-        <p>任务数字只统计当前账号。机器占用在设备信息。</p>
+        <p>任务数字只统计当前账号。机器占用在<a href="{{ url_for('device_info') }}">硬件信息</a>。</p>
       </div>
       <div class="overview-cta">
         <a class="button button-primary" href="{{ url_for('dashboard') }}">新建分析 →</a>
@@ -25,30 +25,38 @@
     </section>
 
     <section class="stat-grid" aria-label="任务数量">
-      <article class="stat-card">
+      <a class="stat-card" href="{{ url_for('job_history') }}">
         <span>全部任务</span>
         <strong>{{ total_count }}</strong>
-      </article>
-      <article class="stat-card is-info">
+      </a>
+      <a class="stat-card is-info" href="{{ url_for('job_history', status='queued') }}">
         <span>排队中</span>
         <strong>{{ counts.queued }}</strong>
-      </article>
-      <article class="stat-card">
+      </a>
+      <a class="stat-card" href="{{ url_for('job_history', status='running') }}">
         <span>分析中</span>
-        <strong>{{ counts.running + counts.cancelling }}</strong>
-      </article>
-      <article class="stat-card is-success">
+        <strong>{{ counts.running }}</strong>
+      </a>
+      <a class="stat-card" href="{{ url_for('job_history', status='cancelling') }}">
+        <span>取消中</span>
+        <strong>{{ counts.cancelling }}</strong>
+      </a>
+      <a class="stat-card" href="{{ url_for('job_history', status='cancelled') }}">
+        <span>已取消</span>
+        <strong>{{ counts.cancelled }}</strong>
+      </a>
+      <a class="stat-card is-success" href="{{ url_for('job_history', status='succeeded') }}">
         <span>已完成</span>
         <strong>{{ counts.succeeded }}</strong>
-      </article>
-      <article class="stat-card is-warn">
+      </a>
+      <a class="stat-card is-warn" href="{{ url_for('job_history', status='partial_success') }}">
         <span>部分完成</span>
         <strong>{{ counts.partial_success }}</strong>
-      </article>
-      <article class="stat-card is-danger">
+      </a>
+      <a class="stat-card is-danger" href="{{ url_for('job_history', status='failed') }}">
         <span>失败</span>
         <strong>{{ counts.failed }}</strong>
-      </article>
+      </a>
     </section>
 
     <section class="overview-panel" aria-labelledby="recent-title">

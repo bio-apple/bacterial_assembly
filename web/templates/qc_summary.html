@@ -19,7 +19,7 @@
         {% if row.before.raw %}<span class="checksum">记录值 {{ row.before.raw }}</span>{% endif %}
         {% if row.before_width is not none %}<span class="qc-track"><span class="qc-fill" style="width: {{ row.before_width }}%"></span></span>{% endif %}
         {% else %}
-        <strong class="qc-missing">未记录</strong>
+        <strong class="qc-missing">暂无数据</strong>
         {% endif %}
       </div>
       <div class="qc-side">
@@ -28,7 +28,7 @@
         {% if row.after.raw %}<span class="checksum">记录值 {{ row.after.raw }}</span>{% endif %}
         {% if row.after_width is not none %}<span class="qc-track"><span class="qc-fill is-after" style="width: {{ row.after_width }}%"></span></span>{% endif %}
         {% else %}
-        <strong class="qc-missing">未记录</strong>
+        <strong class="qc-missing">暂无数据</strong>
         {% endif %}
       </div>
     </div>

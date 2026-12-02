@@ -33,13 +33,42 @@ def checksum_or_none(value) -> str | None:
     return None
 
 
-def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
+_SAMPLE_PROFILE_COLUMNS = (
+    "display_name",
+    "species_name",
+    "strain_code",
+    "sample_type",
+    "submitter",
+    "collected_on",
+    "notes",
+)
+
+
+def apply_sample_profile(db: Any, sample_id: str, profile: Mapping | None) -> None:
+    """Fill only the fields present on this submission. Blank values stay as stored."""
+    if not profile:
+        return
+    assignments = ", ".join(
+        "{column} = COALESCE(%s, {column})".format(column=column)
+        for column in _SAMPLE_PROFILE_COLUMNS
+    )
+    execute(
+        db,
+        "UPDATE samples SET {} WHERE id = %s".format(assignments),
+        tuple(profile.get(column) for column in _SAMPLE_PROFILE_COLUMNS) + (sample_id,),
+    )
+
+
+def reuse_or_create_sample(
+    db: Any, owner: str, name: str, profile: Mapping | None = None
+) -> str:
     existing = execute(
         db,
         "SELECT id FROM samples WHERE owner = %s AND name = %s",
         (owner, name),
     ).fetchone()
     if existing:
+        apply_sample_profile(db, existing["id"], profile)
         return existing["id"]
     sample_id = str(uuid.uuid4())
     # A concurrent insert hits UNIQUE (owner, name); DO NOTHING keeps the surrounding
@@ -51,6 +80,7 @@ def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
         (sample_id, owner, name),
     )
     if inserted.rowcount == 1:
+        apply_sample_profile(db, sample_id, profile)
         return sample_id
     existing = execute(
         db,
@@ -59,7 +89,9 @@ def reuse_or_create_sample(db: Any, owner: str, name: str) -> str:
     ).fetchone()
     if existing is None:
         raise RuntimeError("Could not create or find sample {!r}".format(name))
-    return existing["id"]
+    sample_id = existing["id"]
+    apply_sample_profile(db, sample_id, profile)
+    return sample_id
 
 
 def insert_new_job_catalog(
@@ -78,13 +110,17 @@ def insert_new_job_catalog(
     original_names: tuple[str, str],
     original_sha: tuple[str | None, str | None],
     claimed: Sequence[Mapping] | None,
+    sample_profile: Mapping | None = None,
+    batch_label: str | None = None,
+    platform: str | None = None,
 ) -> None:
-    sample_id = reuse_or_create_sample(db, owner, sample)
+    sample_id = reuse_or_create_sample(db, owner, sample, sample_profile)
     batch_id = str(uuid.uuid4())
     execute(
         db,
         "INSERT INTO sequencing_batches (id, owner, sample_id, r1_filename, "
-        "r2_filename, r1_sha256, r2_sha256) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "r2_filename, r1_sha256, r2_sha256, batch_label, platform) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             batch_id,
             owner,
@@ -93,6 +129,8 @@ def insert_new_job_catalog(
             original_names[1],
             original_sha[0],
             original_sha[1],
+            batch_label,
+            platform,
         ),
     )
     execute(

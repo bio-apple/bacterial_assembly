@@ -64,7 +64,16 @@ class PgCatalogBase(unittest.TestCase):
                 cur.execute("DELETE FROM uploads WHERE owner = %s", (self.owner,))
         self.tmp.cleanup()
 
-    def new_job(self, *, sample="isolate_1", assemblers=("spades", "megahit"), plan=True):
+    def new_job(
+        self,
+        *,
+        sample="isolate_1",
+        assemblers=("spades", "megahit"),
+        plan=True,
+        sample_profile=None,
+        batch_label=None,
+        platform=None,
+    ):
         job_id = str(uuid.uuid4())
         job_dir = self.root / job_id
         paths = (job_dir / "input" / "R1.fastq.gz", job_dir / "input" / "R2.fastq.gz")
@@ -84,6 +93,9 @@ class PgCatalogBase(unittest.TestCase):
                 original_names=("a_R1.fastq.gz", "a_R2.fastq.gz"),
                 original_sha=(None, None),
                 claimed=None,
+                sample_profile=sample_profile,
+                batch_label=batch_label,
+                platform=platform,
             )
         if plan:
             plan_and_insert_job(
@@ -152,6 +164,42 @@ class CatalogIntakeTests(PgCatalogBase):
         payload = serialize_job(row)
         json.dumps(payload)
         self.assertRegex(payload["created_at"], r"^\d{4}-\d\d-\d\dT.*Z$")
+
+    def test_blank_profile_fields_do_not_wipe_stored_values(self):
+        filled = {
+            "display_name": "一号分离株",
+            "species_name": "大肠杆菌",
+            "strain_code": "ST11",
+            "sample_type": "粪便",
+            "submitter": "实验室",
+            "collected_on": None,
+            "notes": "初次",
+        }
+        with connection() as db:
+            sample_id = reuse_or_create_sample(db, self.owner, "SAMP01", filled)
+            reuse_or_create_sample(
+                db,
+                self.owner,
+                "SAMP01",
+                {
+                    "display_name": None,
+                    "species_name": "沙门氏菌",
+                    "strain_code": None,
+                    "sample_type": None,
+                    "submitter": None,
+                    "collected_on": None,
+                    "notes": None,
+                },
+            )
+            row = execute(
+                db,
+                "SELECT display_name, species_name, strain_code, notes FROM samples WHERE id = %s",
+                (sample_id,),
+            ).fetchone()
+        self.assertEqual(row["display_name"], "一号分离株")
+        self.assertEqual(row["species_name"], "沙门氏菌")
+        self.assertEqual(row["strain_code"], "ST11")
+        self.assertEqual(row["notes"], "初次")
 
     def test_reuse_or_create_sample_is_idempotent(self):
         with connection() as db:
@@ -416,12 +464,16 @@ class FlaskPostgresTests(PgCatalogBase):
                     os.environ[name] = value
 
         self.addCleanup(restore_temp)
+        from web.users_store import upsert_users
+
+        password_hash = generate_password_hash("pw-pw-pw", method="scrypt")
+        upsert_users({self.owner: password_hash})
         self.app = create_app(
             {
                 "TESTING": True,
                 "SECRET_KEY": "test-key-not-for-production-32bytes",
                 "SESSION_COOKIE_SECURE": False,
-                "USERS": {self.owner: generate_password_hash("pw-pw-pw", method="scrypt")},
+                "USERS": {self.owner: password_hash},
                 "DATA_ROOT": self.root / "data",
             }
         )
@@ -436,6 +488,12 @@ class FlaskPostgresTests(PgCatalogBase):
         dashboard = self.client.get("/")
         self.assertEqual(dashboard.status_code, 200)
         self.csrf = re.search(rb'name="csrf-token" content="([^"]+)"', dashboard.data).group(1).decode()
+
+    def tearDown(self):
+        with pg.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM users WHERE username = %s", (self.owner,))
+        super().tearDown()
 
     def test_no_sqlite_database_is_created(self):
         self.assertNotIn("DATABASE", self.app.config)
@@ -456,6 +514,118 @@ class FlaskPostgresTests(PgCatalogBase):
         filtered = self.client.get("/history?sample=visible")
         self.assertIn(b"visible_sample", filtered.data)
         self.assertEqual(self.client.get("/api/jobs/not-a-uuid").status_code, 404)
+
+    def test_overview_cards_link_to_status_filters(self):
+        empty = self.client.get("/overview")
+        empty_text = empty.get_data(as_text=True)
+        self.assertIn("还没有分析任务", empty_text)
+        self.assertIn(">首页</span>", empty_text)
+        self.assertIn(">任务列表</span>", empty_text)
+        self.assertIn(">用户管理</span>", empty_text)
+        self.assertIn(">硬件信息</span>", empty_text)
+        self.assertIn("物种鉴定", empty_text)
+        self.assertIn("规划中", empty_text)
+        self.assertNotIn(">物种鉴定</a>", empty_text)
+        self.assertNotIn("样本管理", empty_text)
+        self.assertNotIn(">工作台</span>", empty_text)
+        modules = self.client.get("/modules").get_data(as_text=True)
+        self.assertIn("物种鉴定", modules)
+        self.assertIn("分子分型", modules)
+        self.assertIn("规划中", modules)
+        self.assertIn("<h3>基因组组装</h3>", modules)
+        self.assertIn("Genome assembly", modules)
+        self.assertIn(">GA<", modules)
+        self.assertNotIn("bacterial-assembly", modules)
+        self.assertNotIn(">BA<", modules)
+        self.assertIn(">GA<", empty_text)
+        self.assertNotIn(">BA<", empty_text)
+        self.assertNotIn(">物种鉴定</a>", modules)
+        self.assertNotIn("更多分析模块", modules)
+        self.assertNotIn("基因组分析", modules)
+        self.assertNotIn("流水线所用软件", modules)
+        self.assertNotIn("CATEGORY", modules)
+        self.assertIn("is-single", modules)
+        self.assertIn(b'href="/history?status=cancelled"', empty.data)
+        self.assertNotIn("样本处理记录".encode(), empty.data)
+        empty_history = self.client.get("/history")
+        self.assertIn("还没有任务".encode(), empty_history.data)
+        self.assertIn("条任务".encode(), empty_history.data)
+        self.assertNotIn("样本处理记录".encode(), empty_history.data)
+        samples = {
+            "queued": "queued_sample",
+            "running": "running_sample",
+            "cancelling": "cancelling_sample",
+            "cancelled": "cancelled_sample",
+            "succeeded": "succeeded_sample",
+            "partial_success": "partial_sample",
+            "failed": "failed_sample",
+        }
+        for status, sample in samples.items():
+            job_id = self.new_job(sample=sample)
+            if status != "queued":
+                self.set_status(job_id, status)
+        page = self.client.get("/overview")
+        body = page.get_data(as_text=True)
+        self.assertIn('href="/history"', body)
+        for status in samples:
+            self.assertIn('href="/history?status={}"'.format(status), body)
+        self.assertNotIn("running +", body)
+        failed = self.client.get("/history?status=failed")
+        failed_body = failed.get_data(as_text=True)
+        self.assertIn("failed_sample", failed_body)
+        self.assertNotIn("queued_sample", failed_body)
+        self.assertIn("条符合条件的任务", failed_body)
+        self.assertNotIn("样本处理记录", failed_body)
+
+    def test_second_category_is_labeled(self):
+        self.app.config["ANALYSIS_MODULES"] = (
+            *self.app.config["ANALYSIS_MODULES"],
+            {
+                "id": "future-module",
+                "name": "后续分析模块",
+                "code": "FM",
+                "description": "另一类分析。",
+                "endpoint": "overview",
+                "category": "amr-analysis",
+            },
+        )
+        page = self.client.get("/modules").get_data(as_text=True)
+        self.assertIn("基因组分析", page)
+        self.assertIn("CATEGORY", page)
+        self.assertIn("1 个模块", page)
+        self.assertIn("后续分析模块", page)
+        self.assertNotIn("is-single", page)
+        self.assertNotIn("流水线所用软件", page)
+        self.assertLess(page.find("基因组分析"), page.find("后续分析模块"))
+
+    def test_job_page_shows_optional_sample_and_batch_text(self):
+        job_id = self.new_job(
+            sample="PROF01",
+            plan=False,
+            sample_profile={
+                "display_name": "一号分离株",
+                "species_name": "大肠杆菌",
+                "strain_code": None,
+                "sample_type": None,
+                "submitter": None,
+                "collected_on": None,
+                "notes": None,
+            },
+            batch_label="批次-7",
+            platform="Illumina",
+        )
+        page = self.client.get("/jobs/{}".format(job_id))
+        self.assertEqual(page.status_code, 200)
+        body = page.get_data(as_text=True)
+        self.assertIn("样本编号", body)
+        self.assertIn("PROF01", body)
+        self.assertIn("一号分离株", body)
+        self.assertIn("大肠杆菌", body)
+        self.assertIn("批次-7", body)
+        self.assertIn("Illumina", body)
+        self.assertIn("暂无数据", body)
+        self.assertIn("样本编号", self.client.get("/").get_data(as_text=True))
+        self.assertIn("样本编号", self.client.get("/history").get_data(as_text=True))
 
     def test_job_page_and_status_api_link_sample_and_batch(self):
         job_id = self.new_job(sample="linked_sample")

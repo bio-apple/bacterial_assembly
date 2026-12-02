@@ -38,7 +38,7 @@
         <p class="monitor-kicker">当前软件</p>
         <h1 id="current-software">{{ progress.current.software or "尚未开始" }}</h1>
       </div>
-      <a class="monitor-back" href="{{ url_for('dashboard') }}">返回工作台</a>
+      <a class="monitor-back" href="{{ url_for('overview') }}">返回首页</a>
     </header>
 
     <div class="monitor-live" aria-live="polite">
@@ -151,10 +151,12 @@
             <p>样本是生物材料。测序数据是这一次的双端 reads。</p>
           </div>
           <dl class="record-grid" id="sequencing-data">
+            {% for item in detail.sample_fields %}
             <div>
-              <dt>样本</dt>
-              <dd id="sample-name">{{ detail.sample_name }}</dd>
+              <dt>{{ item.key }}</dt>
+              <dd{% if loop.first %} id="sample-name"{% endif %}>{{ item.value }}</dd>
             </div>
+            {% endfor %}
             {% if detail.batch %}
             <div>
               <dt>R1</dt>
@@ -164,10 +166,18 @@
               <dt>R2</dt>
               <dd>{{ detail.batch.r2_filename }}<span class="checksum">{% if detail.batch.r2_sha256 %}{{ detail.batch.r2_sha256 }}{% else %}未记录校验值{% endif %}</span></dd>
             </div>
+            <div>
+              <dt>测序批次</dt>
+              <dd>{{ detail.batch.batch_label }}</dd>
+            </div>
+            <div>
+              <dt>测序平台</dt>
+              <dd>{{ detail.batch.platform }}</dd>
+            </div>
             {% else %}
             <div>
               <dt>测序数据</dt>
-              <dd>没有单独的测序数据记录。样本名称仍是 {{ detail.sample_name }}。</dd>
+              <dd>没有单独的测序数据记录。样本编号仍是 {{ detail.sample_name }}。</dd>
             </div>
             {% endif %}
             {% for item in detail.inputs %}

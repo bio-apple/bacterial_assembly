@@ -9,6 +9,22 @@ window.createLogViewer = function createLogViewer(log, options) {
     : null;
   const followToggle = toolbar ? toolbar.querySelector("[data-log-follow]") : null;
   const copyButton = toolbar ? toolbar.querySelector("[data-log-copy]") : null;
+  const downloadLink = toolbar ? toolbar.querySelector("[data-log-download]") : null;
+
+  // 下载完整运行日志，与日志面板读取的是同一个文件。没有任务编号时不显示。
+  function syncDownloadLink() {
+    if (!downloadLink) return;
+    const jobId = getJobId();
+    if (!jobId) {
+      downloadLink.hidden = true;
+      downloadLink.removeAttribute("href");
+      return;
+    }
+    downloadLink.href = `/api/jobs/${encodeURIComponent(jobId)}/log/download`;
+    downloadLink.hidden = false;
+  }
+
+  syncDownloadLink();
 
   if (followToggle) {
     followToggle.checked = true;
@@ -54,6 +70,7 @@ window.createLogViewer = function createLogViewer(log, options) {
   }
 
   async function refresh() {
+    syncDownloadLink();
     const jobId = getJobId();
     if (!log || !jobId) return;
     const response = await fetch(
@@ -82,6 +99,7 @@ window.createLogViewer = function createLogViewer(log, options) {
     stick = true;
     if (followToggle) followToggle.checked = true;
     if (log) log.textContent = "";
+    syncDownloadLink();
   }
 
   return { refresh, reset };

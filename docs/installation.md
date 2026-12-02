@@ -17,7 +17,7 @@ python3 -m venv .venv
 ./docker/build.sh
 ```
 
-构建平台：`--platform` > `PLATFORM` > 宿主机判定（ADR 0019）。支持 `linux/amd64`、`linux/arm64`。
+构建平台：`--platform` > `PLATFORM` > 宿主机判定。支持 `linux/amd64`、`linux/arm64`。
 
 ## 测试
 
@@ -27,4 +27,4 @@ PYTHONPATH=. python -m unittest discover -s tests -p 'test_*.py'
 bash tests/smoke.sh
 ```
 
-工作台账号与任务状态见 [web_deployment.md](web_deployment.md)。
+账号与任务状态见 [web_deployment.md](web_deployment.md)。

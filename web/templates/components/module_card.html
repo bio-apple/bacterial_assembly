@@ -2,7 +2,7 @@
   <div class="instrument-head">
     <span class="instrument-code">{{ module.code }}</span>
     <div class="instrument-title">
-      <span class="instrument-id">{{ module.id }}</span>
+      <span class="instrument-id">{{ module.english_name or module.id }}</span>
       <h3>{{ module.entry_name or module.name }}</h3>
       <p>{{ module.description|default("进入此模块配置分析任务并查看结果。") }}</p>
     </div>
@@ -37,6 +37,6 @@
     </div>
   </dl>
   <div class="instrument-action">
-    <span>进入工作台</span><b aria-hidden="true">→</b>
+    <span>进入基因组组装</span><b aria-hidden="true">→</b>
   </div>
 </a>

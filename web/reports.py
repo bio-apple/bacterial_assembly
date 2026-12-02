@@ -19,6 +19,7 @@ KNOWN_METRICS = (
     "N50",
     "L50",
     "GC (%)",
+    "# N's per 100 kbp",
 )
 CHART_METRICS = (
     ("N50", "N50"),
@@ -51,6 +52,7 @@ FASTP_FIELDS = (
     ("filtering_result.low_quality_reads", "低质量 reads"),
     ("filtering_result.too_many_N_reads", "N 过多的 reads"),
     ("filtering_result.too_short_reads", "过短 reads"),
+    ("adapter_cutting.adapter_trimmed_reads", "接头修剪 reads"),
 )
 THREADS_LINE = re.compile(r"^Threads per method:\s+(\d+)\s*$", re.MULTILINE)
 MEMORY_LINE = re.compile(r"^Memory per method:\s+(\d+)\s+GiB\s*$", re.MULTILINE)
@@ -379,13 +381,16 @@ def qc_metrics(documents: list[dict]) -> dict:
             continue
         prefix = "{} · ".format(name) if len(documents) > 1 else ""
         for path, label in FASTP_FIELDS:
-            number = parse_metric_number(_dig(document["payload"], path))
-            if number is None or isinstance(_dig(document["payload"], path), bool):
-                continue
+            raw = _dig(document["payload"], path)
+            number = parse_metric_number(raw)
+            if number is None or isinstance(raw, bool):
+                value = "暂无数据"
+            else:
+                value = format_recorded_number(number)
             metrics.append(
                 {
                     "label": prefix + label,
-                    "value": format_recorded_number(number),
+                    "value": value,
                     "source": path,
                 }
             )
@@ -441,6 +446,7 @@ def _parameter(key: str, value, checksum: str | None = None) -> dict:
 def assemble_report_model(
     *,
     sample_name: str,
+    sample_fields: list[dict] | None = None,
     status_label: str,
     batch: dict | None,
     inputs: list[dict],
@@ -455,7 +461,7 @@ def assemble_report_model(
     stage_failures: list[dict],
     comparisons: list[dict] | None = None,
 ) -> dict:
-    record = [_parameter("样本", sample_name)]
+    record = list(sample_fields) if sample_fields else [_parameter("样本编号", sample_name)]
     if batch:
         record.extend(
             (
@@ -469,10 +475,14 @@ def assemble_report_model(
                     batch["r2_filename"],
                     batch["r2_sha256"] or "未记录校验值",
                 ),
+                _parameter("测序批次", batch.get("batch_label") or "暂无数据"),
+                _parameter("测序平台", batch.get("platform") or "暂无数据"),
             )
         )
     else:
         record.append(_parameter("测序数据", "未单独记录"))
+        record.append(_parameter("测序批次", "暂无数据"))
+        record.append(_parameter("测序平台", "暂无数据"))
     for item in inputs:
         if item.get("name") and item.get("bytes") is not None:
             shown = "{} · {} 字节".format(item["name"], item["bytes"])

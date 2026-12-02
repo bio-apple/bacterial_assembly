@@ -1,6 +1,10 @@
-# Web 工作台
+# Web
 
-工作台定位为「微生物 NGS 数据分析系统」。用户登录后进入首页 `/modules`（模块目录），再进入细菌基因组组装模块。机器占用在 `/device`。安装与进程配置见 [host_deployment.md](host_deployment.md)。
+系统名称是「微生物 NGS 数据分析系统」。用户登录后进入首页 `/overview`。侧栏还有分析模块 `/modules`、任务列表 `/history`、用户管理 `/admin/accounts`、硬件信息 `/device`。基因组组装在 `/`。物种鉴定、耐药基因分析、毒力基因分析、分子分型在侧栏标为规划中，不能进入。安装与进程配置见 [host_deployment.md](host_deployment.md)。
+
+## 样本
+
+新建任务必填样本编号。选填的样本名称、菌种名称、菌株编号、样本类型、送检单位、采样日期和备注记在样本上。测序批次和测序平台记在这一对 FASTQ 上。再次使用同一编号沿用该样本；留空的选填项不覆盖已有内容。
 
 ## 账号与密钥
 
@@ -20,7 +24,7 @@
 2. **记录校验**：`.gz` 完整 gzip；ValidateFastq（退出码 0，且输出含 `no errors found`）→ `completed`  
 3. **配对检查**：创建或重新分析前核对 R1/R2  
 
-任一步失败都不能启动组装。数据目录布局见 ADR 0009。
+任一步失败都不能启动组装。数据目录布局见 [architecture.md](architecture.md)。
 
 ## 任务状态
 

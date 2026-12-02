@@ -18,11 +18,13 @@ from web.job_artifacts import (
 from web.job_serialize import JOB_STATUS_LABELS, column_value
 from web.pg import execute
 from web.reports import assemble_report_model, qc_sheet, resource_lines, result_sources_present, selected_assemblers
+from web.sample_profile import display_value, sample_field_rows
 from web.step_read_model import job_step_view
 
 
-def linked_sample(connection: Callable[[], ContextManager], row: Mapping) -> tuple[str, dict | None]:
+def linked_sample(connection: Callable[[], ContextManager], row: Mapping):
     sample_name = row["sample"]
+    sample_row = None
     sample_id = column_value(row, "sample_id")
     batch_id = column_value(row, "sequencing_batch_id")
     batch = None
@@ -30,15 +32,17 @@ def linked_sample(connection: Callable[[], ContextManager], row: Mapping) -> tup
         if sample_id:
             found = execute(
                 db,
-                "SELECT name FROM samples WHERE id = %s AND owner = %s",
+                "SELECT name, display_name, species_name, strain_code, sample_type, "
+                "submitter, collected_on, notes FROM samples WHERE id = %s AND owner = %s",
                 (sample_id, row["owner"]),
             ).fetchone()
             if found:
                 sample_name = found["name"]
+                sample_row = found
         if sample_id and batch_id:
             found_batch = execute(
                 db,
-                "SELECT r1_filename, r2_filename, r1_sha256, r2_sha256 "
+                "SELECT r1_filename, r2_filename, r1_sha256, r2_sha256, batch_label, platform "
                 "FROM sequencing_batches WHERE id = %s AND owner = %s AND sample_id = %s",
                 (batch_id, row["owner"], sample_id),
             ).fetchone()
@@ -48,8 +52,10 @@ def linked_sample(connection: Callable[[], ContextManager], row: Mapping) -> tup
                     "r2_filename": found_batch["r2_filename"],
                     "r1_sha256": found_batch["r1_sha256"],
                     "r2_sha256": found_batch["r2_sha256"],
+                    "batch_label": display_value(found_batch["batch_label"]),
+                    "platform": display_value(found_batch["platform"]),
                 }
-    return sample_name, batch
+    return sample_name, sample_field_rows(sample_name, sample_row), batch
 
 
 def job_detail(
@@ -57,7 +63,7 @@ def job_detail(
     row: Mapping,
     step_view: dict | None = None,
 ) -> dict:
-    sample_name, batch = linked_sample(connection, row)
+    sample_name, sample_fields, batch = linked_sample(connection, row)
     directories = pipeline_directories(row["output_dir"])
     run_log = first_pipeline_text(directories, "run.log", 2 * 1024 * 1024)
     resources = resource_lines(row["threads"], run_log)
@@ -68,6 +74,7 @@ def job_detail(
     comparisons = pipeline_comparisons(row["output_dir"], assemblers, parsed, directories)
     return {
         "sample_name": sample_name,
+        "sample_fields": sample_fields,
         "sample_id": column_value(row, "sample_id"),
         "sequencing_batch_id": column_value(row, "sequencing_batch_id"),
         "batch": batch,
@@ -96,7 +103,7 @@ def job_report_model(
     connection: Callable[[], ContextManager],
     row: Mapping,
 ) -> dict | None:
-    sample_name, batch = linked_sample(connection, row)
+    sample_name, sample_fields, batch = linked_sample(connection, row)
     directories = pipeline_directories(row["output_dir"])
     versions_text = first_pipeline_text(directories, "versions.txt", 1024 * 1024)
     fastp_documents = load_fastp_documents(directories)
@@ -115,6 +122,7 @@ def job_report_model(
     )
     return assemble_report_model(
         sample_name=sample_name,
+        sample_fields=sample_fields,
         status_label=JOB_STATUS_LABELS.get(row["status"], row["status"]),
         batch=batch,
         inputs=input_facts(row),

@@ -119,7 +119,14 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return fail("resource_unavailable", RESOURCE_START, 503)
         sample = request.form.get("sample", "sample")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", sample):
-            return fail("parameter_invalid", parameter_message("样本名包含不支持的字符。"), 400)
+            return fail("parameter_invalid", parameter_message("样本编号包含不支持的字符。"), 400)
+        try:
+            from web.sample_profile import parse_batch_note, parse_sample_profile
+
+            sample_profile = parse_sample_profile(request.form)
+            batch_note = parse_batch_note(request.form)
+        except ValueError as error:
+            return fail("parameter_invalid", parameter_message(str(error)), 400)
         kmers_text = request.form.get("spades_kmers", "").strip()
         if kmers_text and "spades" not in assembler_list:
             return fail("parameter_invalid", parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"), 400)
@@ -266,6 +273,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
                     original_names=original_names,
                     original_sha=original_sha,
                     claimed=claimed,
+                    sample_profile=sample_profile,
+                    batch_label=batch_note["batch_label"],
+                    platform=batch_note["platform"],
                 )
         except OSError as error:
             restore_staged_reads()

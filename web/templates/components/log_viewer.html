@@ -5,6 +5,11 @@
       自动滚动到底部
     </label>
     <button type="button" data-log-copy>复制日志</button>
+    {% if job is defined and job.id %}
+    <a data-log-download href="{{ url_for('download_job_log', job_id=job.id) }}">下载运行日志</a>
+    {% else %}
+    <a data-log-download hidden>下载运行日志</a>
+    {% endif %}
   </div>
   <pre id="job-log" class="job-log" aria-live="polite"></pre>
 </div>

@@ -693,6 +693,13 @@
     try {
       const body = new URLSearchParams();
       body.set("sample", form.sample.value);
+      for (const name of [
+        "display_name", "species_name", "strain_code", "sample_type",
+        "submitter", "collected_on", "batch_label", "platform", "notes",
+      ]) {
+        const field = form.elements[name];
+        if (field && field.value.trim()) body.set(name, field.value.trim());
+      }
       body.set("assembler_order", JSON.stringify(assemblerOrder));
       for (const name of assemblerOrder) body.append("assembler", name);
       body.set("r1_session", lanes.r1.sessionId);

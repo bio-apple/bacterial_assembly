@@ -254,7 +254,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/login")
     def login():
         if session.get("username"):
-            return redirect(url_for("module_index"))
+            return redirect(url_for("overview"))
         return render_template("login.html", csrf_token=csrf_token(), error=None)
 
     @app.post("/login")
@@ -288,7 +288,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         session["username"] = username
         session["csrf_token"] = secrets.token_urlsafe(32)
         session.permanent = True
-        return redirect(url_for("module_index"))
+        return redirect(url_for("overview"))
 
     @app.post("/logout")
     @login_required

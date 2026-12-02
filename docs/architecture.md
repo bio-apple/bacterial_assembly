@@ -25,8 +25,8 @@ Flask / API
 
 - API 不执行生信软件，不等待容器结束。
 - 组装 Worker 与 QC Worker 独立进程，共享同一数据根。
-- Flask / Worker 在宿主机运行；生信软件仅在白名单工具镜像中运行（见 [docker_tools.md](docker_tools.md)、ADR 0020）。
-- 工具镜像构建平台由宿主机判定，可被 `--platform` / `PLATFORM` 覆盖；支持 `linux/amd64` 与 `linux/arm64`（见 ADR 0019）。
+- Flask / Worker 在宿主机运行；生信软件仅在白名单工具镜像中运行（见 [docker_tools.md](docker_tools.md)）。
+- 工具镜像构建平台由宿主机判定，可被 `--platform` / `PLATFORM` 覆盖；支持 `linux/amd64` 与 `linux/arm64`。
 
 ## 分析流程
 
@@ -71,7 +71,7 @@ Flask / API
 
 Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 与磁盘为准。
 
-业务后端：`TASK_BACKEND=postgres_rq`（默认且唯一；ADR 0029）。启动须配置 `DATABASE_URL` 与 `REDIS_URL`。
+业务后端：`TASK_BACKEND=postgres_rq`（默认且唯一）。启动须配置 `DATABASE_URL` 与 `REDIS_URL`。
 
 ## 状态
 

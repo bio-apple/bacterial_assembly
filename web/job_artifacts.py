@@ -176,13 +176,45 @@ def filtered_comparison(
     return rows, absent
 
 
+NS_PER_100K = "# N's per 100 kbp"
+
+
+def overlay_ns_per_100k(directories: list[Path], rows: list[dict]) -> list[dict]:
+    """Fill the QUAST N-base rate from report.tsv when the summary omitted it."""
+    for row in rows:
+        metrics = row.get("metrics")
+        name = row.get("assembler")
+        if not isinstance(metrics, dict) or not isinstance(name, str) or not name:
+            continue
+        current = metrics.get(NS_PER_100K)
+        if isinstance(current, str) and current.strip():
+            continue
+        parsed = report_metric_row(
+            name,
+            first_pipeline_text(
+                directories,
+                "quast/{}/report.tsv".format(name),
+                2 * 1024 * 1024,
+            ),
+        )
+        value = parsed["metrics"].get(NS_PER_100K) if parsed else None
+        metrics[NS_PER_100K] = value if isinstance(value, str) and value.strip() else "暂无数据"
+    return rows
+
+
 def pipeline_comparisons(
     output_dir: str,
     assemblers: list[str] | None,
     original_rows: list[dict],
     directories: list[Path],
 ):
-    views = [scope_comparison("original", assemblers, original_rows)]
+    views = [
+        scope_comparison(
+            "original",
+            assemblers,
+            overlay_ns_per_100k(directories, original_rows),
+        )
+    ]
     for evaluation in ("gt500", "gt1000"):
         rows, absent = filtered_comparison(directories, assemblers, evaluation)
         views.append(

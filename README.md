@@ -1,8 +1,8 @@
-# 基于 NGS 的细菌基因组组装流程
+# 微生物 NGS 数据分析系统
 
-项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/)（含总览 / 模块 / 工作台 / 历史 / 任务 / 比较 / 报告等静态界面预览）
+当前分析模块是细菌基因组组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
 
-面向单个 Illumina 双端 FASTQ 样本：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法；不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
+项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览。运行中的 Web 侧栏是首页、分析模块、任务列表、用户管理、硬件信息。
 
 ## 核心能力
 
@@ -66,7 +66,7 @@ python3 run_pipeline.py \
 
 ## 注意事项
 
-- 工具镜像构建平台：`--platform` > `PLATFORM` > 宿主机判定；支持 `linux/amd64` 与 `linux/arm64`（ADR 0019）
+- 工具镜像构建平台：`--platform` > `PLATFORM` > 宿主机判定；支持 `linux/amd64` 与 `linux/arm64`
 - 不要把宿主机物理内存直接当成容器可用内存；以 cgroup 有效上限为准
 - 命令行与 Web 均不提供手动线程数/内存参数
 - 部分组装方法失败时其余方法继续；Web 为部分完成，CLI 退出码为 3
@@ -93,4 +93,3 @@ python3 run_pipeline.py \
 | [docs/security.md](docs/security.md) | 安全与数据清理 |
 | [docs/references.md](docs/references.md) | 软件文档链接 |
 | [CONTEXT.md](CONTEXT.md) | 领域术语 |
-| [docs/adr/](docs/adr/) | 架构决策 |

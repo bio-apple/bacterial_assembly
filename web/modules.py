@@ -13,7 +13,8 @@ ANALYSIS_MODULES = (
         "id": BACTERIAL_ASSEMBLY_MODULE_ID,
         "name": "细菌基因组组装",
         "entry_name": "基因组组装",
-        "code": "BA",
+        "english_name": "Genome assembly",
+        "code": "GA",
         "description": "Illumina 双端 reads 质控、组装与 QUAST 评估。",
         "purpose": "对一对 Illumina 双端 FASTQ 做质量过滤和短读长组装，并用 QUAST 评估每份组装结果。",
         # 本应用中该分析模块的版本，不是镜像里各工具的固定版本。

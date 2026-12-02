@@ -14,6 +14,9 @@ METRICS = (
     "L50",
     "GC (%)",
 )
+# Present in QUAST reports that have no reference genome. Absent values stay
+# visible as text; they are not written as zero.
+OPTIONAL_METRICS = ("# N's per 100 kbp",)
 
 
 def main() -> int:
@@ -34,7 +37,7 @@ def main() -> int:
     try:
         with output.open("w", newline="", encoding="utf-8") as summary_file:
             writer = csv.writer(summary_file, delimiter="\t", lineterminator="\n")
-            writer.writerow(("Assembler",) + METRICS)
+            writer.writerow(("Assembler",) + METRICS + OPTIONAL_METRICS)
             for assembler in args.assembler:
                 report_path = outdir / "quast" / assembler / "report.tsv"
                 if not report_path.is_file():
@@ -52,7 +55,11 @@ def main() -> int:
                             report_path, ", ".join(missing)
                         )
                     )
-                writer.writerow((assembler,) + tuple(metrics[key] for key in METRICS))
+                optional = tuple(
+                    metrics[key] if str(metrics.get(key, "")).strip() else "暂无数据"
+                    for key in OPTIONAL_METRICS
+                )
+                writer.writerow((assembler,) + tuple(metrics[key] for key in METRICS) + optional)
     except (OSError, ValueError) as error:
         print("ERROR: {}".format(error), file=sys.stderr)
         return 1
