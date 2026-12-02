@@ -79,6 +79,11 @@ if PG_SUITE:
         def tearDown(self):
             with connection() as conn:
                 with conn.cursor() as cur:
+                    cur.execute("DELETE FROM jobs WHERE owner = %s", (self.user,))
+                    cur.execute("DELETE FROM notices WHERE owner = %s", (self.user,))
+                    cur.execute("DELETE FROM uploads WHERE owner = %s", (self.user,))
+                    cur.execute("DELETE FROM sequencing_batches WHERE owner = %s", (self.user,))
+                    cur.execute("DELETE FROM samples WHERE owner = %s", (self.user,))
                     cur.execute("DELETE FROM users WHERE username = %s", (self.user,))
             self.tmp.cleanup()
 
@@ -189,6 +194,131 @@ if PG_SUITE:
             with connection() as conn:
                 with conn.cursor() as cur:
                     cur.execute("DELETE FROM users WHERE username = %s", (username,))
+
+        def test_delete_removes_owned_rows_and_files(self):
+            from web.account_delete import delete_account
+            from web.analysis_task_intake import insert_new_job_catalog
+
+            job_id = str(uuid.uuid4())
+            job_dir = self.root / "jobs" / job_id
+            (job_dir / "output").mkdir(parents=True)
+            (job_dir / "output" / "contigs.fa").write_text(">c\nA\n", encoding="utf-8")
+            upload_id = str(uuid.uuid4())
+            upload_dir = self.root / "uploads" / "chunks" / upload_id
+            upload_dir.mkdir(parents=True)
+            (upload_dir / "part").write_text("reads", encoding="utf-8")
+            other = self.root / "jobs" / "other-account"
+            other.mkdir()
+            (other / "keep.txt").write_text("stay", encoding="utf-8")
+            with connection() as db:
+                insert_new_job_catalog(
+                    db,
+                    owner=self.user,
+                    sample=self.user,
+                    job_id=job_id,
+                    assembler_list=["spades"],
+                    threads=1,
+                    kmers_text=None,
+                    spades_careful=False,
+                    input_paths=(job_dir / "input" / "R1.fastq.gz", job_dir / "input" / "R2.fastq.gz"),
+                    output_dir=job_dir / "output",
+                    log_path=job_dir / "logs" / "job.log",
+                    original_names=("a_R1.fastq.gz", "a_R2.fastq.gz"),
+                    original_sha=(None, None),
+                    claimed=None,
+                )
+                with db.cursor() as cur:
+                    cur.execute(
+                        "UPDATE jobs SET status = 'succeeded' WHERE id = %s",
+                        (job_id,),
+                    )
+                    cur.execute(
+                        """
+                        INSERT INTO uploads (
+                            id, owner, role, filename, size, chunk_size, chunk_count, status
+                        ) VALUES (%s, %s, 'r1', 'a_R1.fastq.gz', 1, 1, 1, 'pending')
+                        """,
+                        (upload_id, self.user),
+                    )
+            delete_account(self.user, self.root)
+            self.assertIsNone(fetch_user(self.user))
+            self.assertFalse(job_dir.exists())
+            self.assertFalse(upload_dir.exists())
+            self.assertTrue((other / "keep.txt").is_file())
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) AS n FROM samples WHERE owner = %s", (self.user,))
+                    self.assertEqual(cur.fetchone()["n"], 0)
+                    cur.execute("SELECT COUNT(*) AS n FROM notices WHERE owner = %s", (self.user,))
+                    self.assertEqual(cur.fetchone()["n"], 0)
+
+        def test_delete_stops_when_a_task_cannot_be_stopped(self):
+            from web.account_delete import AccountDeleteBlocked, delete_account
+            from web.analysis_task_intake import insert_new_job_catalog
+            from web.cancel import CancelOutcome
+
+            job_id = str(uuid.uuid4())
+            job_dir = self.root / "jobs" / job_id
+            (job_dir / "output").mkdir(parents=True)
+            with connection() as db:
+                insert_new_job_catalog(
+                    db,
+                    owner=self.user,
+                    sample=self.user,
+                    job_id=job_id,
+                    assembler_list=["spades"],
+                    threads=1,
+                    kmers_text=None,
+                    spades_careful=False,
+                    input_paths=(job_dir / "R1.fastq.gz", job_dir / "R2.fastq.gz"),
+                    output_dir=job_dir / "output",
+                    log_path=job_dir / "job.log",
+                    original_names=("a_R1.fastq.gz", "a_R2.fastq.gz"),
+                    original_sha=(None, None),
+                    claimed=None,
+                )
+            blocked = CancelOutcome("cancelling", "queued", True, False, "still running")
+            with mock.patch("web.cancel.request_cancel", return_value=blocked):
+                with self.assertRaises(AccountDeleteBlocked):
+                    delete_account(self.user, self.root)
+            self.assertIsNotNone(fetch_user(self.user))
+            self.assertTrue(job_dir.exists())
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM jobs WHERE id = %s", (job_id,))
+                    self.assertIsNotNone(cur.fetchone())
+
+        def test_only_admin_can_delete_accounts(self):
+            self.login(self.user)
+            denied = self.client.post(
+                "/admin/accounts/delete",
+                data={"csrf_token": "test-csrf", "username": self.user},
+            )
+            self.assertEqual(denied.status_code, 404)
+            self.assertIsNotNone(fetch_user(self.user))
+            self.login(PLATFORM_ADMIN_USERNAME)
+            page = self.client.get("/admin/accounts")
+            self.assertEqual(page.status_code, 200)
+            body = page.get_data(as_text=True)
+            self.assertIn("删除账号", body)
+            self.assertNotIn(
+                f'name="username" value="{PLATFORM_ADMIN_USERNAME}"',
+                body[body.find('action="/admin/accounts/delete"') :],
+            )
+            kept = self.client.post(
+                "/admin/accounts/delete",
+                data={"csrf_token": "test-csrf", "username": PLATFORM_ADMIN_USERNAME},
+                follow_redirects=True,
+            )
+            self.assertIn("不能删除平台管理员", kept.get_data(as_text=True))
+            self.assertIsNotNone(fetch_user(PLATFORM_ADMIN_USERNAME))
+            removed = self.client.post(
+                "/admin/accounts/delete",
+                data={"csrf_token": "test-csrf", "username": self.user},
+                follow_redirects=True,
+            )
+            self.assertIn(f"已删除账号 {self.user}", removed.get_data(as_text=True))
+            self.assertIsNone(fetch_user(self.user))
 
         def test_disabled_session_cleared_on_next_request(self):
             self.login(self.user)

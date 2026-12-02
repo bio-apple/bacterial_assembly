@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from functools import wraps
+from pathlib import Path
 
 from flask import (
     Blueprint,
     abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -14,8 +16,8 @@ from flask import (
     session,
     url_for,
 )
-from psycopg.errors import UniqueViolation
 
+from web.account_delete import AccountDeleteBlocked, delete_account
 from web.pg import IntegrityError, UniqueViolation
 from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
 from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
@@ -111,6 +113,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             csrf_token=csrf_token(),
             accounts=list_user_accounts() if admin else [],
             manage_accounts=admin,
+            platform_admin=PLATFORM_ADMIN_USERNAME,
             min_length=MIN_PASSWORD_LENGTH,
             messages=[],
         )
@@ -187,4 +190,26 @@ def register_routes(bp: Blueprint, hooks) -> None:
             flash(f"已禁用账号 {target}。")
         else:
             flash(f"已重新启用账号 {target}。")
+        return redirect(url_for("admin_accounts"))
+
+    @bp.post("/admin/accounts/delete")
+    @platform_admin_required
+    def admin_delete_account():
+        require_csrf()
+        target = request.form.get("username", "").strip()
+        if target == PLATFORM_ADMIN_USERNAME:
+            flash("不能删除平台管理员。")
+            return redirect(url_for("admin_accounts"))
+        try:
+            delete_account(target, Path(current_app.config["DATA_ROOT"]))
+        except LookupError:
+            flash("账号不存在。")
+            return redirect(url_for("admin_accounts"))
+        except AccountDeleteBlocked:
+            flash("分析容器没有停下来，账号没有删除。")
+            return redirect(url_for("admin_accounts"))
+        except RuntimeError:
+            flash("账号名无效。")
+            return redirect(url_for("admin_accounts"))
+        flash(f"已删除账号 {target} 及其数据。")
         return redirect(url_for("admin_accounts"))
