@@ -41,7 +41,7 @@
 
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
-`/history` 普通账号按归属隔离；平台管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。旧 `/jobs/<id>/report` 302 到 `?tab=results`。HTML/TSV 附件下载仍走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。
+`/history` 普通账号按归属隔离；平台管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。HTML/TSV 附件下载走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。
 
 ## 模块扩展
 

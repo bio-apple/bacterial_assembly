@@ -37,7 +37,9 @@
 ## 测试
 
 ```bash
+python3 -m pip install -r requirements-web.txt
 PYTHONPATH=. python -m unittest discover -s tests -p 'test_*.py'
+bash tests/smoke.sh
 
 export DATABASE_URL=postgresql://assembly:CHANGE_ME@127.0.0.1:55432/assembly
 export REDIS_URL=redis://127.0.0.1:56379/0

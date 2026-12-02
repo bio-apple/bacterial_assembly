@@ -91,7 +91,7 @@ _Avoid_: 记录校验、可分析
 _Avoid_: 字节校验、配对检查、FASTQ 记录检查
 
 **FASTQ 记录检查**:
-分析任务流水线里、fastp 之前对任务输入 R1 与 R2 各运行一次 ValidateFastq 的工作项；时间线卡片标题为 ValidateFastq。任一输入未通过则任务失败。旧任务若没有该步骤，时间线不补写假成功。
+分析任务流水线里、fastp 之前对任务输入 R1 与 R2 各运行一次 ValidateFastq 的工作项；时间线卡片标题为 ValidateFastq。任一输入未通过则任务失败。
 _Avoid_: 记录校验、配对检查、可分析
 
 **配对检查**:
@@ -180,7 +180,7 @@ _Avoid_: 组装器（组装器是模块内可选的软件）
 
 **基因组 de novo 组装**:
 当前分析模块的名称（页面展示、侧栏入口与模块卡片一致）。英文标识是 De novo genome assembly，短标是 GA，模块 id 是 `genome-assembly`。
-_Avoid_: 基因组组装（曾用展示名）、细菌基因组组装、组装工作台、分析模块、新建分析任务、BA、bacterial-assembly、Genome assembly
+_Avoid_: 细菌基因组组装、组装工作台、分析模块、新建分析任务、BA、bacterial-assembly、Genome assembly
 
 **分析类别**:
 按分析目标归纳分析模块的分组，例如基因组分析。模块目录里有多个类别时才标出类别名和模块数。

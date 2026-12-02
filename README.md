@@ -27,7 +27,7 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 生信工具在统一镜像 `bacterial:latest` 中运行（见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（环境内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
 
-宿主机：Flask、Gunicorn。ValidateFastq 在流水线 fastp 之前、由 QC Worker 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）运行；上传记录校验只做 gzip。工具运行时只有 `docker`。见 [docs/installation.md](docs/installation.md)。
+宿主机：Flask、Gunicorn。ValidateFastq 在流水线 fastp 之前、由 QC Worker 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）运行；上传记录校验只做 gzip。工具运行时只有 `docker`。部署环境见 [docs/host_deployment.md](docs/host_deployment.md)。
 
 ## 安装与快速开始
 
@@ -50,7 +50,7 @@ python3 run_pipeline.py \
   --assembler megahit
 ```
 
-参数、资源与独立脚本见 [docs/usage.md](docs/usage.md)。部署见 [docs/host_deployment.md](docs/host_deployment.md) 与 [docs/web_deployment.md](docs/web_deployment.md)。
+参数、资源与独立脚本见 [docs/usage.md](docs/usage.md)。部署见 [docs/host_deployment.md](docs/host_deployment.md)，账号与任务状态见 [docs/web_deployment.md](docs/web_deployment.md)。开发测试见 [docs/developer_guide.md](docs/developer_guide.md)。
 
 ## 输入文件要求
 
@@ -86,7 +86,6 @@ python3 run_pipeline.py \
 | [docs/docker_tools.md](docs/docker_tools.md) | 生信工具镜像 |
 | [docs/web_deployment.md](docs/web_deployment.md) | Web 账号与任务状态 |
 | [docs/developer_guide.md](docs/developer_guide.md) | 开发扩展 |
-| [docs/installation.md](docs/installation.md) | 环境与依赖 |
 | [docs/usage.md](docs/usage.md) | 命令行用法与资源 |
 | [docs/assembly_methods.md](docs/assembly_methods.md) | 组装方法与参数 |
 | [docs/output.md](docs/output.md) | 结果与指标 |
