@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "_head_meta.html" %}
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>硬件信息 · 微生物 NGS 数据分析系统</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='overview.js') }}" defer></script>
+</head>
+<body class="workbench">
+  {% include "_topbar.html" %}
+  <main id="main-content" class="dashboard overview-page">
+    <section class="overview-intro" aria-labelledby="device-title">
+      <div>
+        <p class="eyebrow">THIS HOST</p>
+        <h1 id="device-title">关于本机</h1>
+        <p>CPU、内存和数据盘来自本机监控。下方是这台部署的落盘目录。任务数量在首页。</p>
+      </div>
+      <div class="overview-cta">
+        <a class="button button-primary" href="{{ url_for('dashboard') }}">新建分析 →</a>
+        <a class="button button-ghost" href="{{ url_for('overview') }}">查看首页</a>
+      </div>
+    </section>
+
+    <section class="host-instrument" id="host-instrument" aria-label="服务器资源">
+      {% set meters = [
+        ("cpu", "CPU", host.cpu),
+        ("memory", "内存", host.memory),
+        ("disk", "数据盘", host.disk)
+      ] %}
+      {% for key, label, metric in meters %}
+      <article class="host-meter host-meter-{{ key }}" data-meter="{{ key }}">
+        <span>{{ label }}</span>
+        {% if metric.ok %}
+        <strong data-percent>{{ metric.percent }}%</strong>
+        <div class="host-track" aria-hidden="true"><i style="--fill: {{ metric.percent }}%"></i></div>
+        {% if key == "cpu" %}
+        <small data-detail>{{ metric.cores }} 个逻辑 CPU</small>
+        {% else %}
+        <small data-detail>{{ metric.used }} / {{ metric.total }}{% if key == "disk" %} · {{ metric.path }}{% endif %}</small>
+        {% endif %}
+        {% else %}
+        <strong data-percent>—</strong>
+        <div class="host-track" aria-hidden="true"><i style="--fill: 0%"></i></div>
+        <small data-detail>无法读取</small>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </section>
+
+    <section class="deploy-rack" aria-labelledby="deploy-dirs-title">
+      <div class="deploy-rack-head">
+        <p class="eyebrow">DATA LAYOUT</p>
+        <h2 id="deploy-dirs-title">落盘位置</h2>
+        <p>分析读写都在数据根之下。点「复制」可带走完整路径，对照磁盘或排障。</p>
+      </div>
+      <ol class="deploy-tickets">
+        {% for item in deploy_dirs %}
+        <li class="deploy-ticket" data-deploy-id="{{ item.id }}">
+          <div class="deploy-ticket-meta">
+            <strong>{{ item.label }}</strong>
+            <span>{{ item.note }}</span>
+          </div>
+          <div class="deploy-ticket-path">
+            <code>{{ item.path }}</code>
+            <button type="button" class="deploy-copy" data-copy="{{ item.path }}">复制</button>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <footer class="page-footer"><span>MICROBIAL NGS</span><span>THIS HOST</span><span>CPU · MEMORY · DISK · PATHS</span></footer>
+  </main>
+</body>
+</html>

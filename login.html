@@ -23,12 +23,13 @@
     <h1>微生物&nbsp;NGS<br>数据分析系统</h1>
     <p class="login-copy">用实验室账号登录。登录后进入首页，查看当前账号的任务数量，再从分析模块提交样本。</p>
     <form class="login-form" action="overview.html" method="get">
-      <label for="username">账号</label>
+      <label for="username">账号 (*)</label>
       <input id="username" name="username" value="demo" autocomplete="off" spellcheck="false" required>
-      <label for="password">密码</label>
+      <label for="password">密码 (*)</label>
       <div class="password-field">
         <input id="password" name="password" type="password" value="demo" required>
       </div>
+      <p class="login-foot">（*）为必填</p>
       <button class="button button-primary" type="submit">登录工作台 <span>↗</span></button>
     </form>
     <p class="login-foot">静态预览不会发起认证请求。仅限管理员预先配置的实验室账号。</p>

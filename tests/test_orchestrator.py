@@ -4,6 +4,31 @@ from unittest import mock
 
 
 class OrchestratorGraphTests(unittest.TestCase):
+    def test_validatefastq_success_enqueues_fastp(self):
+        from web import orchestrator
+
+        steps = {
+            "validatefastq": {"id": "v1", "step_name": "validatefastq", "step_type": "validatefastq"},
+            "fastp": {"id": "f1", "step_name": "fastp", "step_type": "fastp"},
+            "spades": {"id": "a1", "step_name": "spades", "step_type": "assembly"},
+        }
+        job = {"id": "j1", "assemblers": json.dumps(["spades"]), "status": "running"}
+
+        with mock.patch.object(orchestrator, "connection") as conn_ctx:
+            cur = mock.MagicMock()
+            cur.fetchone.side_effect = [
+                {"id": "v1", "job_id": "j1", "step_name": "validatefastq", "step_type": "validatefastq"},
+                job,
+            ]
+            cur.fetchall.return_value = list(steps.values())
+            conn = mock.MagicMock()
+            conn.cursor.return_value.__enter__.return_value = cur
+            conn_ctx.return_value.__enter__.return_value = conn
+            with mock.patch.object(orchestrator, "_steps_by_name", return_value=steps):
+                with mock.patch.object(orchestrator, "enqueue_step") as enqueue:
+                    orchestrator.on_step_finished("v1", "succeeded")
+        enqueue.assert_called_once_with("f1", "qc")
+
     def test_fastp_success_enqueues_assemblies(self):
         from web import orchestrator
 

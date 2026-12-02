@@ -110,7 +110,7 @@
         {% for item in report.qc %}
         <tr>
           <th scope="row">{{ item.label }}</th>
-          <td>{{ item.value }}</td>
+          <td>{{ item.display|default(item.value) }}</td>
         </tr>
         {% endfor %}
       </tbody>

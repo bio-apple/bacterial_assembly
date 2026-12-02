@@ -104,7 +104,7 @@ if PG_SUITE:
             self.assertIn("修改密码", body)
             self.assertIn("只对账号 admin 开放", body)
             self.assertIn(">用户管理</span>", body)
-            self.assertNotIn("开通预配置账号", body)
+            self.assertNotIn("创建用户", body)
             denied = self.client.post(
                 "/admin/accounts/create",
                 data={"csrf_token": "test-csrf", "username": "new-user", "password": self.password},
@@ -117,7 +117,7 @@ if PG_SUITE:
             self.assertEqual(response.status_code, 200)
             body = response.get_data(as_text=True)
             self.assertIn("用户管理", body)
-            self.assertIn("开通预配置账号", body)
+            self.assertIn("创建用户", body)
 
         def test_admin_can_create_user_and_cannot_be_disabled(self):
             created = "new_" + uuid.uuid4().hex[:8]

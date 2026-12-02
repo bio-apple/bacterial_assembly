@@ -18,7 +18,7 @@
       <div>
         <p class="eyebrow">TASK BENCH / USER SCOPE</p>
         <h1 id="history-title">任务列表</h1>
-        <p>按样本编号查找任务，下载结果，或重新分析。重新分析会新建一条任务，沿用这次的参数和测序文件，并记下原任务。原来的结果会保留。</p>
+        <p>按样本编号查找任务，查看结果，或重新分析。重新分析会新建一条任务，沿用这次的参数和测序文件，并记下原任务。原来的结果会保留。</p>
       </div>
       <div class="history-total">
         <strong>{{ total_count }}</strong>
@@ -43,6 +43,16 @@
           {% endfor %}
         </select>
       </label>
+      {% if show_owner_filter %}
+      <label>所属用户
+        <select name="owner">
+          <option value="">全部用户</option>
+          {% for account in owner_choices %}
+          <option value="{{ account }}" {% if filters.owner == account %}selected{% endif %}>{{ account }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
       <label>任务状态
         <select name="status">
           <option value="">全部状态</option>
@@ -57,29 +67,41 @@
       <label>结束日期
         <input type="date" name="end" value="{{ filters.end }}" autocomplete="off">
       </label>
+      {% if filtered %}
       <div class="history-filter-actions">
-        <button class="button button-primary" type="submit">筛选</button>
-        {% if filtered %}
         <a class="history-clear" href="{{ url_for('job_history') }}">清除筛选</a>
-        {% endif %}
       </div>
+      {% endif %}
     </form>
+    <div class="history-batch-rerun">
+      <button type="button" class="history-rerun" id="history-batch-rerun" disabled>重新分析</button>
+      <p class="history-rerun-error" id="history-batch-rerun-error" role="alert"></p>
+    </div>
     <p class="history-filter-note">样本编号按原文匹配，区分大小写。日期按提交时间，开始和结束当天都包含。几个条件同时生效。</p>
 
     <section class="history-panel" aria-label="任务列表">
       <div class="history-columns" aria-hidden="true">
         <span>样本 / 提交时间</span>
         <span>分析模块</span>
+        <span>所属用户</span>
         <span>任务状态</span>
+        <span>起始时间</span>
         <span>结束时间</span>
         <span>运行时间</span>
+        <span>操作</span>
       </div>
       {% if jobs %}
       <div class="history-list">
         {% for job in jobs %}
         <article class="history-entry state-{{ job.status }}">
           <div class="history-cell history-sample" data-label="样本 / 提交时间">
-            <a class="history-sample-link" href="{{ url_for('job_page', job_id=job.id) }}" aria-label="查看 {{ job.sample }} 的任务详情">
+            {% if job.can_rerun %}
+            <input type="checkbox" class="history-rerun-select" value="{{ job.id }}" aria-label="选择任务 {{ job.sample }} {{ job.id[:8] }} 以重新分析">
+            {% else %}
+            <span class="history-rerun-select-spacer" aria-hidden="true"></span>
+            {% endif %}
+            <div class="history-sample-main">
+            <a class="history-sample-link" href="{{ url_for('job_page', job_id=job.id) }}" aria-label="查看 {{ job.sample }} 的分析结果">
               <strong>{{ job.sample }}</strong>
             </a>
             <span class="history-job-id">任务 {{ job.id[:8] }}</span>
@@ -93,6 +115,7 @@
             <time class="local-time" data-timestamp="{{ job.created_at }}" datetime="{{ job.created_at }}">
               {{ job.created_at }}
             </time>
+            </div>
           </div>
           <div class="history-cell history-module" data-label="分析模块">
             <span class="history-module-name"><span class="module-code">{{ job.module_code }}</span>{{ job.module_name }}</span>
@@ -102,41 +125,26 @@
               {% endfor %}
             </span>
           </div>
+          <div class="history-cell history-owner" data-label="所属用户">
+            <span>{{ job.owner }}</span>
+          </div>
           <div class="history-cell history-status" data-label="任务状态">
             {{ status_pill(job.status) }}
-            <a class="history-monitor" href="{{ url_for('job_page', job_id=job.id) }}">查看进度</a>
             {% if job.status in ("queued", "running") %}
             <button type="button" class="history-cancel" data-cancel-job="{{ job.id }}">取消任务</button>
             {% endif %}
-            <div class="history-actions">
-              {% if job.result_available %}
-              <a class="button button-download" href="{{ url_for('download_job', job_id=job.id) }}"
-                 aria-label="下载 {{ job.sample }} 的 {{ job.module_name }} 输出结果">
-                {% if job.status in ("partial_success", "failed", "cancelled") %}下载部分结果{% else %}下载结果{% endif %}
-              </a>
-              {% elif job.status == "cancelled" %}
-              <span class="history-result-pending">运行日志已保留，结果不完整。</span>
-              {% elif job.status == "cancelling" %}
-              <span class="history-result-pending">正在停止，日志会保留</span>
-              {% elif job.status in ("queued", "running") %}
-              <span class="history-result-pending">完成后可下载</span>
-              {% else %}
-              <span class="history-result-pending">无可下载结果</span>
-              {% endif %}
-              {% if job.log_available %}
-              <a class="history-log-download" href="{{ url_for('download_job_log', job_id=job.id) }}"
-                 aria-label="下载 {{ job.sample }} 的 {{ job.module_name }} 运行日志">下载日志</a>
-              {% else %}
-              <span class="history-log-pending">日志准备中</span>
-              {% endif %}
-              {% if job.inputs_available %}
-              <button type="button" class="history-rerun" data-rerun-job="{{ job.id }}">重新分析</button>
-              <p class="history-rerun-error" role="alert"></p>
-              {% else %}
-              <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
-              {% endif %}
-              <button type="button" class="history-delete" data-delete-job="{{ job.id }}">删除任务</button>
-            </div>
+            {% if job.owner == username and not job.inputs_available %}
+            <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
+            {% endif %}
+          </div>
+          <div class="history-cell history-started" data-label="起始时间">
+            {% if job.started_at %}
+            <time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">
+              {{ job.started_at }}
+            </time>
+            {% else %}
+            <span>—</span>
+            {% endif %}
           </div>
           <div class="history-cell history-ended" data-label="结束时间">
             {% if job.completed_at %}
@@ -158,6 +166,19 @@
             <span class="runtime-value">{{ job.runtime_label }}</span>
             {% endif %}
           </div>
+          <div class="history-cell history-ops" data-label="操作">
+            <div class="history-actions">
+              <a class="history-report" href="{{ url_for('job_page', job_id=job.id, tab='results') }}">查看结果</a>
+              {% if job.log_available %}
+              <a class="history-log-download" href="{{ url_for('download_job_log', job_id=job.id) }}"
+                 aria-label="下载 {{ job.sample }} 的 {{ job.module_name }} 运行日志">下载日志</a>
+              {% else %}
+              <span class="history-log-pending">日志准备中</span>
+              {% endif %}
+              <p class="history-delete-error" role="alert"></p>
+              <button type="button" class="history-delete" data-delete-job="{{ job.id }}">删除任务</button>
+            </div>
+          </div>
         </article>
         {% endfor %}
       </div>
@@ -172,7 +193,7 @@
         <span class="history-empty-mark" aria-hidden="true">∅</span>
         <h2>还没有任务</h2>
         <p>提交一个样本后，分析模块、状态和运行时间会显示在这里。</p>
-        <a class="button button-primary" href="{{ url_for('dashboard') }}">前往基因组组装 <span>→</span></a>
+        <a class="button button-primary" href="{{ url_for('dashboard') }}">前往基因组 de novo 组装 <span>→</span></a>
       </div>
       {% endif %}
     </section>
@@ -191,34 +212,6 @@
     </nav>
     {% endif %}
 
-    <section class="history-compare" aria-labelledby="compare-title">
-      <p class="eyebrow">TWO RUNS</p>
-      <h2 id="compare-title">运行比较</h2>
-      {% if comparable_jobs|length >= 2 %}
-      <p>选择两条已结束、并且写出比较表的任务。两边的指标并排显示。</p>
-      <form class="history-compare-form" method="get" action="{{ url_for('compare_jobs') }}">
-        <label>任务甲
-          <select name="left" required>
-            <option value="">选择任务</option>
-            {% for job in comparable_jobs %}
-            <option value="{{ job.id }}">{{ job.sample }} · {{ job.id[:8] }} · {{ status_labels[job.status] }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>任务乙
-          <select name="right" required>
-            <option value="">选择任务</option>
-            {% for job in comparable_jobs %}
-            <option value="{{ job.id }}">{{ job.sample }} · {{ job.id[:8] }} · {{ status_labels[job.status] }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <button class="button button-primary" type="submit">运行比较</button>
-      </form>
-      {% else %}
-      <p>至少需要两条已结束、并且写出比较表的任务，才能运行比较。</p>
-      {% endif %}
-    </section>
     <footer class="page-footer"><span>MICROBIAL NGS</span><span>RUN HISTORY</span><span>RESULTS ARE USER-SCOPED</span></footer>
   </main>
   {% include "components/confirm_dialog.html" %}

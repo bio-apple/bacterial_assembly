@@ -1,16 +1,14 @@
-"""Job row serialization and list/present helpers."""
+"""Job row DTO and status labels."""
 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import abort, current_app
+from flask import current_app
 
-from web.host_monitor import format_bytes, snapshot
 from web.pg import json_safe
 from web.storage_paths import contained_path
 
@@ -51,32 +49,24 @@ def data_file(raw: str | None) -> Path | None:
 
 
 def host_view(data_root: Path) -> dict:
-    view = {}
-    for name, metric in snapshot(data_root).items():
-        if not metric.get("ok"):
-            view[name] = {"ok": False}
-            continue
-        item = {"ok": True, "percent": metric["percent"]}
-        if "cores" in metric:
-            item["cores"] = metric["cores"]
-        if "used_bytes" in metric:
-            item["used"] = format_bytes(metric["used_bytes"])
-            item["total"] = format_bytes(metric["total_bytes"])
-        if "path" in metric:
-            item["path"] = metric["path"]
-        view[name] = item
-    return view
+    """Shim — prefer ``web.host_status.host_view``."""
+    from web.host_status import host_view as _host_view
+
+    return _host_view(data_root)
+
+
+def deploy_directories(config: Mapping) -> list[dict]:
+    """Shim — prefer ``web.host_status.deploy_directories``."""
+    from web.host_status import deploy_directories as _deploy
+
+    return _deploy(config)
 
 
 def parse_filter_date(value: str | None):
-    if value is None or value == "":
-        return None
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        abort(400, description="日期范围不正确。")
-    try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
-    except ValueError:
-        abort(400, description="日期范围不正确。")
+    """Shim — prefer ``web.job_list_read.parse_filter_date``."""
+    from web.job_list_read import parse_filter_date as _parse
+
+    return _parse(value)
 
 
 def parse_positive_int(value: str) -> int | None:
@@ -96,6 +86,7 @@ def serialize_job(row: Mapping) -> dict:
         "threads": row["threads"],
         "archive_available": data_file(row["archive_path"]) is not None,
         "sample": row["sample"],
+        "owner": row["owner"],
         "rerun_of": json_safe(row["rerun_of"]) if "rerun_of" in row.keys() else None,
         "created_at": json_safe(row["created_at"]),
         "updated_at": json_safe(row["updated_at"]),

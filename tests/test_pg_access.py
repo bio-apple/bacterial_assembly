@@ -67,7 +67,7 @@ class SerializeJobTests(unittest.TestCase):
         stamp = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
         row = {
             "id": uuid.uuid4(),
-            "module_id": "bacterial-assembly",
+            "module_id": "genome-assembly",
             "status": "queued",
             "assemblers": json.dumps(["spades"]),
             "threads": 2,

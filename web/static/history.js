@@ -43,32 +43,103 @@
     });
   });
 
-  document.querySelectorAll("[data-rerun-job]").forEach((button) => {
-    button.addEventListener("click", async () => {
+  const batchRerun = document.querySelector("#history-batch-rerun");
+  const batchRerunError = document.querySelector("#history-batch-rerun-error");
+  const rerunSelects = () => Array.from(document.querySelectorAll(".history-rerun-select"));
+
+  function syncBatchRerun() {
+    if (!batchRerun) return;
+    batchRerun.disabled = !rerunSelects().some((box) => box.checked);
+  }
+
+  rerunSelects().forEach((box) => {
+    box.addEventListener("change", syncBatchRerun);
+  });
+  syncBatchRerun();
+
+  if (batchRerun) {
+    const terminalStatuses = new Set([
+      "succeeded",
+      "partial_success",
+      "failed",
+      "cancelled",
+    ]);
+    const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+    async function waitJobTerminal(jobId, onTick) {
+      for (;;) {
+        const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (response.status === 401) {
+          window.location.assign("/login");
+          return null;
+        }
+        const payload = await response.json().catch(() => ({}));
+        const status = payload.job && payload.job.status;
+        if (onTick) onTick(status || "");
+        if (terminalStatuses.has(status)) return status;
+        await sleep(2500);
+      }
+    }
+
+    batchRerun.addEventListener("click", async () => {
+      // querySelectorAll order = list top → bottom
+      const ids = rerunSelects().filter((box) => box.checked).map((box) => box.value);
+      if (!ids.length) return;
       if (window.confirmAction) {
         const accepted = await window.confirmAction("重新分析");
         if (!accepted) return;
       }
-      button.disabled = true;
-      const response = await fetch(`/api/jobs/${encodeURIComponent(button.dataset.rerunJob)}/rerun`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "X-CSRF-Token": csrf || "", Accept: "application/json" },
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (response.status === 401) {
-        window.location.assign("/login");
+      batchRerun.disabled = true;
+      if (batchRerunError) batchRerunError.textContent = "";
+      const failures = [];
+      let succeeded = 0;
+      const total = ids.length;
+      for (let index = 0; index < ids.length; index += 1) {
+        const id = ids[index];
+        const step = index + 1;
+        if (batchRerunError) {
+          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：正在创建…`;
+        }
+        const response = await fetch(`/api/jobs/${encodeURIComponent(id)}/rerun`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Token": csrf || "", Accept: "application/json" },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        if (!response.ok) {
+          failures.push(`${id.slice(0, 8)}：${payload.error || "不能重新分析。"}`);
+          continue;
+        }
+        const newId = payload.job && payload.job.id;
+        if (!newId) {
+          failures.push(`${id.slice(0, 8)}：没有返回新任务。`);
+          continue;
+        }
+        if (batchRerunError) {
+          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：等待 ${newId.slice(0, 8)} 结束…`;
+        }
+        const finalStatus = await waitJobTerminal(newId, (status) => {
+          if (!batchRerunError) return;
+          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：${newId.slice(0, 8)} ${status || "排队中"}…`;
+        });
+        if (finalStatus === null) return;
+        succeeded += 1;
+      }
+      if (succeeded > 0) {
+        window.location.reload();
         return;
       }
-      if (!response.ok) {
-        button.disabled = false;
-        const note = button.parentElement.querySelector(".history-rerun-error");
-        if (note) note.textContent = payload.error || "不能重新分析。";
-        return;
-      }
-      window.location.reload();
+      if (batchRerunError) batchRerunError.textContent = failures.join(" ");
+      syncBatchRerun();
     });
-  });
+  }
 
   document.querySelectorAll("[data-delete-job]").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -89,7 +160,7 @@
       }
       if (!response.ok) {
         button.disabled = false;
-        const note = button.parentElement.querySelector(".history-rerun-error");
+        const note = button.parentElement.querySelector(".history-delete-error");
         if (note) note.textContent = payload.error || "任务没有删除。";
         return;
       }
@@ -107,4 +178,30 @@
     update();
     window.setInterval(update, 1000);
   });
+
+  const filterForm = document.querySelector("form.history-filters");
+  if (filterForm) {
+    let sampleTimer = null;
+    let lastSubmitted = new URLSearchParams(new FormData(filterForm)).toString();
+    const submitFilters = () => {
+      const next = new URLSearchParams(new FormData(filterForm)).toString();
+      if (next === lastSubmitted) return;
+      lastSubmitted = next;
+      filterForm.submit();
+    };
+    filterForm.querySelectorAll("select, input[type='date']").forEach((field) => {
+      field.addEventListener("change", submitFilters);
+    });
+    const sampleInput = filterForm.querySelector("input[name='sample']");
+    if (sampleInput) {
+      sampleInput.addEventListener("input", () => {
+        window.clearTimeout(sampleTimer);
+        sampleTimer = window.setTimeout(submitFilters, 400);
+      });
+      sampleInput.addEventListener("blur", () => {
+        window.clearTimeout(sampleTimer);
+        submitFilters();
+      });
+    }
+  }
 })();

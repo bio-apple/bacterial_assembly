@@ -51,7 +51,16 @@ def _stage(
 
 def planned_stages(assemblers: list[str]) -> list[dict]:
     stages = [
-        _stage("fastp", "fastp", "fastp", "fastp", "质量过滤", "质量过滤", "fastp")
+        _stage(
+            "validatefastq",
+            "validatefastq",
+            "ValidateFastq",
+            "ValidateFastq",
+            "R1 / R2",
+            "ValidateFastq",
+            "validatefastq",
+        ),
+        _stage("fastp", "fastp", "fastp", "fastp", "质量过滤", "质量过滤", "fastp"),
     ]
     for name in assemblers:
         software = ASSEMBLER_SOFTWARE.get(name)
@@ -84,10 +93,10 @@ def planned_stages(assemblers: list[str]) -> list[dict]:
         _stage(
             "comparison",
             "comparison",
-            "比较汇总",
-            "比较汇总",
+            "分析汇总",
+            "分析汇总",
             "写出 comparison.tsv",
-            "比较汇总",
+            "分析汇总",
             "comparison",
         )
     )

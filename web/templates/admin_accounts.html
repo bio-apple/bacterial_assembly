@@ -33,22 +33,22 @@
       <div class="panel-heading">
         <div>
           <p class="eyebrow">PROVISION</p>
-          <h2 id="create-heading">开通预配置账号</h2>
+          <h2 id="create-heading">创建用户</h2>
         </div>
       </div>
       <form class="history-filters admin-create-form" method="post" action="{{ url_for('admin_create_account') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label>账号名
+        <label>账号名 (*)
           <input name="username" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9_.-]{1,64}">
         </label>
-        <label>初始密码
+        <label>初始密码 (*)
           <input name="password" type="password" autocomplete="new-password" required minlength="{{ min_length }}">
         </label>
         <div class="history-filter-actions">
           <button class="button button-primary" type="submit">开通账号</button>
         </div>
       </form>
-      <p class="history-filter-note">密码为明文输入，服务端以 scrypt 哈希存储；至少 {{ min_length }} 个字符。</p>
+      <p class="history-filter-note">（*）为必填。密码为明文输入，服务端以 scrypt 哈希存储；至少 {{ min_length }} 个字符。</p>
     </section>
 
     <section class="history-panel admin-accounts-panel" aria-label="实验室账号列表">
@@ -84,8 +84,8 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="username" value="{{ row.username }}">
               <label class="admin-reset-label">
-                <span class="sr-only">为 {{ row.username }} 设置新密码</span>
-                <input name="password" type="password" placeholder="新密码" autocomplete="new-password" minlength="{{ min_length }}" required>
+                <span class="sr-only">为 {{ row.username }} 设置新密码 (*)</span>
+                <input name="password" type="password" placeholder="新密码 (*)" autocomplete="new-password" minlength="{{ min_length }}" required>
               </label>
               <button class="button button-ghost" type="submit">重置密码</button>
             </form>

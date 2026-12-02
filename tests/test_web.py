@@ -148,12 +148,12 @@ class WebWorkbenchTests(unittest.TestCase):
         token = self.login(self.client)
         overview = self.client.get("/overview")
         self.assertIn("最近分析".encode(), overview.data)
-        self.assertNotIn("先看这台机器".encode(), overview.data)
+        self.assertNotIn("关于本机".encode(), overview.data)
         self.assertNotIn("数据盘".encode(), overview.data)
         device = self.client.get("/device")
-        self.assertIn("先看这台机器".encode(), device.data)
+        self.assertIn("关于本机".encode(), device.data)
         self.assertIn("数据盘".encode(), device.data)
-        self.assertIn("细菌基因组组装".encode(), overview.data)
+        self.assertIn("基因组 de novo 组装".encode(), overview.data)
         self.assertNotIn(b"E.coli_001", overview.data)
         self.assertNotIn(b"Genome QC", overview.data)
         host = self.client.get("/api/host").json["host"]
@@ -165,13 +165,12 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertNotIn("基因组分析".encode(), module_page.data)
         self.assertNotIn("流水线所用软件".encode(), module_page.data)
         self.assertNotIn(b"CATEGORY", module_page.data)
-        self.assertIn("<h3>基因组组装</h3>".encode(), module_page.data)
-        self.assertIn("Genome assembly".encode(), module_page.data)
+        self.assertIn("<h3>基因组 de novo 组装</h3>".encode(), module_page.data)
+        self.assertIn("De novo genome assembly".encode(), module_page.data)
         self.assertIn(b">GA<", module_page.data)
-        self.assertNotIn(b"bacterial-assembly", module_page.data)
+        self.assertNotIn(b"genome-assembly", module_page.data)
         self.assertNotIn(b">BA<", module_page.data)
-        self.assertNotIn("细菌基因组组装".encode(), module_page.data)
-        card_at = module_page.data.find("<h3>基因组组装</h3>".encode())
+        card_at = module_page.data.find("<h3>基因组 de novo 组装</h3>".encode())
         note_at = module_page.data.find("管理员未启用的模块".encode())
         self.assertTrue(0 <= card_at < note_at)
         self.assertIn("模块版本 1.0".encode(), module_page.data)
@@ -197,7 +196,7 @@ class WebWorkbenchTests(unittest.TestCase):
 
         queued = self.client.get("/api/jobs/{}".format(job_id)).json["job"]
         self.assertEqual(queued["status"], "queued")
-        self.assertEqual(queued["module_id"], "bacterial-assembly")
+        self.assertEqual(queued["module_id"], "genome-assembly")
         self.assertEqual(queued["assemblers"], ["spades", "megahit"])
         self.assertEqual(queued["sample"], "isolate_17")
         self.assertEqual(queued["threads"], cpu_share())
@@ -215,16 +214,20 @@ class WebWorkbenchTests(unittest.TestCase):
 
         history = self.client.get("/history")
         self.assertIn("isolate_17".encode(), history.data)
-        self.assertIn("细菌基因组组装".encode(), history.data)
+        self.assertIn("基因组 de novo 组装".encode(), history.data)
         self.assertIn("spades".encode(), history.data)
         self.assertIn("排队中".encode(), history.data)
         self.assertIn("等待开始".encode(), history.data)
+        self.assertNotIn(">任务详情<".encode(), history.data)
+        self.assertIn("查看结果".encode(), history.data)
+        self.assertIn("/jobs/{}?tab=results".format(job_id).encode(), history.data)
+        self.assertIn("所属用户".encode(), history.data)
         self.assertIn("下载日志".encode(), history.data)
         self.assertIn("完成后可下载".encode(), history.data)
         self.assertNotIn(b'class="button button-download"', history.data)
         queued_log = self.client.get("/api/jobs/{}/log/download".format(job_id))
         self.assertEqual(queued_log.status_code, 200)
-        self.assertIn(b"MODULE: bacterial-assembly", queued_log.data)
+        self.assertIn(b"MODULE: genome-assembly", queued_log.data)
         self.assertIn(b"STATUS: queued", queued_log.data)
         self.assertIn("attachment", queued_log.headers["Content-Disposition"])
         queued_log.close()
@@ -272,7 +275,7 @@ class WebWorkbenchTests(unittest.TestCase):
         log = self.client.get("/api/jobs/{}/log".format(job_id)).json["text"]
         self.assertIn("mock analysis complete", log)
         downloaded_log = self.client.get("/api/jobs/{}/log/download".format(job_id))
-        self.assertIn("MODULE: bacterial-assembly", downloaded_log.get_data(as_text=True))
+        self.assertIn("MODULE: genome-assembly", downloaded_log.get_data(as_text=True))
         self.assertIn("mock analysis complete", downloaded_log.get_data(as_text=True))
         downloaded_log.close()
 
@@ -388,7 +391,7 @@ class WebWorkbenchTests(unittest.TestCase):
         self.login(self.client)
         page = self.client.get("/")
         self.assertIn(b'aria-current="page"', page.data)
-        self.assertIn("细菌基因组组装".encode(), page.data)
+        self.assertIn("基因组 de novo 组装".encode(), page.data)
         self.assertIn("后续分析模块".encode(), page.data)
         module_page = self.client.get("/modules")
         self.assertIn("后续分析模块".encode(), module_page.data)
@@ -453,7 +456,7 @@ class WebWorkbenchTests(unittest.TestCase):
         data_root.mkdir()
         legacy_database = data_root / "jobs.sqlite3"
         legacy_schema = SCHEMA.replace(
-            "    module_id TEXT NOT NULL DEFAULT 'bacterial-assembly',\n", ""
+            "    module_id TEXT NOT NULL DEFAULT 'genome-assembly',\n", ""
         ).replace("    threads INTEGER NOT NULL,\n", "    threads INTEGER NOT NULL,\n    memory INTEGER NOT NULL,\n")
         self.assertNotEqual(legacy_schema, SCHEMA)
         with closing(sqlite3.connect(legacy_database)) as db:
@@ -484,7 +487,7 @@ class WebWorkbenchTests(unittest.TestCase):
                 "SELECT sample, threads FROM jobs WHERE id = 'legacy-job'"
             ).fetchone()
             columns = {record[1] for record in db.execute("PRAGMA table_info(jobs)")}
-        self.assertEqual(module_id, "bacterial-assembly")
+        self.assertEqual(module_id, "genome-assembly")
         self.assertEqual(row, ("legacy", 1))
         self.assertNotIn("memory", columns)
 
@@ -748,55 +751,36 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertFalse(records_accepted(1, "Done processing 2 fastq records, no errors found"))
         self.assertFalse(records_accepted(0, "Done"))
 
-    def test_completed_upload_rejects_fastq_records(self):
+    def test_completed_upload_does_not_run_validatefastq(self):
         token = self.login(self.client)
         payload = b"@r1\nACGTACGT\n+\nIIIIIIII\n"
         upload = self.store_chunks(self.client, token, "reads_R1.fastq", "r1", payload)
         self.fastq_check.write_text(
             "import sys\n"
             "print('Error found at readnumber: 1, linenumber 1', file=sys.stderr)\n"
-            "print('Done')\n",
+            "raise SystemExit(1)\n",
             encoding="utf-8",
         )
-        rejected = self.finish_upload(
+        accepted = self.finish_upload(
             self.client, token, upload["id"], hashlib.sha256(payload).hexdigest()
         )
-        self.assertEqual(rejected.status_code, 400)
-        self.assertEqual(rejected.json["code"], "fastq_invalid")
-        self.assertIn("记录无法通过检查", rejected.json["error"])
-        self.assertIn("第 1 条记录", rejected.json["error"])
+        self.assertEqual(accepted.status_code, 200, accepted.get_json())
+        self.assertEqual(accepted.json["upload"]["status"], "completed")
         validated = self.app.config["UPLOAD_VALIDATED"] / upload["id"] / "read.fastq"
-        self.assertFalse(validated.exists())
-        status = self.client.get("/api/uploads/{}".format(upload["id"]))
-        self.assertEqual(status.json["upload"]["status"], "failed")
-        self.assertIsNone(status.json["upload"]["sha256"])
-        created = self.client.post(
-            "/api/jobs",
-            data={
-                "csrf_token": token,
-                "assembler_order": '["spades"]',
-                "assembler": ["spades"],
-                "sample": "isolate_17",
-                "r1_session": upload["id"],
-                "r2_session": upload["id"],
-            },
-            headers={"X-CSRF-Token": token},
-            content_type="multipart/form-data",
-        )
-        self.assertEqual(created.status_code, 400)
+        self.assertTrue(validated.is_file())
 
-    def test_direct_upload_rejects_fastq_records_before_queue(self):
+    def test_direct_upload_queues_without_validatefastq_at_intake(self):
         token = self.login(self.client)
         self.fastq_check.write_text(
             "import sys\nprint('Error found at readnumber: 1', file=sys.stderr)\n",
             encoding="utf-8",
         )
-        rejected = self.submit_job(self.client, token, ("spades",))
-        self.assertEqual(rejected.status_code, 400)
-        self.assertEqual(rejected.json["code"], "fastq_invalid")
-        self.assertIn("记录无法通过检查", rejected.json["error"])
-        self.assertIn("第 1 条记录", rejected.json["error"])
-        self.assertFalse(any(self.app.config["JOBS_ROOT"].rglob("R1.fastq*")))
+        created = self.submit_job(self.client, token, ("spades",))
+        self.assertEqual(created.status_code, 202, created.get_json())
+        job_id = created.json["job"]["id"]
+        self.assertTrue(
+            (self.app.config["JOBS_ROOT"] / job_id / "input" / "R1.fastq.gz").is_file()
+        )
 
     def test_chunk_assemble_rejects_sha256_mismatch(self):
         token = self.login(self.client)
@@ -1246,7 +1230,7 @@ class WebWorkbenchTests(unittest.TestCase):
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     id TEXT NOT NULL UNIQUE,
                     owner TEXT NOT NULL,
-                    module_id TEXT NOT NULL DEFAULT 'bacterial-assembly',
+                    module_id TEXT NOT NULL DEFAULT 'genome-assembly',
                     status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
                     assemblers TEXT NOT NULL,
                     threads INTEGER NOT NULL,
@@ -1269,7 +1253,7 @@ class WebWorkbenchTests(unittest.TestCase):
             db.execute(
                 "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
                 "sample, spades_careful, input_r1, input_r2, output_dir, log_path) "
-                "VALUES ('legacy-job', 'alice', 'bacterial-assembly', 'queued', '[]', 1, "
+                "VALUES ('legacy-job', 'alice', 'genome-assembly', 'queued', '[]', 1, "
                 "'legacy', 0, 'r1.fastq', 'r2.fastq', 'output', 'job.log')"
             )
             db.commit()
@@ -1421,7 +1405,7 @@ class WebWorkbenchTests(unittest.TestCase):
         sample,
         status,
         created_at,
-        module_id="bacterial-assembly",
+        module_id="genome-assembly",
         comparison=None,
         fasta=None,
     ):
@@ -1539,7 +1523,7 @@ class WebWorkbenchTests(unittest.TestCase):
             self.client.get("/history", query_string={"module": "missing-module"}).status_code,
             400,
         )
-        module_page = self.client.get("/history", query_string={"module": "bacterial-assembly"})
+        module_page = self.client.get("/history", query_string={"module": "genome-assembly"})
         self.assertEqual(module_page.status_code, 200)
         self.assertIn(done.encode(), module_page.data)
         self.assertIn(running.encode(), module_page.data)
@@ -1632,7 +1616,7 @@ class WebWorkbenchTests(unittest.TestCase):
             db.execute(
                 "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, sample, "
                 "spades_careful, input_r1, input_r2, output_dir, log_path) "
-                "VALUES ('legacy-job', 'alice', 'bacterial-assembly', 'succeeded', '[]', 1, "
+                "VALUES ('legacy-job', 'alice', 'genome-assembly', 'succeeded', '[]', 1, "
                 "'kept-sample', 0, 'r1.fastq', 'r2.fastq', 'output', 'job.log')"
             )
             db.commit()
@@ -1704,72 +1688,6 @@ class WebWorkbenchTests(unittest.TestCase):
             bob.get(
                 "/api/jobs/{}/files".format(job_id), query_string={"name": "comparison.tsv"}
             ).status_code,
-            404,
-        )
-
-    def test_compare_reads_real_summary_files(self):
-        self.login(self.client)
-        left = self.insert_owned_job(
-            "alice",
-            "left_sample",
-            "succeeded",
-            "2020-06-06T00:00:00Z",
-            comparison="Assembler\t# contigs\tN50\nspades\t1117\t4567\n",
-        )
-        right = self.insert_owned_job(
-            "alice",
-            "right_sample",
-            "failed",
-            "2020-06-07T00:00:00Z",
-            comparison=(
-                "Assembler\t# contigs\tN50\n"
-                "spades\t2228\t8901\n"
-                "megahit\t3339\t1357\n"
-            ),
-        )
-        bare = self.insert_owned_job(
-            "alice", "bare_sample", "succeeded", "2020-06-08T00:00:00Z"
-        )
-        queued = self.insert_owned_job(
-            "alice",
-            "queued_summary",
-            "queued",
-            "2020-06-09T00:00:00Z",
-            comparison="Assembler\t# contigs\nspades\t1\n",
-        )
-        history = self.client.get("/history")
-        self.assertIn('<option value="{}">'.format(left).encode(), history.data)
-        self.assertIn('<option value="{}">'.format(right).encode(), history.data)
-        self.assertNotIn('<option value="{}">'.format(bare).encode(), history.data)
-        self.assertNotIn('<option value="{}">'.format(queued).encode(), history.data)
-
-        compared = self.client.get("/history/compare", query_string={"left": left, "right": right})
-        self.assertEqual(compared.status_code, 200)
-        text = compared.get_data(as_text=True)
-        self.assertIn("<td>1117</td>", text)
-        self.assertIn("<td>2228</td>", text)
-        self.assertIn("<td>3339</td>", text)
-        self.assertIn("<td>4567</td>", text)
-        self.assertIn("<td>8901</td>", text)
-        self.assertIn("<td>—</td>", text)
-        self.assertNotIn("1672.5", text)
-        self.assertNotIn("<td>6734</td>", text)
-        self.assertIn("# contigs", text)
-        self.assertIn("N50", text)
-
-        missing = self.client.get("/history/compare", query_string={"left": left, "right": bare})
-        self.assertEqual(missing.status_code, 400)
-        self.assertIn("比较表", missing.get_data(as_text=True))
-        unfinished = self.client.get(
-            "/history/compare", query_string={"left": left, "right": queued}
-        )
-        self.assertEqual(unfinished.status_code, 400)
-        same = self.client.get("/history/compare", query_string={"left": left, "right": left})
-        self.assertEqual(same.status_code, 400)
-        bob = self.app.test_client()
-        self.login(bob, "bob", "bob-password")
-        self.assertEqual(
-            bob.get("/history/compare", query_string={"left": left, "right": right}).status_code,
             404,
         )
 
@@ -1912,9 +1830,9 @@ class WebWorkbenchTests(unittest.TestCase):
         job_id = self.insert_owned_job(
             "alice", "kept_sample", "succeeded", "2026-08-01T00:00:00Z"
         )
-        self.assertEqual(
-            self.client.get("/jobs/{}/report".format(job_id)).status_code, 404
-        )
+        redirected = self.client.get("/jobs/{}/report".format(job_id))
+        self.assertEqual(redirected.status_code, 302)
+        self.assertIn("/jobs/{}?tab=results".format(job_id), redirected.headers.get("Location", ""))
         self.assertEqual(
             self.client.get("/api/jobs/{}/reports/tsv".format(job_id)).status_code, 404
         )
@@ -1923,15 +1841,22 @@ class WebWorkbenchTests(unittest.TestCase):
         )
         bare_page = self.client.get("/jobs/{}".format(job_id))
         self.assertIn("kept_sample".encode(), bare_page.data)
-        self.assertIn("没有单独的测序数据记录".encode(), bare_page.data)
-        self.assertIn("比较尚未就绪".encode(), bare_page.data)
-        self.assertIn("重新分析".encode(), bare_page.data)
-        self.assertIn(b'id="result-download"', bare_page.data)
+        self.assertNotIn("没有单独的测序数据记录".encode(), bare_page.data)
+        self.assertNotIn("比较尚未就绪".encode(), bare_page.data)
+        self.assertNotIn(b'id="assembly-comparison"', bare_page.data)
+        self.assertIn("分析结果".encode(), bare_page.data)
+        self.assertIn("任务详情".encode(), bare_page.data)
+        self.assertNotIn(b'id="result-download"', bare_page.data)
+        self.assertNotIn("下载 TSV".encode(), bare_page.data)
         self.assertIn(b'id="job-log"', bare_page.data)
-        self.assertIn("PDF 未提供".encode(), bare_page.data)
+        self.assertNotIn("PDF 未提供".encode(), bare_page.data)
         self.assertIn(b'id="host-usage" hidden', bare_page.data)
         self.assertIn("不是本任务的历史曲线".encode(), bare_page.data)
-        self.assertEqual(bare_page.get_data(as_text=True).count("推荐"), 1)
+        results_page = self.client.get("/jobs/{}?tab=results".format(job_id))
+        results_text = results_page.get_data(as_text=True)
+        self.assertIn("没有单独的测序数据记录", results_text)
+        self.assertIn("比较尚未就绪", results_text)
+        self.assertEqual(results_text.count("推荐"), 1)
 
         output_dir = self.app.config["JOBS_ROOT"] / job_id / "output"
         comparison = (
@@ -2055,31 +1980,37 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertIn("未执行", text)
         self.assertIn("无记录", text)
         self.assertNotIn("99999", text)
-        comparison_at = text.find('id="assembly-comparison"')
-        self.assertLess(text.find(">SPAdes<", comparison_at), text.find(">Unicycler<", comparison_at))
-        self.assertLess(text.find(">Unicycler<", comparison_at), text.find(">MEGAHIT<", comparison_at))
-        self.assertIn('style="width: 40%"', text)
-        self.assertEqual(text.count("推荐"), 1)
-        self.assertIn("不要仅根据 N50 自动推荐最佳组装结果。", text)
-        self.assertIn("原始组装", text)
-        self.assertIn("&gt;500 bp", text)
-        self.assertIn("&gt;1000 bp", text)
-        self.assertIn("111", text)
-        self.assertIn("没有达到阈值的 contig", text)
+        self.assertIn("分析结果", text)
+        self.assertIn("任务详情", text)
+        self.assertIn('id="assembly-comparison"', text)
         self.assertNotIn("<progress", text)
 
-        report = self.client.get("/jobs/{}/report".format(job_id))
+        report = self.client.get("/jobs/{}?tab=results".format(job_id))
         self.assertEqual(report.status_code, 200)
         report_text = report.get_data(as_text=True)
-        self.assertIn("fastp 0.23.4", report_text)
-        self.assertNotIn("SPAdes 3.15.5", report_text)
-        self.assertIn("过滤前总 reads", report_text)
+        self.assertIn("样本与测序数据", report_text)
+        self.assertIn("质量控制", report_text)
+        self.assertIn("结果汇总", report_text)
+        comparison_at = report_text.find('id="assembly-comparison"')
+        self.assertGreater(comparison_at, -1)
+        self.assertLess(report_text.find(">SPAdes<", comparison_at), report_text.find(">Unicycler<", comparison_at))
+        self.assertLess(report_text.find(">Unicycler<", comparison_at), report_text.find(">MEGAHIT<", comparison_at))
+        self.assertIn('style="width: 40%"', report_text)
+        self.assertEqual(report_text.count("推荐"), 1)
+        self.assertIn("不要仅根据 N50 自动推荐最佳组装结果。", report_text)
+        self.assertIn("原始组装", report_text)
+        self.assertIn("&gt;500 bp", report_text)
+        self.assertIn("&gt;1000 bp", report_text)
+        self.assertIn("111", report_text)
+        self.assertIn("没有达到阈值的 contig", report_text)
         self.assertIn(">18<", report_text)
         self.assertIn("0.25", report_text)
         self.assertIn("25.0%", report_text)
         self.assertIn("width: 25%", report_text)
         self.assertIn("在新窗口打开 HTML 报告", report_text)
         self.assertRegex(report_text, r'id="fastp-html"[^>]*hidden')
+        self.assertNotIn("PDF 未提供", report_text)
+        self.assertNotIn("pipeline exploded", report_text)
         (fastp_dir / "kept_sample_fastp.html").write_text("<p>fastp html report</p>", encoding="utf-8")
         opened = self.client.get("/jobs/{}/fastp.html".format(job_id))
         self.assertEqual(opened.status_code, 200)
@@ -2088,10 +2019,9 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertIn("inline", opened.headers["Content-Disposition"])
         self.assertIn("script-src 'unsafe-inline'", opened.headers["Content-Security-Policy"])
         self.assertNotIn("default-src 'self'", opened.headers["Content-Security-Policy"])
-        linked = self.client.get("/jobs/{}".format(job_id))
-        linked_text = linked.get_data(as_text=True)
-        self.assertIn('id="fastp-html"', linked_text)
-        self.assertNotRegex(linked_text, r'id="fastp-html"[^>]*hidden')
+        report_with_fastp = self.client.get("/jobs/{}?tab=results".format(job_id)).get_data(as_text=True)
+        self.assertIn('id="fastp-html"', report_with_fastp)
+        self.assertNotRegex(report_with_fastp, r'id="fastp-html"[^>]*hidden')
         stolen_html = bob.get("/jobs/{}/fastp.html".format(job_id))
         self.assertEqual(stolen_html.status_code, 404)
         html_path = fastp_dir / "kept_sample_fastp.html"
@@ -2100,16 +2030,13 @@ class WebWorkbenchTests(unittest.TestCase):
         self.assertEqual(self.client.get("/jobs/{}/fastp.html".format(job_id)).status_code, 404)
         self.assertNotIn("过滤前 Q30 比例", report_text)
         self.assertNotIn("质量控制指标未记录", report_text)
-        self.assertIn("pipeline exploded", report_text)
-        self.assertIn("spades exited 1", report_text)
-        self.assertNotIn("99999", report_text)
-        self.assertEqual(report_text.count("推荐"), 1)
-        self.assertIn("PDF 未提供", report_text)
 
         downloaded = self.client.get("/api/jobs/{}/reports/tsv".format(job_id))
         self.assertEqual(downloaded.status_code, 200)
-        tsv = downloaded.get_data(as_text=True)
+        tsv_bytes = downloaded.get_data()
         downloaded.close()
+        self.assertTrue(tsv_bytes.startswith(b"\xef\xbb\xbf"), tsv_bytes[:8])
+        tsv = tsv_bytes.decode("utf-8-sig")
         self.assertIn("assembly\tN50\tspades\t800", tsv)
         self.assertIn("assembly\t\tunicycler\t无记录", tsv)
         self.assertIn("version\tfastp\t\tfastp 0.23.4", tsv)

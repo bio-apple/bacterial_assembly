@@ -1,4 +1,4 @@
-BACTERIAL_ASSEMBLY_MODULE_ID = "bacterial-assembly"
+GENOME_ASSEMBLY_MODULE_ID = "genome-assembly"
 
 # 分析类别。目录只渲染至少含一个已启用模块的类别。
 ANALYSIS_CATEGORIES = (
@@ -10,10 +10,10 @@ ANALYSIS_CATEGORIES = (
 
 ANALYSIS_MODULES = (
     {
-        "id": BACTERIAL_ASSEMBLY_MODULE_ID,
-        "name": "细菌基因组组装",
-        "entry_name": "基因组组装",
-        "english_name": "Genome assembly",
+        "id": GENOME_ASSEMBLY_MODULE_ID,
+        "name": "基因组 de novo 组装",
+        "entry_name": "基因组 de novo 组装",
+        "english_name": "De novo genome assembly",
         "code": "GA",
         "description": "Illumina 双端 reads 质控、组装与 QUAST 评估。",
         "purpose": "对一对 Illumina 双端 FASTQ 做质量过滤和短读长组装，并用 QUAST 评估每份组装结果。",

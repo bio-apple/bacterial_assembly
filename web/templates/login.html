@@ -20,15 +20,16 @@
     <p class="login-copy">用实验室账号登录。登录后进入首页，查看当前账号的任务数量，再从分析模块提交样本。</p>
     <form class="login-form" method="post" action="{{ url_for('login_post') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label for="username">账号</label>
+      <label for="username">账号 (*)</label>
       <input id="username" name="username" autocomplete="username" spellcheck="false" required autofocus>
-      <label for="password">密码</label>
+      <label for="password">密码 (*)</label>
       <div class="password-field">
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <button id="toggle-password" class="password-toggle" type="button" aria-controls="password"
                 aria-label="显示密码" aria-pressed="false">显示</button>
       </div>
       {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <p class="login-foot">（*）为必填</p>
       <button class="button button-primary" type="submit">登录工作台 <span>↗</span></button>
     </form>
     <p class="login-foot">仅限管理员预先配置的实验室账号</p>

@@ -292,6 +292,19 @@ def format_recorded_number(value: int | float) -> str:
     return str(value)
 
 
+def format_grouped_count(value: int | float) -> str:
+    """Show an integer count with commas between thousands. Leave other numbers unchanged."""
+    if isinstance(value, float):
+        if not value.is_integer() or abs(value) >= 10**15:
+            return format_recorded_number(value)
+        value = int(value)
+    return format(int(value), ",")
+
+
+def _is_read_or_base_count(label: str) -> bool:
+    return "reads" in label or "碱基数" in label
+
+
 def _side_number(payload: dict, stage: str, key: str) -> float | None:
     number = parse_metric_number(_dig(payload, "summary.{}.{}".format(stage, key)))
     raw = _dig(payload, "summary.{}.{}".format(stage, key))
@@ -327,7 +340,7 @@ def _qc_side(kind: str, number: float | None) -> dict:
         if shown is not None:
             text, raw = shown
             return {"text": text, "raw": raw}
-    return {"text": format_recorded_number(number), "raw": None}
+    return {"text": format_grouped_count(number), "raw": None}
 
 
 def qc_sheet(documents: list[dict]) -> dict:
@@ -383,14 +396,18 @@ def qc_metrics(documents: list[dict]) -> dict:
         for path, label in FASTP_FIELDS:
             raw = _dig(document["payload"], path)
             number = parse_metric_number(raw)
+            shown = prefix + label
             if number is None or isinstance(raw, bool):
                 value = "暂无数据"
+                display = value
             else:
                 value = format_recorded_number(number)
+                display = format_grouped_count(number) if _is_read_or_base_count(label) else value
             metrics.append(
                 {
-                    "label": prefix + label,
+                    "label": shown,
                     "value": value,
+                    "display": display,
                     "source": path,
                 }
             )

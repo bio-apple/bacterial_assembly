@@ -164,7 +164,7 @@ class PipelineContractTests(unittest.TestCase):
             database.execute(
                 "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, sample, "
                 "spades_careful, input_r1, input_r2, output_dir, log_path) "
-                "VALUES ('new', 'alice', 'bacterial-assembly', 'partial_success', '[\"spades\"]', "
+                "VALUES ('new', 'alice', 'genome-assembly', 'partial_success', '[\"spades\"]', "
                 "1, 'part', 0, 'r1', 'r2', 'out', 'log')"
             )
             database.commit()

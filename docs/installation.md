@@ -9,7 +9,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-host.txt
 ```
 
-`requirements-host.txt` 与 `requirements-web.txt` 钉同一组 Web/Worker 依赖。ValidateFastq 与组装、QUAST 都由 `bacterial:latest` 执行。宿主机不安装这些生信二进制。
+`requirements-host.txt` 与 `requirements-web.txt` 钉同一组 Web/Worker 依赖。ValidateFastq（流水线 FASTQ 记录检查）、组装与 QUAST 都由 `bacterial:latest` 执行。上传记录校验不含 ValidateFastq。宿主机不安装这些生信二进制。
 
 ## 生信工具镜像
 

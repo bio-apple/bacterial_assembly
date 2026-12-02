@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "_head_meta.html" %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>{{ job.sample }} · 任务监控 · 微生物 NGS 数据分析系统</title>
+  <title>{{ job.sample }} · 任务 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% from "components/status_pill.html" import status_pill, status_labels_script %}
   {{ status_labels_script() }}
@@ -23,23 +23,31 @@
     "cancelled": "已取消",
     "skipped": "未执行"
   } %}
-  <main id="main-content" class="dashboard monitor-page" data-job-monitor data-job-id="{{ job.id }}">
+  {% set active_tab = tab if tab in ("results", "details") else "results" %}
+  <main id="main-content" class="dashboard monitor-page" data-job-monitor data-job-id="{{ job.id }}" data-job-status="{{ job.status }}" data-job-tab="{{ active_tab }}">
     <header class="monitor-intro">
       <div>
-        <p class="eyebrow">LIVE TASK / {{ job.id[:8] }}</p>
+        <p class="eyebrow">TASK / {{ job.id[:8] }}</p>
         <p class="monitor-sample">{{ job.sample }} · {{ job.assemblers | join(" / ") }}</p>
         {% if job.rerun_of %}
         <p class="history-lineage">
-          <a href="{{ url_for('job_page', job_id=job.rerun_of) }}">原任务 {{ job.rerun_of[:8] }}</a>
+          <a href="{{ url_for('job_page', job_id=job.rerun_of, tab='details') }}">原任务 {{ job.rerun_of[:8] }}</a>
           <span aria-hidden="true">→</span>
-          <a href="{{ url_for('job_page', job_id=job.id) }}" aria-current="page">新任务 {{ job.id[:8] }}</a>
+          <a href="{{ url_for('job_page', job_id=job.id, tab=active_tab) }}" aria-current="page">新任务 {{ job.id[:8] }}</a>
         </p>
         {% endif %}
-        <p class="monitor-kicker">当前软件</p>
-        <h1 id="current-software">{{ progress.current.software or "尚未开始" }}</h1>
+        <h1 id="job-view-title">{% if active_tab == "results" %}样本与组装比较{% else %}{{ progress.current.software or "尚未开始" }}{% endif %}</h1>
       </div>
-      <a class="monitor-back" href="{{ url_for('overview') }}">返回首页</a>
+      <div class="monitor-intro-actions">
+        <button type="button" class="button button-cancel" id="cancel-job"{% if job.status not in ("queued", "running") %} hidden{% endif %}>取消任务</button>
+        <a class="monitor-back" href="{{ url_for('overview') }}">返回首页</a>
+      </div>
     </header>
+
+    <div class="job-view-tabs" role="tablist" aria-label="任务视图">
+      <button type="button" class="job-view-tab{% if active_tab == 'results' %} is-active{% endif %}" role="tab" id="tab-results" data-job-tab-target="results" aria-selected="{{ 'true' if active_tab == 'results' else 'false' }}" aria-controls="panel-results">分析结果</button>
+      <button type="button" class="job-view-tab{% if active_tab == 'details' %} is-active{% endif %}" role="tab" id="tab-details" data-job-tab-target="details" aria-selected="{{ 'true' if active_tab == 'details' else 'false' }}" aria-controls="panel-details">任务详情</button>
+    </div>
 
     <div class="monitor-live" aria-live="polite">
       <dl class="monitor-facts">
@@ -67,7 +75,13 @@
     </div>
     <p id="job-error" class="monitor-error" role="alert" aria-live="assertive"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
 
-    <div class="monitor-layout">
+    <div class="monitor-layout monitor-layout-single" id="panel-results" role="tabpanel" aria-labelledby="tab-results"{% if active_tab != "results" %} hidden{% endif %}>
+      <div class="monitor-main">
+        {% include "job_result_panels.html" %}
+      </div>
+    </div>
+
+    <div class="monitor-layout" id="panel-details" role="tabpanel" aria-labelledby="tab-details"{% if active_tab != "details" %} hidden{% endif %}>
       <div class="monitor-main">
         <section class="panel monitor-block pipeline-timeline" aria-labelledby="rail-title">
           <div class="monitor-section-head">
@@ -76,14 +90,20 @@
           </div>
           <ol class="stage-rail" id="stage-rail">
             {% for group in progress.groups %}
+            {% set group_open = group.state in ("failed", "running") %}
             <li class="stage-method state-{{ group.state }}" data-method="{{ group.id }}">
               <span class="stage-node" aria-hidden="true"></span>
               <div>
                 <div class="stage-method-head">
-                  <strong>{{ group.title }}</strong>
-                  <span class="stage-state">{{ state_labels.get(group.state, group.state) }}</span>
+                  <button type="button" class="stage-fold" aria-expanded="{{ 'true' if group_open else 'false' }}" aria-controls="stage-{{ group.id }}">
+                    <strong>{{ group.title }}</strong>
+                    <span class="stage-fold-meta">
+                      <span class="stage-fold-hint">{{ "收起" if group_open else "展开" }}</span>
+                      <span class="stage-state">{{ state_labels.get(group.state, group.state) }}</span>
+                    </span>
+                  </button>
                 </div>
-                <ol class="stage-substeps">
+                <ol class="stage-substeps" id="stage-{{ group.id }}"{% if not group_open %} hidden{% endif %}>
                   {% for step in group.steps %}
                   <li class="stage-step state-{{ step.state }}" data-stage-id="{{ step.id }}">
                     <span class="stage-step-label">{{ step.summary or step.label }}</span>
@@ -109,9 +129,15 @@
 
         <section class="panel monitor-block" id="step-ledger" aria-labelledby="step-title">
           <div class="monitor-section-head">
-            <h2 id="step-title">分析步骤</h2>
+            <h2 id="step-title">
+              <button type="button" class="section-fold is-toggle" id="step-ledger-toggle" aria-expanded="{{ 'false' if job.status == 'succeeded' else 'true' }}" aria-controls="step-ledger-panel">
+                <span>分析步骤</span>
+                <span class="stage-fold-hint">{{ "展开" if job.status == "succeeded" else "收起" }}</span>
+              </button>
+            </h2>
             <p>一个组装方法失败时，其余步骤仍继续。时间为步骤读模型中的真实字段。</p>
           </div>
+          <div id="step-ledger-panel"{% if job.status == "succeeded" %} hidden{% endif %}>
           <p id="step-ledger-empty" class="report-note"{% if work_items %} hidden{% endif %}>还没有步骤记录。</p>
           <div class="compare-scroll" id="step-ledger-table"{% if not work_items %} hidden{% endif %}>
             <table class="compare-table step-sheet">
@@ -137,61 +163,8 @@
               </tbody>
             </table>
           </div>
-        </section>
-
-        {% with comparisons=detail.comparisons %}
-        {% include "assembler_comparison.html" %}
-        {% endwith %}
-      </div>
-
-      <aside class="monitor-side">
-        <section class="panel monitor-block" aria-labelledby="sample-title">
-          <div class="monitor-section-head">
-            <h2 id="sample-title">样本与测序数据</h2>
-            <p>样本是生物材料。测序数据是这一次的双端 reads。</p>
           </div>
-          <dl class="record-grid" id="sequencing-data">
-            {% for item in detail.sample_fields %}
-            <div>
-              <dt>{{ item.key }}</dt>
-              <dd{% if loop.first %} id="sample-name"{% endif %}>{{ item.value }}</dd>
-            </div>
-            {% endfor %}
-            {% if detail.batch %}
-            <div>
-              <dt>R1</dt>
-              <dd>{{ detail.batch.r1_filename }}<span class="checksum">{% if detail.batch.r1_sha256 %}{{ detail.batch.r1_sha256 }}{% else %}未记录校验值{% endif %}</span></dd>
-            </div>
-            <div>
-              <dt>R2</dt>
-              <dd>{{ detail.batch.r2_filename }}<span class="checksum">{% if detail.batch.r2_sha256 %}{{ detail.batch.r2_sha256 }}{% else %}未记录校验值{% endif %}</span></dd>
-            </div>
-            <div>
-              <dt>测序批次</dt>
-              <dd>{{ detail.batch.batch_label }}</dd>
-            </div>
-            <div>
-              <dt>测序平台</dt>
-              <dd>{{ detail.batch.platform }}</dd>
-            </div>
-            {% else %}
-            <div>
-              <dt>测序数据</dt>
-              <dd>没有单独的测序数据记录。样本编号仍是 {{ detail.sample_name }}。</dd>
-            </div>
-            {% endif %}
-            {% for item in detail.inputs %}
-            <div>
-              <dt>任务输入 {{ item.role }}</dt>
-              <dd>{% if item.name %}{{ item.name }}{% if item.bytes is not none %}<span class="checksum">{{ item.bytes }} 字节</span>{% endif %}{% else %}文件不在{% endif %}</dd>
-            </div>
-            {% endfor %}
-          </dl>
         </section>
-
-        {% with qc=detail.qc, fastp_html=detail.fastp_html, job_id=job.id %}
-        {% include "qc_summary.html" %}
-        {% endwith %}
 
         <section class="panel monitor-block" aria-labelledby="parameter-title">
           <div class="monitor-section-head">
@@ -245,42 +218,15 @@
           </div>
         </section>
 
-        <div class="panel" style="padding:18px">
-          <div class="monitor-actions" style="margin:0">
-            <button type="button" class="button button-cancel" id="cancel-job"{% if job.status not in ("queued", "running") %} hidden{% endif %}>取消任务</button>
-            <a id="result-download" class="button button-download" {% if not job.archive_available %}hidden{% endif %}
-               href="{{ url_for('download_job', job_id=job.id) }}">
-              {{ "下载部分结果" if job.status in ("partial_success", "failed", "cancelled") else "下载分析结果" }}
-            </a>
-            {% if detail.inputs_available %}
-            <button type="button" class="history-rerun" id="rerun-job" data-rerun-job="{{ job.id }}">重新分析</button>
-            {% else %}
-            <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
-            {% endif %}
-            <a class="monitor-log-link" href="{{ url_for('download_job_log', job_id=job.id) }}">下载运行日志</a>
-            <button type="button" class="history-delete" id="delete-job" data-delete-job="{{ job.id }}">删除任务</button>
+        <section class="panel monitor-log monitor-log-block" aria-labelledby="log-title" style="padding:18px">
+          <div class="monitor-section-head">
+            <h2 id="log-title">运行日志</h2>
+            <p>含 fastp / 组装 / QUAST 等工具的屏幕输出。阶段是否在跑，以上方记录为准。</p>
           </div>
-          <p id="rerun-error" class="history-rerun-error" role="alert"></p>
-          <div id="report-links" class="report-links">
-            <p data-report-ready{% if not detail.report_ready %} hidden{% endif %}>
-              <a href="{{ url_for('job_report', job_id=job.id) }}">查看分析结果</a>
-              <a href="{{ url_for('download_job_report', job_id=job.id, kind='tsv') }}">下载 TSV</a>
-            </p>
-            <p data-report-waiting{% if detail.report_ready %} hidden{% endif %}>报告还不能导出。比较表、软件版本、质量控制或阶段失败记录还不在。</p>
-            <p class="report-absent">PDF 未提供。</p>
-          </div>
-          <p id="partial-note" class="monitor-note"{% if job.status != "cancelled" or job.archive_available %} hidden{% endif %}>运行日志已保留，结果不完整。</p>
-        </div>
-      </aside>
-    </div>
-
-    <section class="panel monitor-log monitor-log-block" aria-labelledby="log-title" style="padding:18px">
-      <div class="monitor-section-head">
-        <h2 id="log-title">运行日志</h2>
-        <p>含 fastp / 组装 / QUAST 等工具的屏幕输出。阶段是否在跑，以上方记录为准。</p>
+          {% include "components/log_viewer.html" %}
+        </section>
       </div>
-      {% include "components/log_viewer.html" %}
-    </section>
+    </div>
   </main>
   {% include "components/confirm_dialog.html" %}
 </body>

@@ -38,7 +38,8 @@ def store_report_files(job_id: str, html: str, tsv: str) -> tuple[Path, Path]:
     html_path = directory / "report.html"
     tsv_path = directory / "report.tsv"
     write_regular_file(html_path, html.encode("utf-8"))
-    write_regular_file(tsv_path, tsv.encode("utf-8"))
+    # UTF-8 BOM so Excel double-click keeps Chinese labels readable.
+    write_regular_file(tsv_path, tsv.encode("utf-8-sig"))
     return html_path, tsv_path
 
 

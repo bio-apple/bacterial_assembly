@@ -39,3 +39,28 @@
 
   window.setInterval(refresh, 8000);
 })();
+
+(() => {
+  const rack = document.querySelector(".deploy-tickets");
+  if (!rack) return;
+  rack.addEventListener("click", async (event) => {
+    const button = event.target.closest(".deploy-copy");
+    if (!button) return;
+    const text = button.dataset.copy || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.classList.add("is-copied");
+      button.textContent = "已复制";
+      window.setTimeout(() => {
+        button.classList.remove("is-copied");
+        button.textContent = "复制";
+      }, 1400);
+    } catch (_) {
+      button.textContent = "复制失败";
+      window.setTimeout(() => {
+        button.textContent = "复制";
+      }, 1400);
+    }
+  });
+})();

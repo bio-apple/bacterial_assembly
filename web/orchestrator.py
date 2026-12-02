@@ -35,6 +35,16 @@ def plan_and_insert_job(
             cur.execute("SELECT id FROM jobs WHERE id = %s", (job_id,))
             if cur.fetchone() is None:
                 raise RuntimeError("analysis task {} is not in the catalog".format(job_id))
+            validatefastq_id = new_id()
+            cur.execute(
+                """
+                INSERT INTO job_steps (
+                    id, job_id, step_name, step_type, software, status, worker_type
+                ) VALUES (%s, %s, 'validatefastq', 'validatefastq', 'ValidateFastq', 'pending', 'qc')
+                """,
+                (validatefastq_id, job_id),
+            )
+            step_ids.append(validatefastq_id)
             fastp_id = new_id()
             cur.execute(
                 """
@@ -83,12 +93,12 @@ def start_job(job_id: str) -> None:
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id FROM job_steps WHERE job_id = %s AND step_name = 'fastp'",
+                "SELECT id FROM job_steps WHERE job_id = %s AND step_name = 'validatefastq'",
                 (job_id,),
             )
             row = cur.fetchone()
     if row is None:
-        raise RuntimeError("fastp step missing for {}".format(job_id))
+        raise RuntimeError("validatefastq step missing for {}".format(job_id))
     enqueue_step(str(row["id"]), "qc")
 
 
@@ -115,6 +125,13 @@ def on_step_finished(step_id: str, terminal_status: str) -> None:
 
     step_name = step["step_name"]
     step_type = step["step_type"]
+
+    if step_type == "validatefastq":
+        if terminal_status != "succeeded":
+            _fail_job(job_id, "ValidateFastq failed")
+            return
+        enqueue_step(str(steps["fastp"]["id"]), "qc")
+        return
 
     if step_type == "fastp":
         if terminal_status != "succeeded":

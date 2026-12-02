@@ -1,4 +1,4 @@
-"""Run ValidateFastq after an upload is assembled.
+"""ValidateFastq helpers (pipeline step and gzip-at-upload).
 
 ValidateFastq 0.1.1 logs a record error and still exits 0. A file is accepted
 only when the process exits 0 and the log says no errors were found.

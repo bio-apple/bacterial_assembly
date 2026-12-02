@@ -3,7 +3,7 @@
   if (!root) return;
 
   const jobId = root.dataset.jobId;
-  const software = document.querySelector("#current-software");
+  const viewTitle = document.querySelector("#job-view-title");
   const status = document.querySelector("#job-status");
   const stageLabel = document.querySelector("#current-stage");
   const stageProgress = document.querySelector("#stage-progress");
@@ -11,13 +11,23 @@
   const updated = document.querySelector("#stage-updated");
   const rail = document.querySelector("#stage-rail");
   const errorNode = document.querySelector("#job-error");
-  const download = document.querySelector("#result-download");
   const cancelButton = document.querySelector("#cancel-job");
-  const partialNote = document.querySelector("#partial-note");
   const log = document.querySelector("#job-log");
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const panelResults = document.querySelector("#panel-results");
+  const panelDetails = document.querySelector("#panel-details");
+  let activeTab = root.dataset.jobTab === "details" ? "details" : "results";
+  let latestSoftware = "尚未开始";
 
-  const statusLabels = window.JOB_STATUS_LABELS;
+  const statusLabels = {
+    queued: "排队中",
+    running: "分析中",
+    cancelling: "取消中",
+    cancelled: "已取消",
+    succeeded: "已完成",
+    partial_success: "部分完成",
+    failed: "失败",
+  };
   const stateLabels = {
     queued: "排队中",
     running: "进行中",
@@ -66,6 +76,46 @@
     return node;
   }
 
+  const openGroups = new Set();
+  const userFoldGroups = new Set();
+  let stepsUserFold = false;
+  let stepsOpen = root.dataset.jobStatus !== "succeeded";
+
+  function groupDefaultOpen(state) {
+    return state === "failed" || state === "running";
+  }
+
+  function stepsDefaultOpen(status) {
+    return status !== "succeeded";
+  }
+
+  function syncGroupOpen(group) {
+    if (userFoldGroups.has(group.id)) return;
+    if (groupDefaultOpen(group.state)) openGroups.add(group.id);
+    else openGroups.delete(group.id);
+  }
+
+  function applyStepPanel() {
+    const panel = document.querySelector("#step-ledger-panel");
+    const toggle = document.querySelector("#step-ledger-toggle");
+    if (!stepsUserFold) stepsOpen = stepsDefaultOpen(root.dataset.jobStatus);
+    const open = stepsOpen;
+    if (panel) panel.hidden = !open;
+    if (!toggle) return;
+    toggle.classList.add("is-toggle");
+    toggle.setAttribute("aria-expanded", String(open));
+    const hint = toggle.querySelector(".stage-fold-hint");
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = open ? "收起" : "展开";
+    }
+  }
+
+  function noteStatus(status) {
+    root.dataset.jobStatus = status;
+    applyStepPanel();
+  }
+
   function renderRail(groups) {
     rail.replaceChildren();
     groups.forEach((group) => {
@@ -78,12 +128,30 @@
       const body = document.createElement("div");
       const head = document.createElement("div");
       head.className = "stage-method-head";
+      syncGroupOpen(group);
+      const open = openGroups.has(group.id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "stage-fold";
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-controls", `stage-${group.id}`);
       const title = document.createElement("strong");
       title.textContent = group.title;
-      appendText(head, "stage-state", stateLabels[group.state] || group.state);
-      head.prepend(title);
+      const meta = document.createElement("span");
+      meta.className = "stage-fold-meta";
+      const hint = document.createElement("span");
+      hint.className = "stage-fold-hint";
+      hint.textContent = open ? "收起" : "展开";
+      const state = document.createElement("span");
+      state.className = "stage-state";
+      state.textContent = stateLabels[group.state] || group.state;
+      meta.append(hint, state);
+      button.append(title, meta);
+      head.append(button);
       const steps = document.createElement("ol");
       steps.className = "stage-substeps";
+      steps.id = `stage-${group.id}`;
+      steps.hidden = !open;
       for (const step of group.steps) {
         const stepItem = document.createElement("li");
         stepItem.className = `stage-step state-${step.state}`;
@@ -161,10 +229,33 @@
       : `第 ${attempt} 次执行`) + group;
   }
 
+  function setActiveTab(tab, { pushUrl = true } = {}) {
+    activeTab = tab === "details" ? "details" : "results";
+    root.dataset.jobTab = activeTab;
+    if (panelResults) panelResults.hidden = activeTab !== "results";
+    if (panelDetails) panelDetails.hidden = activeTab !== "details";
+    document.querySelectorAll("[data-job-tab-target]").forEach((button) => {
+      const selected = button.dataset.jobTabTarget === activeTab;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    });
+    if (viewTitle) {
+      viewTitle.textContent = activeTab === "results" ? "样本与组装比较" : latestSoftware;
+    }
+    if (pushUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", activeTab);
+      window.history.replaceState({}, "", url);
+    }
+    if (activeTab === "details") refreshLog();
+  }
+
   function render(job) {
     const progress = job.progress;
     const current = progress.current || {};
-    software.textContent = current.software || "尚未开始";
+    latestSoftware = current.software || "尚未开始";
+    if (viewTitle && activeTab === "details") viewTitle.textContent = latestSoftware;
+    noteStatus(job.status);
     status.className = `status-pill status-${job.status}`;
     status.textContent = statusLabels[job.status] || job.status;
     stageLabel.textContent = current.label || (job.status === "queued" ? "等待开始" : "尚未进入阶段");
@@ -176,28 +267,16 @@
       errorNode.hidden = !job.error;
       errorNode.textContent = job.error || "";
     }
-    if (download) {
-      download.hidden = !job.archive_available;
-      download.textContent = job.status === "partial_success" || job.status === "failed" || job.status === "cancelled"
-        ? "下载部分结果"
-        : "下载分析结果";
-    }
     if (cancelButton) {
       cancelButton.hidden = !(job.status === "queued" || job.status === "running");
       cancelButton.disabled = false;
-    }
-    if (partialNote) {
-      partialNote.hidden = !(job.status === "cancelled" && !job.archive_available);
     }
     renderPhase(job);
     renderRail(progress.groups || []);
     bindElapsed(job);
     if (job.detail) {
       renderResources(job.detail.resources);
-      renderQc(job);
       renderSteps(job.work_items);
-      renderComparison(job.detail);
-      renderReports(job.detail.report_ready);
       refreshHost(job.status);
     }
   }
@@ -218,51 +297,6 @@
     return node;
   }
 
-  function renderQc(job) {
-    const section = document.querySelector("#qc-summary");
-    const detail = job.detail || {};
-    const qc = detail.qc;
-    if (!section || !qc) return;
-    const link = section.querySelector("#fastp-html");
-    if (link) link.hidden = !detail.fastp_html;
-    section.querySelectorAll(".qc-sheet, #qc-note").forEach((node) => node.remove());
-    if (qc.ready) {
-      const sheet = append(section, "div", "qc-sheet");
-      sheet.id = "qc-sheet";
-      const axis = append(sheet, "p", "qc-axis");
-      append(axis, "span", "", "过滤前");
-      append(axis, "span", "", "过滤后");
-      for (const row of qc.rows || []) {
-        const line = append(sheet, "div", "qc-row");
-        append(line, "p", "qc-label", row.label);
-        line.append(qcSide(row.before, row.before_width, false));
-        line.append(qcSide(row.after, row.after_width, true));
-      }
-    }
-    if (qc.note) append(section, "p", "report-note", qc.note).id = "qc-note";
-  }
-
-  function qcSide(side, width, after) {
-    const cell = document.createElement("div");
-    cell.className = "qc-side";
-    const value = document.createElement("strong");
-    if (!side || !side.text) {
-      value.className = "qc-missing";
-      value.textContent = "未记录";
-      cell.append(value);
-      return cell;
-    }
-    value.textContent = side.text;
-    cell.append(value);
-    if (side.raw) append(cell, "span", "checksum", `记录值 ${side.raw}`);
-    if (width !== null && width !== undefined) {
-      const track = append(cell, "span", "qc-track");
-      const fill = append(track, "span", after ? "qc-fill is-after" : "qc-fill");
-      fill.style.width = `${width}%`;
-    }
-    return cell;
-  }
-
   function renderSteps(steps) {
     const body = document.querySelector("#step-ledger-body");
     const empty = document.querySelector("#step-ledger-empty");
@@ -273,7 +307,7 @@
     empty.hidden = rows.length > 0;
     table.hidden = rows.length === 0;
     body.hidden = rows.length === 0;
-    const labels = window.JOB_STATUS_LABELS || {};
+    const labels = statusLabels;
     for (const step of rows) {
       const line = document.createElement("tr");
       const name = document.createElement("th");
@@ -318,93 +352,6 @@
     if (hours) return `${hours}小时 ${minutes}分`;
     if (minutes) return `${minutes}分 ${secs}秒`;
     return `${secs}秒`;
-  }
-
-  function renderComparison(detail) {
-    const section = document.querySelector("#assembly-comparison");
-    if (!section || !detail) return;
-    const views = Array.isArray(detail.comparisons) && detail.comparisons.length
-      ? detail.comparisons
-      : (detail.comparison ? [detail.comparison] : []);
-    if (!views.length) return;
-    const previous = section.querySelector('input[name="length-scope"]:checked');
-    const selectedScope = previous ? previous.value : "original";
-    section.replaceChildren();
-    const head = append(section, "div", "monitor-section-head");
-    append(head, "h2", "", "组装器比较").id = "comparison-title";
-    append(head, "p", "", "只列出这次选择的组装方法。一次只看一个长度口径。");
-    const scopes = append(section, "fieldset", "length-scopes");
-    append(scopes, "legend", "", "长度口径");
-    for (const view of views) {
-      const label = append(scopes, "label", "", "");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "length-scope";
-      input.value = view.scope || "original";
-      input.checked = input.value === selectedScope;
-      label.append(input, document.createTextNode(view.scope_label || input.value));
-    }
-    if (![...scopes.querySelectorAll("input")].some((input) => input.checked)) {
-      scopes.querySelector("input").checked = true;
-    }
-    for (const view of views) {
-      const panel = append(section, "div", "compare-panel");
-      panel.dataset.scope = view.scope || "original";
-      append(panel, "p", "report-note", view.note || "");
-      if (!view.ready) {
-        append(panel, "p", "report-note", view.message || "比较尚未就绪。");
-        continue;
-      }
-      const scroll = append(panel, "div", "compare-scroll");
-      const table = append(scroll, "table", "compare-table metric-sheet");
-      const thead = append(table, "thead");
-      const header = append(thead, "tr");
-      append(header, "th", "", "指标").scope = "col";
-      for (const column of view.columns || []) {
-        append(header, "th", "", column.label || column.id || "").scope = "col";
-      }
-      const body = append(table, "tbody");
-      for (const metric of view.metrics || []) {
-        const row = append(body, "tr");
-        append(row, "th", "", metric.name || "").scope = "row";
-        for (const cell of metric.cells || []) append(row, "td", "", cell.text || "");
-      }
-      append(table, "caption", "", view.caption || "");
-      if ((view.missing_labels || []).length) {
-        append(panel, "p", "assembly-missing", `这次选择了、但这一口径没有记录：${view.missing_labels.join("、")}。`);
-      }
-      if ((view.extra_labels || []).length) {
-        append(panel, "p", "assembly-missing", `比较表里还有这次没有选择的组装方法：${view.extra_labels.join("、")}。未列入上表。`);
-      }
-      const charts = append(panel, "div", "metric-charts");
-      for (const chart of view.charts || []) {
-        const figure = append(charts, "figure", "metric-chart");
-        append(figure, "figcaption", "", chart.title || "");
-        if ((chart.bars || []).length) {
-          const bars = append(figure, "div", "metric-bars");
-          for (const bar of chart.bars) {
-            const line = append(bars, "div", "metric-bar-row");
-            append(line, "span", "metric-bar-name", bar.label || "");
-            const track = append(line, "span", "metric-bar-track");
-            track.setAttribute("aria-hidden", "true");
-            const fill = append(track, "span", "metric-bar-fill");
-            const width = Number(bar.width);
-            if (Number.isFinite(width) && width >= 0 && width <= 100) fill.style.width = `${width}%`;
-            append(line, "span", "metric-bar-value", bar.text || "");
-          }
-        } else {
-          append(figure, "p", "report-note", chart.empty || "这项指标没有可绘制的数值。");
-        }
-      }
-    }
-    append(section, "p", "compare-rule", views[0].rule || "不要仅根据 N50 自动推荐最佳组装结果。");
-  }
-
-  function renderReports(ready) {
-    const readyNode = document.querySelector("[data-report-ready]");
-    const waitingNode = document.querySelector("[data-report-waiting]");
-    if (readyNode) readyNode.hidden = !ready;
-    if (waitingNode) waitingNode.hidden = Boolean(ready);
   }
 
   function formatHostCpu(metric) {
@@ -458,9 +405,11 @@
   }
 
   async function refreshJob() {
-    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-      credentials: "same-origin",
-    });
+    const view = activeTab === "details" ? "details" : "results";
+    const response = await fetch(
+      `/api/jobs/${encodeURIComponent(jobId)}?view=${encodeURIComponent(view)}`,
+      { credentials: "same-origin" }
+    );
     if (response.status === 401) {
       window.location.assign("/login");
       return;
@@ -472,34 +421,6 @@
 
   async function refreshLog() {
     await logViewer.refresh();
-  }
-
-  const rerunButton = document.querySelector("#rerun-job");
-  const rerunError = document.querySelector("#rerun-error");
-  if (rerunButton) {
-    rerunButton.addEventListener("click", async () => {
-      if (window.confirmAction) {
-        const accepted = await window.confirmAction("重新分析");
-        if (!accepted) return;
-      }
-      rerunButton.disabled = true;
-      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/rerun`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (response.status === 401) {
-        window.location.assign("/login");
-        return;
-      }
-      if (!response.ok || !payload.job) {
-        rerunButton.disabled = false;
-        if (rerunError) rerunError.textContent = payload.error || "不能重新分析。";
-        return;
-      }
-      window.location.assign(`/jobs/${encodeURIComponent(payload.job.id)}`);
-    });
   }
 
   if (cancelButton) {
@@ -522,42 +443,60 @@
     });
   }
 
-  const deleteButton = document.querySelector("#delete-job");
-  if (deleteButton) {
-    deleteButton.addEventListener("click", async () => {
-      if (window.confirmAction) {
-        const accepted = await window.confirmAction("删除任务");
-        if (!accepted) return;
-      }
-      deleteButton.disabled = true;
-      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/delete`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (response.status === 401) {
-        window.location.assign("/login");
-        return;
-      }
-      if (!response.ok) {
-        deleteButton.disabled = false;
-        if (errorNode) errorNode.textContent = payload.error || "任务没有删除。";
-        return;
-      }
-      window.location.assign("/history");
+  rail.addEventListener("click", (event) => {
+    const button = event.target.closest(".stage-fold");
+    if (!button) return;
+    const item = button.closest(".stage-method");
+    if (!item) return;
+    const id = item.dataset.method;
+    userFoldGroups.add(id);
+    if (openGroups.has(id)) openGroups.delete(id);
+    else openGroups.add(id);
+    const nowOpen = openGroups.has(id);
+    const steps = item.querySelector(".stage-substeps");
+    if (steps) steps.hidden = !nowOpen;
+    button.setAttribute("aria-expanded", String(nowOpen));
+    const hint = button.querySelector(".stage-fold-hint");
+    if (hint) hint.textContent = nowOpen ? "收起" : "展开";
+  });
+
+  const stepToggle = document.querySelector("#step-ledger-toggle");
+  if (stepToggle) {
+    stepToggle.addEventListener("click", () => {
+      stepsUserFold = true;
+      stepsOpen = !stepsOpen;
+      applyStepPanel();
     });
   }
+  applyStepPanel();
 
   document.querySelectorAll("[data-step-duration]").forEach((node) => {
     const text = formatStepDuration(node.dataset.started, node.dataset.ended);
     if (text) node.textContent = text;
   });
 
+  const sampleToggle = document.querySelector("#sample-data-toggle");
+  if (sampleToggle) {
+    sampleToggle.addEventListener("click", () => {
+      const panel = document.querySelector("#sample-data-panel");
+      if (!panel) return;
+      const open = panel.hidden;
+      panel.hidden = !open;
+      sampleToggle.setAttribute("aria-expanded", String(open));
+      const hint = sampleToggle.querySelector(".stage-fold-hint");
+      if (hint) hint.textContent = open ? "收起" : "展开";
+    });
+  }
+
+  document.querySelectorAll("[data-job-tab-target]").forEach((button) => {
+    button.addEventListener("click", () => setActiveTab(button.dataset.jobTabTarget));
+  });
+  setActiveTab(activeTab, { pushUrl: false });
+
   refreshJob();
-  refreshLog();
+  if (activeTab === "details") refreshLog();
   window.setInterval(() => {
     refreshJob();
-    refreshLog();
+    if (activeTab === "details") refreshLog();
   }, 2500);
 })();

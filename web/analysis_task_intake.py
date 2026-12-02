@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from web.modules import BACTERIAL_ASSEMBLY_MODULE_ID
+from web.modules import GENOME_ASSEMBLY_MODULE_ID
 from web.notices import note_job
 from web.pg import execute
 
@@ -142,7 +142,7 @@ def insert_new_job_catalog(
         (
             job_id,
             owner,
-            BACTERIAL_ASSEMBLY_MODULE_ID,
+            GENOME_ASSEMBLY_MODULE_ID,
             json.dumps(assembler_list),
             threads,
             sample,
@@ -245,3 +245,406 @@ def enqueue_analysis_task(
     except Exception:
         compensate_failed_enqueue(job_id)
         raise
+
+
+class AnalysisIntakeError(Exception):
+    """Domain failure during 分析任务创建; HTTP adapters map ``code`` / ``status``."""
+
+    def __init__(self, code: str, message: str, status: int = 400):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+def parse_assembler_order(
+    selected: Sequence[str],
+    order_raw: str,
+    *,
+    allowed: Sequence[str],
+) -> list[str]:
+    from web.errors import parameter_message
+
+    if not selected or any(item not in allowed for item in selected):
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("请至少选择一种有效的组装软件。"),
+        )
+    if len(set(selected)) != len(selected):
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("同一种组装软件不能选择两次。"),
+        )
+    try:
+        assembler_list = json.loads(order_raw or "[]")
+    except json.JSONDecodeError as error:
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("组装软件的顺序不正确。"),
+        ) from error
+    if (
+        not isinstance(assembler_list, list)
+        or any(item not in allowed for item in assembler_list)
+        or any(not isinstance(item, str) for item in assembler_list)
+        or len(assembler_list) != len(selected)
+        or set(assembler_list) != set(selected)
+    ):
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("组装软件的顺序与所选工具不一致。"),
+        )
+    return list(assembler_list)
+
+
+def parse_sample_name(sample: str) -> str:
+    from web.errors import parameter_message
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", sample):
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("样本编号包含不支持的字符。"),
+        )
+    return sample
+
+
+def parse_spades_options(
+    assembler_list: Sequence[str],
+    kmers_text: str,
+    careful: bool,
+) -> tuple[str, bool]:
+    from web.errors import PARAMETER_KMER, parameter_message
+
+    kmers_text = (kmers_text or "").strip()
+    if kmers_text and "spades" not in assembler_list:
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
+        )
+    if kmers_text and not re.fullmatch(r"[1-9][0-9]*(,[1-9][0-9]*)*", kmers_text):
+        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
+    if kmers_text and any(
+        int(kmer) > 127 or int(kmer) % 2 == 0 for kmer in kmers_text.split(",")
+    ):
+        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
+    if careful and "spades" not in assembler_list:
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
+        )
+    return kmers_text, bool(careful)
+
+
+def prepare_job_directories(jobs_root: Path, job_id: str) -> dict[str, Path]:
+    job_dir = jobs_root / job_id
+    input_dir = job_dir / "input"
+    work_dir = job_dir / "work"
+    output_dir = job_dir / "output"
+    logs_dir = job_dir / "logs"
+    return {
+        "job_dir": job_dir,
+        "input_dir": input_dir,
+        "work_dir": work_dir,
+        "output_dir": output_dir,
+        "logs_dir": logs_dir,
+        "log_path": logs_dir / "job.log",
+    }
+
+
+def finalize_pair_logs(pair_log: Path, logs_dir: Path) -> None:
+    from web.storage_paths import relocate_file
+
+    for name in ("fastq_pair.log", "fastq_pair.json"):
+        source = pair_log / name
+        if source.is_file():
+            relocate_file(source, logs_dir / name)
+
+
+def create_analysis_task(
+    *,
+    connection,
+    owner: str,
+    sample: str,
+    assembler_list: list[str],
+    threads: int,
+    kmers_text: str,
+    spades_careful: bool,
+    sample_profile: Mapping | None,
+    batch_label: str | None,
+    platform: str | None,
+    claimed: Sequence[Mapping] | None,
+    upload_files: tuple[Any, Any] | None,
+    config: Mapping,
+) -> str:
+    """Dirs, stage reads, pair check, catalog, enqueue. Returns job id."""
+    from web.errors import FASTQ_INVALID
+    from web.ingest import validate_read_pair_for_job
+    from web.modules import GENOME_ASSEMBLY_MODULE_ID
+    from web.storage_paths import contained_path, relocate_file
+    from web.upload_io import fastq_extension, session_directory, valid_fastq_filename
+    from werkzeug.utils import secure_filename
+
+    if claimed:
+        read_names = tuple(
+            "R{}".format(index) + fastq_extension(upload["filename"])
+            for index, upload in enumerate(claimed, start=1)
+        )
+        original_names = (claimed[0]["filename"], claimed[1]["filename"])
+        original_sha = (
+            checksum_or_none(claimed[0]["sha256"]),
+            checksum_or_none(claimed[1]["sha256"]),
+        )
+    else:
+        if not upload_files or len(upload_files) != 2:
+            raise AnalysisIntakeError("fastq_invalid", FASTQ_INVALID)
+        r1, r2 = upload_files
+        if (
+            not r1
+            or not r2
+            or not valid_fastq_filename(r1.filename)
+            or not valid_fastq_filename(r2.filename)
+        ):
+            raise AnalysisIntakeError("fastq_invalid", FASTQ_INVALID)
+        read_names = (
+            "R1" + fastq_extension(r1.filename),
+            "R2" + fastq_extension(r2.filename),
+        )
+        original_names = (secure_filename(r1.filename), secure_filename(r2.filename))
+        original_sha = (None, None)
+
+    job_id = str(uuid.uuid4())
+    incoming_dir = Path(config["UPLOAD_INCOMING"]) / job_id
+    validated_dir = Path(config["UPLOAD_VALIDATED"]) / job_id
+    dirs = prepare_job_directories(Path(config["JOBS_ROOT"]), job_id)
+    incoming_paths = [incoming_dir / name for name in read_names]
+    validated_paths = [validated_dir / name for name in read_names]
+    input_paths = [dirs["input_dir"] / name for name in read_names]
+    log_path = dirs["log_path"]
+    stored_files = [*incoming_paths, *validated_paths, *input_paths, log_path]
+    stored_dirs = [
+        dirs["logs_dir"],
+        dirs["output_dir"],
+        dirs["work_dir"],
+        dirs["input_dir"],
+        dirs["job_dir"],
+        validated_dir,
+        incoming_dir,
+    ]
+    restored: list[tuple[Path, Path]] = []
+
+    def restore_staged_reads():
+        for destination, source in reversed(restored):
+            if destination.is_file():
+                relocate_file(destination, source)
+
+    try:
+        if claimed:
+            for directory in (
+                dirs["input_dir"],
+                dirs["work_dir"],
+                dirs["output_dir"],
+                dirs["logs_dir"],
+            ):
+                directory.mkdir(parents=True)
+            for upload, destination in zip(claimed, input_paths):
+                source = contained_path(
+                    Path(config["UPLOAD_VALIDATED"]), upload["assembled_path"]
+                )
+                if not source.is_file() or not source.stat().st_size:
+                    raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
+                relocate_file(source, destination)
+                restored.append((destination, source))
+        else:
+            r1, r2 = upload_files  # type: ignore[misc]
+            incoming_dir.mkdir(parents=True)
+            r1.save(incoming_paths[0])
+            r2.save(incoming_paths[1])
+            if (
+                not incoming_paths[0].is_file()
+                or not incoming_paths[1].is_file()
+                or not incoming_paths[0].stat().st_size
+                or not incoming_paths[1].stat().st_size
+            ):
+                raise ValueError("FASTQ uploads cannot be empty.")
+            validated_dir.mkdir(parents=True)
+            for source, destination in zip(incoming_paths, validated_paths):
+                relocate_file(source, destination)
+            incoming_dir.rmdir()
+            for directory in (
+                dirs["input_dir"],
+                dirs["work_dir"],
+                dirs["output_dir"],
+                dirs["logs_dir"],
+            ):
+                directory.mkdir(parents=True)
+            for source, destination in zip(validated_paths, input_paths):
+                relocate_file(source, destination)
+            validated_dir.rmdir()
+        pair_log = Path(config["TEMP_ROOT"]) / "fastq-checks" / job_id
+        validate_read_pair_for_job(input_paths[0], input_paths[1], log_dir=pair_log)
+        finalize_pair_logs(pair_log, dirs["logs_dir"])
+        log_path.write_text(
+            "MODULE: {}\nSTATUS: queued\n".format(GENOME_ASSEMBLY_MODULE_ID),
+            encoding="utf-8",
+        )
+        with connection() as db:
+            insert_new_job_catalog(
+                db,
+                owner=owner,
+                sample=sample,
+                job_id=job_id,
+                assembler_list=assembler_list,
+                threads=threads,
+                kmers_text=kmers_text or None,
+                spades_careful=spades_careful,
+                input_paths=(input_paths[0], input_paths[1]),
+                output_dir=dirs["output_dir"],
+                log_path=log_path,
+                original_names=original_names,
+                original_sha=original_sha,
+                claimed=claimed,
+                sample_profile=sample_profile,
+                batch_label=batch_label,
+                platform=platform,
+            )
+    except OSError as error:
+        restore_staged_reads()
+        discard_stored_files(stored_files, stored_dirs)
+        raise AnalysisIntakeError(
+            "storage_error",
+            "Could not save uploaded FASTQ files",
+            507,
+        ) from error
+    except ValueError as error:
+        restore_staged_reads()
+        discard_stored_files(stored_files, stored_dirs)
+        raise AnalysisIntakeError("upload_value", str(error), 400) from error
+    except Exception:
+        restore_staged_reads()
+        discard_stored_files(stored_files, stored_dirs)
+        raise
+
+    if claimed:
+        for upload in claimed:
+            try:
+                session_directory(Path(config["STAGING_ROOT"]), upload["id"]).rmdir()
+            except OSError:
+                pass
+    try:
+        enqueue_analysis_task(
+            job_id=job_id,
+            owner=owner,
+            sample=sample,
+            assemblers=assembler_list,
+            threads=threads,
+            spades_kmers=kmers_text or None,
+            spades_careful=spades_careful,
+            input_r1=str(input_paths[0]),
+            input_r2=str(input_paths[1]),
+            output_dir=str(dirs["output_dir"]),
+            log_path=str(log_path),
+        )
+    except Exception as error:
+        raise AnalysisIntakeError(
+            "resource_unavailable",
+            "无法启动分析队列，请稍后重试。",
+            503,
+        ) from error
+    return job_id
+
+
+def commit_rerun_analysis(
+    *,
+    connection,
+    source_row: Mapping,
+    owner: str,
+    threads: int,
+    jobs_root: Path,
+    temp_root: Path,
+) -> str:
+    """Prepare dirs, copy inputs, catalog, enqueue a 重新分析. Returns new job id."""
+    import shutil
+
+    from web.ingest import validate_read_pair_for_job
+    from web.job_artifacts import copy_job_inputs
+
+    try:
+        assemblers = json.loads(source_row["assemblers"])
+    except (TypeError, json.JSONDecodeError):
+        assemblers = None
+    if not isinstance(assemblers, list) or not assemblers:
+        raise AnalysisIntakeError(
+            "parameter_invalid",
+            "原来的参数不完整，不能重新分析。",
+            409,
+        )
+
+    new_id = str(uuid.uuid4())
+    dirs = prepare_job_directories(jobs_root, new_id)
+    try:
+        for directory in (
+            dirs["input_dir"],
+            dirs["work_dir"],
+            dirs["output_dir"],
+            dirs["logs_dir"],
+        ):
+            directory.mkdir(parents=True)
+        input_r1, input_r2 = copy_job_inputs(source_row, dirs["input_dir"])
+        pair_log = temp_root / "fastq-checks" / str(uuid.uuid4())
+        validate_read_pair_for_job(input_r1, input_r2, log_dir=pair_log)
+        finalize_pair_logs(pair_log, dirs["logs_dir"])
+        dirs["log_path"].write_text(
+            "MODULE: {}\nSTATUS: queued\nRERUN OF: {}\n".format(
+                source_row["module_id"], source_row["id"]
+            ),
+            encoding="utf-8",
+        )
+        with connection() as db:
+            insert_rerun_job_catalog(
+                db,
+                owner=owner,
+                source_row=source_row,
+                new_id=new_id,
+                input_r1=input_r1,
+                input_r2=input_r2,
+                output_dir=dirs["output_dir"],
+                log_path=dirs["log_path"],
+            )
+    except FileNotFoundError as error:
+        shutil.rmtree(dirs["job_dir"], ignore_errors=True)
+        raise AnalysisIntakeError(
+            "not_found",
+            "原来的测序文件已经不在，不能重新分析。",
+            409,
+        ) from error
+    except OSError as error:
+        shutil.rmtree(dirs["job_dir"], ignore_errors=True)
+        raise AnalysisIntakeError(
+            "storage_full",
+            "新任务没有保存成功，请检查磁盘空间。",
+            507,
+        ) from error
+    except Exception:
+        shutil.rmtree(dirs["job_dir"], ignore_errors=True)
+        raise
+
+    try:
+        enqueue_analysis_task(
+            job_id=new_id,
+            owner=owner,
+            sample=source_row["sample"],
+            assemblers=assemblers,
+            threads=threads,
+            spades_kmers=source_row["spades_kmers"] or None,
+            spades_careful=bool(source_row["spades_careful"]),
+            input_r1=str(input_r1),
+            input_r2=str(input_r2),
+            output_dir=str(dirs["output_dir"]),
+            log_path=str(dirs["log_path"]),
+        )
+    except Exception as error:
+        raise AnalysisIntakeError(
+            "resource_unavailable",
+            "无法启动分析队列，请稍后重试。",
+            503,
+        ) from error
+    return new_id

@@ -1,8 +1,8 @@
 # 微生物 NGS 数据分析系统
 
-当前分析模块是细菌基因组组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
+当前分析模块是基因组 de novo 组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
 
-项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。预览不能登录、上传或提交。封面仍是项目页入口；任务监控、运行比较和分析报告可以打开，但不在侧栏里。
+项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。预览不能登录、上传或提交。封面仍是项目页入口；任务监控和分析报告可以打开，但不在侧栏里。
 
 ## 核心能力
 
@@ -27,7 +27,7 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 生信工具在统一镜像 `bacterial:latest` 中运行（见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（环境内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
 
-宿主机：Flask、Gunicorn。ValidateFastq 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）。工具运行时只有 `docker`。见 [docs/installation.md](docs/installation.md)。
+宿主机：Flask、Gunicorn。ValidateFastq 在流水线 fastp 之前、由 QC Worker 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）运行；上传记录校验只做 gzip。工具运行时只有 `docker`。见 [docs/installation.md](docs/installation.md)。
 
 ## 安装与快速开始
 
@@ -56,7 +56,7 @@ python3 run_pipeline.py \
 
 - 成对的 R1/R2：`.fastq`、`.fq` 或其 gzip
 - 至少一种组装方法；`--spades-kmers`（奇数、≤127）与 `--spades-careful` 仅在选择 SPAdes 时有效
-- Web：分片上传后需通过字节校验、记录校验；创建任务前再做 R1/R2 配对检查
+- Web：分片上传后需通过字节校验与记录校验（gzip）；创建任务前再做 R1/R2 配对检查；ValidateFastq 在流水线 fastp 之前运行
 
 ## 结果文件说明
 

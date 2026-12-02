@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "_head_meta.html" %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>细菌基因组组装 · 微生物 NGS 数据分析系统</title>
+  <title>基因组 de novo 组装 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% from "components/status_pill.html" import status_labels_script %}
   {{ status_labels_script() }}
@@ -72,6 +72,7 @@
           <div><p class="eyebrow">NEW ANALYSIS</p><h2>准备样本</h2></div>
           <span class="step-mark">FOUR-STEP FLOW</span>
         </div>
+        <p class="form-message">（*）为必填</p>
 
         <div class="wizard-tabs" role="tablist" aria-label="提交流程">
           <button type="button" class="wizard-tab is-active" data-wizard-tab="1" role="tab" aria-selected="true">
@@ -104,7 +105,7 @@
             <p class="eyebrow">STEP 02 · SAMPLE</p>
             <div class="sample-fields">
               <label class="field field-wide">
-                <span>样本编号</span>
+                <span>样本编号 (*)</span>
                 <input name="sample" list="known-samples" value="isolate_01" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" autocomplete="off" spellcheck="false" required>
                 <small>同一账号下不能重复。再次使用同一个编号会沿用已记下的样本信息；留空的选填项不会清掉已有内容。这次上传仍是新的测序数据。</small>
               </label>
@@ -133,7 +134,7 @@
           <div class="wizard-panel" data-wizard-panel="3" role="tabpanel" hidden>
             <p class="eyebrow">STEP 03 · ASSEMBLY CONFIG</p>
             <fieldset class="assembler-select">
-              <legend>组装方法 <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
+              <legend>组装方法 (*) <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
               <div class="assembler-card-list" id="assembler-card-list">
                 {% set assembler_blurbs = {
                   "spades": "短读长 de Bruijn 图组装。常见于标准 Illumina 细菌基因组。",

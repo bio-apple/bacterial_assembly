@@ -1,14 +1,14 @@
 <div class="sample-lane">
   <label class="file-lane">
     <span class="lane-tag">R1</span>
-    <span class="lane-content"><b>Read 1</b><small class="file-name">选择 FASTQ 文件</small></span>
+    <span class="lane-content"><b>Read 1 (*)</b><small class="file-name">选择 FASTQ 文件</small></span>
     <span class="file-pick">浏览</span>
     <input id="r1-file" name="r1" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" required>
   </label>
   <div class="lane-link"><i></i><span>PAIRED</span><i></i></div>
   <label class="file-lane">
     <span class="lane-tag lane-tag-alt">R2</span>
-    <span class="lane-content"><b>Read 2</b><small class="file-name">选择 FASTQ 文件</small></span>
+    <span class="lane-content"><b>Read 2 (*)</b><small class="file-name">选择 FASTQ 文件</small></span>
     <span class="file-pick">浏览</span>
     <input id="r2-file" name="r2" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" required>
   </label>
@@ -45,5 +45,5 @@
     </div>
     <button type="button" id="r2-resume" class="transfer-resume" hidden>继续上传</button>
   </div>
-  <p id="transfer-ready" class="transfer-ready">两份 FASTQ 都通过字节校验和记录校验后，才能运行组装。</p>
+  <p id="transfer-ready" class="transfer-ready">两份 FASTQ 都通过字节校验和记录校验（gzip）后，才能运行组装；提交后还会在流水线中做 FASTQ 记录检查。</p>
 </div>

@@ -9,10 +9,10 @@ import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
 
-from web.errors import FASTQ_CHECK_UNAVAILABLE, FASTQ_EMPTY, FASTQ_RECORDS, parameter_message
-from web.fastq_check import FastqCheckUnavailable, FastqRecordError
+from web.errors import FASTQ_EMPTY, FASTQ_RECORDS, parameter_message
+from web.fastq_check import FastqRecordError
 from web.pg import DatabaseError, execute
-from web.ingest import validate_fastq_for_analysis
+from web.ingest import validate_upload_for_analysis
 from web.upload_io import (
     assemble_upload,
     chunk_byte_length,
@@ -191,9 +191,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
                 )
             return fail("checksum_mismatch", "SHA-256 校验不一致。", 400)
         try:
-            validate_fastq_for_analysis(
+            validate_upload_for_analysis(
                 staged,
-                current_app.config.get("FASTQ_CHECK_COMMAND"),
                 log_dir=current_app.config["TEMP_ROOT"] / "fastq-checks" / row["id"],
             )
         except FastqRecordError as error:
@@ -206,14 +205,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
                     "WHERE id = %s AND owner = %s",
                     (row["id"], session["username"]),
                 )
-            message = str(error)
-            if "记录无法通过检查" not in message:
-                message = FASTQ_RECORDS
+            message = str(error).strip() or FASTQ_RECORDS
             return fail("fastq_invalid", message, 400)
-        except FastqCheckUnavailable:
-            staged.unlink(missing_ok=True)
-            current_app.logger.exception("Could not check uploaded FASTQ records")
-            return fail("resource_unavailable", FASTQ_CHECK_UNAVAILABLE, 503)
         validated_dir = current_app.config["UPLOAD_VALIDATED"] / directory.name
         destination = validated_dir / staged.name
         try:

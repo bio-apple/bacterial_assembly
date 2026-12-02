@@ -10,23 +10,54 @@ from pathlib import Path
 from flask import abort, current_app, session
 
 from web.pg import connection, execute
+from web.platform_admin import is_platform_admin
 from web.storage_paths import contained_path
 from web.upload_io import valid_fastq_filename
 
 
+def jobs_owner_clause(viewer: str, *, owner_filter: str = "") -> tuple[str, list]:
+    """SQL fragment + params constraining ``jobs`` rows for ``viewer``.
+
+    Platform admin: no owner constraint, or ``owner = owner_filter`` when set.
+    Everyone else: ``owner = viewer`` (``owner_filter`` ignored).
+    """
+    if is_platform_admin(viewer):
+        if owner_filter:
+            return "owner = %s", [owner_filter]
+        return "TRUE", []
+    return "owner = %s", [viewer]
+
+
+def can_rerun_job(row: Mapping, viewer: str) -> bool:
+    """重新分析 is allowed only for the job owner when inputs are still usable."""
+    from web.job_artifacts import inputs_ready
+
+    return bool(inputs_ready(row) and row["owner"] == viewer)
+
+
 def owned_job(job_id: str, owner: str | None = None) -> Mapping:
-    """Load a job owned by ``owner`` (default: session username) or abort 404."""
+    """Load a job owned by ``owner`` (default: session username) or abort 404.
+
+    Platform admin may open any job when ``owner`` is omitted.
+    """
     try:
         uuid.UUID(str(job_id))
     except (TypeError, ValueError, AttributeError):
         abort(404)
     username = owner if owner is not None else session["username"]
     with connection() as db:
-        row = execute(
-            db,
-            "SELECT * FROM jobs WHERE id = %s AND owner = %s",
-            (job_id, username),
-        ).fetchone()
+        if owner is None and is_platform_admin(username):
+            row = execute(
+                db,
+                "SELECT * FROM jobs WHERE id = %s",
+                (job_id,),
+            ).fetchone()
+        else:
+            row = execute(
+                db,
+                "SELECT * FROM jobs WHERE id = %s AND owner = %s",
+                (job_id, username),
+            ).fetchone()
     if row is None:
         abort(404)
     return row

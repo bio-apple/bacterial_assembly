@@ -100,6 +100,46 @@ def load_job(job_id: str) -> dict:
     return job
 
 
+def _fastq_check_command() -> list[str] | None:
+    raw = os.environ.get("FASTQ_CHECK_COMMAND", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return [raw]
+    if isinstance(parsed, list):
+        return [str(part) for part in parsed]
+    return [str(parsed)]
+
+
+def run_validatefastq_step(job: dict, step: dict) -> None:
+    from web.ingest import validate_job_input_validatefastq
+    from web.fastq_check import FastqRecordError
+
+    outdir = work_dir_for_job(job)
+    (outdir / "logs").mkdir(parents=True, exist_ok=True)
+    log_dir = outdir / "logs" / "validatefastq"
+    step_log = outdir / "logs" / "validatefastq.log"
+    ui_log = _ui_log(job)
+    header = "\n== ValidateFastq ==\nR1: {}\nR2: {}\n".format(
+        job["input_r1"],
+        job["input_r2"],
+    )
+    _append_step_and_ui(step_log, ui_log, header)
+    try:
+        validate_job_input_validatefastq(
+            Path(job["input_r1"]),
+            Path(job["input_r2"]),
+            _fastq_check_command(),
+            log_dir=log_dir,
+        )
+    except FastqRecordError as error:
+        _append_step_and_ui(step_log, ui_log, "{}\n".format(error))
+        raise RuntimeError(str(error)) from error
+    _append_step_and_ui(step_log, ui_log, "ValidateFastq accepted R1 and R2.\n")
+
+
 def run_fastp_step(job: dict, step: dict) -> None:
     outdir = work_dir_for_job(job)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -300,6 +340,7 @@ __all__ = [
     "ASSEMBLY_CONTIGS",
     "load_job",
     "run_assembly_step",
+    "run_validatefastq_step",
     "run_fastp_step",
     "run_quast_step",
     "run_summary_step",

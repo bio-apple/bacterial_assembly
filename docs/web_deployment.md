@@ -1,6 +1,6 @@
 # Web
 
-系统名称是「微生物 NGS 数据分析系统」。用户登录后进入首页 `/overview`。侧栏还有分析模块 `/modules`、任务列表 `/history`、用户管理 `/admin/accounts`、硬件信息 `/device`。基因组组装在 `/`。物种鉴定、耐药基因分析、毒力基因分析、分子分型在侧栏标为规划中，不能进入。安装与进程配置见 [host_deployment.md](host_deployment.md)。
+系统名称是「微生物 NGS 数据分析系统」。用户登录后进入首页 `/overview`。侧栏还有分析模块 `/modules`、任务列表 `/history`、用户管理 `/admin/accounts`、硬件信息 `/device`。基因组 de novo 组装在 `/`。物种鉴定、耐药基因分析、毒力基因分析、分子分型在侧栏标为规划中，不能进入。安装与进程配置见 [host_deployment.md](host_deployment.md)。
 
 ## 样本
 
@@ -21,8 +21,9 @@
 浏览器按 8 MiB 分片上传 R1/R2。上传库表状态为 `pending` / `uploading` / `completed` / `failed` / `consumed`：
 
 1. **字节校验**：SHA-256 与浏览器提交值一致  
-2. **记录校验**：`.gz` 完整 gzip；ValidateFastq（退出码 0，且输出含 `no errors found`）→ `completed`  
+2. **记录校验**：`.gz` 完整 gzip → `completed`（不含 ValidateFastq）  
 3. **配对检查**：创建或重新分析前核对 R1/R2  
+4. **FASTQ 记录检查**：任务入队后、fastp 之前对任务输入 R1/R2 各运行 ValidateFastq（退出码 0，且输出含 `no errors found`）  
 
 任一步失败都不能启动组装。数据目录布局见 [architecture.md](architecture.md)。
 
@@ -40,7 +41,7 @@
 
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
-`/history` 按账号隔离；可下载结果或日志。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。
+`/history` 普通账号按归属隔离；平台管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。旧 `/jobs/<id>/report` 302 到 `?tab=results`。HTML/TSV 附件下载仍走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。
 
 ## 模块扩展
 

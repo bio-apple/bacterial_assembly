@@ -7,8 +7,42 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest import mock
 
 from werkzeug.security import generate_password_hash
+
+
+class OwnershipScopeUnitTests(unittest.TestCase):
+    def test_jobs_owner_clause_non_admin(self):
+        from web.ownership import jobs_owner_clause
+
+        sql, params = jobs_owner_clause("alice")
+        self.assertEqual(sql, "owner = %s")
+        self.assertEqual(params, ["alice"])
+        sql2, params2 = jobs_owner_clause("alice", owner_filter="bob")
+        self.assertEqual(sql2, "owner = %s")
+        self.assertEqual(params2, ["alice"])
+
+    def test_jobs_owner_clause_admin(self):
+        from web.ownership import jobs_owner_clause
+
+        sql, params = jobs_owner_clause("admin")
+        self.assertEqual(sql, "TRUE")
+        self.assertEqual(params, [])
+        sql2, params2 = jobs_owner_clause("admin", owner_filter="bob")
+        self.assertEqual(sql2, "owner = %s")
+        self.assertEqual(params2, ["bob"])
+
+    def test_can_rerun_job(self):
+        from web.ownership import can_rerun_job
+
+        row = {"owner": "alice", "input_r1": "/a", "input_r2": "/b"}
+        with mock.patch("web.job_artifacts.inputs_ready", return_value=True):
+            self.assertTrue(can_rerun_job(row, "alice"))
+            self.assertFalse(can_rerun_job(row, "admin"))
+            self.assertFalse(can_rerun_job(row, "bob"))
+        with mock.patch("web.job_artifacts.inputs_ready", return_value=False):
+            self.assertFalse(can_rerun_job(row, "alice"))
 
 
 @unittest.skipUnless(

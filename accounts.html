@@ -23,7 +23,7 @@
         <a class="sidebar-link" href="overview.html"><span class="sidebar-link-label">首页</span></a>
         <div class="sidebar-group" role="group" aria-label="分析模块">
           <a class="sidebar-link" href="modules.html"><span class="sidebar-link-label">分析模块</span></a>
-          <a class="sidebar-link sidebar-child" href="dashboard.html"><span class="sidebar-link-label">基因组组装</span></a>
+          <a class="sidebar-link sidebar-child" href="dashboard.html"><span class="sidebar-link-label">基因组 de novo 组装</span></a>
           <div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">物种鉴定</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">耐药基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">毒力基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">分子分型</span><small>规划中</small></div>
         </div>
         <a class="sidebar-link" href="history.html"><span class="sidebar-link-label">任务列表</span></a>
@@ -49,13 +49,13 @@
     </div>
   </section>
   <section class="panel submit-panel admin-form-panel" aria-labelledby="create-heading">
-    <div class="panel-heading"><div><p class="eyebrow">PROVISION</p><h2 id="create-heading">开通预配置账号</h2></div></div>
+    <div class="panel-heading"><div><p class="eyebrow">PROVISION</p><h2 id="create-heading">创建用户</h2></div></div>
     <form class="history-filters admin-create-form" action="#" onsubmit="return false;">
-      <label>账号名<input name="username" autocomplete="off" spellcheck="false" disabled></label>
-      <label>初始密码<input name="password" type="password" autocomplete="off" disabled></label>
+      <label>账号名 (*)<input name="username" autocomplete="off" spellcheck="false" disabled></label>
+      <label>初始密码 (*)<input name="password" type="password" autocomplete="off" disabled></label>
       <div class="history-filter-actions"><button class="button button-primary" type="button" disabled>开通账号</button></div>
     </form>
-    <p class="history-filter-note">密码为明文输入，服务端以 scrypt 哈希存储；至少 12 个字符。</p>
+    <p class="history-filter-note">（*）为必填。密码为明文输入，服务端以 scrypt 哈希存储；至少 12 个字符。</p>
   </section>
   <section class="history-panel admin-accounts-panel" aria-label="实验室账号列表">
     <div class="history-columns admin-accounts-columns" aria-hidden="true"><span>账号</span><span>开通时间</span><span>最近更新</span><span>状态</span><span>操作</span></div>

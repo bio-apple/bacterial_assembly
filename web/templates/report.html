@@ -5,21 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "_head_meta.html" %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>{{ report.sample_name }} · 分析结果 · 微生物 NGS 数据分析系统</title>
+  <title>{{ job.sample }} · 分析结果 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='report.js') }}" defer></script>
 </head>
 <body class="workbench">
   {% include "_topbar.html" %}
   <main id="main-content" class="dashboard monitor-page">
     <header class="monitor-intro">
       <div>
-        <p class="eyebrow">RESULTS / HTML</p>
-        <h1>{{ report.sample_name }}</h1>
-        <p class="monitor-sample">{{ report.status_label }} · 分析结果。PDF 未提供。</p>
+        <p class="eyebrow">分析结果 / {{ job.id[:8] }}</p>
+        <p class="monitor-sample">{{ job.sample }} · {{ job.assemblers | join(" / ") }}</p>
+        <h1 id="results-title">样本与组装比较</h1>
       </div>
       <a class="monitor-back" href="{{ url_for('job_page', job_id=job.id) }}">返回任务</a>
     </header>
-    {% include "report_body.html" %}
+  <div class="monitor-layout monitor-layout-single">
+    <div class="monitor-main">
+    {% include "job_result_panels.html" %}
+    </div>
+  </div>
   </main>
 </body>
 </html>

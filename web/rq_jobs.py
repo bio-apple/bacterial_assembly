@@ -64,6 +64,8 @@ def _run_claimed(step_id: str, expected_worker_type: str) -> str:
         step_type = claimed["step_type"]
         if step_type == "noop":
             pass
+        elif step_type == "validatefastq":
+            step_runners.run_validatefastq_step(job, claimed)
         elif step_type == "fastp":
             step_runners.run_fastp_step(job, claimed)
         elif step_type == "assembly":

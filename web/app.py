@@ -202,7 +202,6 @@ def create_app(test_config: dict | None = None) -> Flask:
                 "overview": "overview",
                 "device_info": "device",
                 "job_history": "history",
-                "compare_jobs": "history",
                 "module_index": "modules",
                 "dashboard": "dashboard",
                 "job_page": "monitor",

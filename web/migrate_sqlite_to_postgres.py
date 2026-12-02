@@ -46,6 +46,8 @@ OPTIONAL_JOB_COLUMNS = (
 def step_type_for(step_name: str) -> str:
     """Heuristic step_type for legacy SQLite step names (fastp/quast/summary/assembly)."""
     name = (step_name or "").strip().lower()
+    if name == "validatefastq":
+        return "validatefastq"
     if name == "fastp":
         return "fastp"
     if "quast" in name:
@@ -58,6 +60,8 @@ def step_type_for(step_name: str) -> str:
 def step_software_for(step_name: str, step_type: str) -> str | None:
     if step_type == "assembly":
         return step_name
+    if step_type == "validatefastq":
+        return "ValidateFastq"
     if step_type == "fastp":
         return "fastp"
     if step_type == "quast":
@@ -152,7 +156,7 @@ def migrate(sqlite_path: Path, *, backup_dir: Path | None = None) -> dict:
                                 """,
                                 {
                                     **data,
-                                    "module_id": data.get("module_id") or "bacterial-assembly",
+                                    "module_id": data.get("module_id") or "genome-assembly",
                                     "spades_careful": bool(data.get("spades_careful")),
                                     "cancel_requested": bool(data.get("cancel_requested")),
                                     "cancel_requested_at": _ts(data.get("cancel_requested_at")),

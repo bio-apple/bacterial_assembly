@@ -150,7 +150,8 @@ sudo nginx -t && sudo systemctl reload nginx
 
 | 现象 | 排查 |
 | --- | --- |
-| 上传记录校验失败 | 镜像 `bacterial:latest` 是否含 ValidateFastq，Web 能否访问 Docker Engine |
+| 上传记录校验失败 | 多为 gzip 损坏；核对分片拼接与 SHA-256 |
+| 任务 FASTQ 记录检查失败 | 镜像 `bacterial:latest` 是否含 ValidateFastq，QC Worker 能否访问 Docker Engine |
 | 工具容器起不来 | `docker info`；用户是否在 `docker` 组；镜像是否已 build |
 | 容器写权限错误 | 数据目录属主与容器内 `uid:gid`（与 Worker 进程一致） |
 | 取消不停容器 | Web 与 Worker 均需 `TOOL_RUNTIME=docker` 且能访问 Docker API |

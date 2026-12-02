@@ -425,7 +425,7 @@ def main() -> int:
             stages.finish(
                 "comparison",
                 "done",
-                detail="没有成功的组装方法，未写比较汇总",
+                detail="没有成功的组装方法，未写分析汇总",
                 exit_code=0,
             )
         if not successful:

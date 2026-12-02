@@ -194,7 +194,7 @@
   }
 
   function storageKey(role, file) {
-    return `bacterial-assembly-upload:${role}:${file.name}:${file.size}:${file.lastModified}`;
+    return `genome-assembly-upload:${role}:${file.name}:${file.size}:${file.lastModified}`;
   }
 
   function renderLane(lane) {

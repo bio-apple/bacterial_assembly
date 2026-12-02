@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,
     owner TEXT NOT NULL,
-    module_id TEXT NOT NULL DEFAULT 'bacterial-assembly',
+    module_id TEXT NOT NULL DEFAULT 'genome-assembly',
     status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'cancelling', 'cancelled', 'succeeded', 'partial_success', 'failed')),
     assemblers TEXT NOT NULL,
     threads INTEGER NOT NULL,

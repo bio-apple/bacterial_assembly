@@ -14,7 +14,7 @@
     "overview": "首页",
     "device": "硬件信息",
     "modules": "分析模块",
-    "dashboard": "基因组组装",
+    "dashboard": "基因组 de novo 组装",
     "history": "任务列表",
     "admin": "用户管理",
     "monitor": "任务",
@@ -24,21 +24,24 @@
        href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
       <span class="sidebar-link-label">首页</span>
     </a>
-    <div class="sidebar-group" role="group" aria-label="分析模块">
-      <a class="sidebar-link{% if active_page == 'modules' %} is-active{% endif %}"
-         href="{{ url_for('module_index') }}"{% if active_page == 'modules' %} aria-current="page"{% endif %}>
+    <div class="sidebar-group" data-sidebar-modules {% if active_page in ('modules', 'dashboard') %}data-force-open="1"{% endif %}>
+      <button type="button" class="sidebar-link sidebar-group-toggle{% if active_page == 'modules' %} is-active{% endif %}"
+              id="sidebar-modules-toggle" aria-expanded="true" aria-controls="sidebar-modules-panel">
         <span class="sidebar-link-label">分析模块</span>
-      </a>
-      <a class="sidebar-link sidebar-child{% if active_page == 'dashboard' %} is-active{% endif %}"
-         href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
-        <span class="sidebar-link-label">基因组组装</span>
-      </a>
-      {% for planned in ["物种鉴定", "耐药基因分析", "毒力基因分析", "分子分型"] %}
-      <div class="sidebar-link sidebar-child is-planned" role="note">
-        <span class="sidebar-link-label">{{ planned }}</span>
-        <small>规划中</small>
+        <span class="sidebar-fold-hint" aria-hidden="true"></span>
+      </button>
+      <div id="sidebar-modules-panel" class="sidebar-group-panel">
+        <a class="sidebar-link sidebar-child{% if active_page == 'dashboard' %} is-active{% endif %}"
+           href="{{ url_for('dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
+          <span class="sidebar-link-label">基因组 de novo 组装</span>
+        </a>
+        {% for planned in ["物种鉴定", "耐药基因分析", "毒力基因分析", "分子分型"] %}
+        <div class="sidebar-link sidebar-child is-planned" role="note">
+          <span class="sidebar-link-label">{{ planned }}</span>
+          <small>规划中</small>
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
     </div>
     <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
        href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
