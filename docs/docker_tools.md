@@ -36,8 +36,8 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 | `_ASSEMBLY_JOB_ID` | 容器标签 `bacterial.assembly.job_id` |
 | `_ASSEMBLY_STEP_NAME` | 容器标签 `bacterial.assembly.step` |
 | `_ASSEMBLY_STEP_ID` | 写入 Postgres `job_steps.container_id` 的步骤主键 |
-| `_ASSEMBLY_ASSIGNED_THREADS` | 工具线程参数 |
-| `_ASSEMBLY_METHOD_MEMORY_GIB` | 工具内存参数；容器 limit = 该值 + 1 GiB。Docker 运行时按 Engine 可见内存与宿主机取更小的一份再算 90%，避免 `--ram` 大于容器里实际能看到的内存 |
+| `_ASSEMBLY_ASSIGNED_THREADS` | 工具线程参数，同时作为容器 CPU 配额 |
+| `_ASSEMBLY_METHOD_MEMORY_GIB` | 工具内存参数；容器内存上限为该值 + 1 GiB。预算按有效主机/cgroup 内存与 Docker Engine 可见内存取较小值，再取 90% |
 
 工具容器：`network_mode=none`、非 privileged、不挂 Docker socket；按任务目录同路径 bind；UID/GID 与数据卷对齐。
 

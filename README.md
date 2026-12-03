@@ -7,8 +7,9 @@
 ## 核心能力
 
 - Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)）
-- 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；默认组装串行，失败互不影响
-- 资源：工具参数约 90% 配额；容器另有 CPU/内存上限（内存为配额 + 1 GiB）
+- 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；方法失败互不影响
+- CLI 按所选顺序运行组装方法；Web 将方法作为独立工作项入队，默认单个组装 Worker 逐个执行
+- 资源：工具参数按有效 CPU 与内存预算的 90% 配置（至少 1 线程、1 GiB）；Docker 容器另设资源上限
 - CLI（`run_pipeline.py`）与 Web；分片上传、校验、取消、部分完成与重新分析
 
 ## 分析流程
@@ -16,9 +17,11 @@
 ```text
 双端 FASTQ
   → fastp（过滤 + HTML/JSON）
-  → 按选择顺序串行组装（失败不取消其余方法）
+  → CLI 按选择顺序组装；Web 将所选方法分别入队（失败不取消其余方法）
   → 成功方法：长度筛选（>500 / >1000 bp）+ QUAST
   → comparison.tsv（仅成功原始组装）+ assembly_outcome.json
+
+Web 默认运行一个组装 Worker，因此同一任务的方法逐个执行；运行多个组装 Worker 时，不同方法工作项可以并行。各工作项不会按并行数自动拆分线程。
 ```
 
 CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失败 `1`。Web 将部分成功记为 `partial_success`（部分完成），不会仅因非零退出码记为失败。
@@ -67,7 +70,7 @@ python3 run_pipeline.py \
 ## 注意事项
 
 - 工具镜像构建平台：`--platform` > `PLATFORM` > 宿主机判定；支持 `linux/amd64` 与 `linux/arm64`
-- 不要把宿主机物理内存直接当成容器可用内存；以 cgroup 有效上限为准
+- 资源预算按宿主机与 cgroup 可用限制计算；Docker 内存预算还会考虑 Engine 可见内存
 - 命令行与 Web 均不提供手动线程数/内存参数
 - 部分组装方法失败时其余方法继续；Web 为部分完成，CLI 退出码为 3
 - 不根据 N50 推荐「最佳」组装

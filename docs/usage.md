@@ -39,7 +39,7 @@ python3 /path/to/bacterial_assembly/run_pipeline.py --help
 ## 执行顺序与退出码
 
 1. fastp 过滤并生成报告  
-2. 按 `--assembler` 顺序串行组装；失败不取消后续方法  
+2. CLI 按 `--assembler` 顺序逐个组装；Web 将所选方法分别入队，默认单个组装 Worker 逐个执行；失败不取消其他方法
 3. 某方法成功后，对其原始组装和非空长度筛选结果跑 QUAST  
 4. 只汇总本次成功的原始组装  
 
@@ -55,9 +55,9 @@ CLI 非零表示未全部成功。Web 将部分成功记为 `partial_success`（
 
 ## 资源
 
-总控先取主机逻辑 CPU（`os.cpu_count()`）和主机物理内存（`sysconf`），再读 cgroup v1/v2：CPU 取 quota 与 cpuset 中更紧的限制，内存取 `memory.max` / `memory.limit_in_bytes`（无限标记视为无限制）。有效上限是主机读数与 cgroup 限制的更小值；读不到 cgroup 时回退到主机读数。再对有效上限取 90%（CPU 至少 1 线程，内存至少 1 GiB），写入 `run.log`。
+总控读取主机逻辑 CPU 与物理内存，并检查 cgroup v1/v2 限制。CPU 预算采用主机、CPU quota 与 cpuset 中最严格的有效上限；内存预算采用主机、cgroup 与 Docker Engine 可见内存中的最小值。工具参数按预算的 90% 配置（向下取整，至少 1 线程、1 GiB），分配信息写入 `run.log`。
 
-不是「宿主机物理内存的 90%」单独决定。`run_pipeline.py` 与 RQ Worker 写入 `_ASSEMBLY_ASSIGNED_THREADS` 与 `_ASSEMBLY_METHOD_MEMORY_GIB`；fastp 与各组装脚本读取这些配额。独立运行 QUAST 且无总控分配线程时，使用 `os.cpu_count()`。独立运行 fastp 或组装脚本且无总控分配时，自行按 cgroup/主机规则取 90% CPU/内存。
+CLI 顺序运行各方法；Web 默认使用一个组装 Worker。若运行多个组装 Worker，不同方法工作项可以并行，但每项使用相同的任务线程数，不按并行数拆分。独立运行 fastp 或组装脚本时按当前主机/cgroup 预算取 90%；独立运行 QUAST 时，其工具线程参数默认采用 `os.cpu_count()`。
 
 ## 独立脚本
 

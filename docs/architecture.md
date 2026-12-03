@@ -35,7 +35,7 @@ Flask / API
 ```text
 上传并校验 FASTQ
   → QC：fastp（每个分析任务一次）
-  → 组装：用户所选方法（默认全局串行；失败互不影响）
+  → 组装：CLI 按选择顺序执行；Web 将所选方法作为独立工作项入队，方法失败互不影响
   → 每种成功组装：QC 上一次 QUAST 工作项（内含 original / gt500 / gt1000）
   → summary：comparison.tsv + assembly_outcome.json
   → 发布 output、可选归档
@@ -47,6 +47,7 @@ Flask / API
 
 | 类型 | 队列 | 入口 |
 | --- | --- | --- |
+| ValidateFastq | qc | `web/step_runners.py` |
 | fastp | qc | `scripts/run_fastp.py` |
 | assembly | assembly | `scripts/run_<method>.py` + `filter_contigs.py` |
 | quast | qc | 同一工作项内三次 `run_quast.py` |
@@ -97,7 +98,7 @@ Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 
 
 ## 资源
 
-`resource_budget` / `resource_limits`：约 90% CPU/内存写入工具参数；RQ Worker 与 CLI 下发 `_ASSEMBLY_ASSIGNED_THREADS`、`_ASSEMBLY_METHOD_MEMORY_GIB`。Docker 路径下容器内存上限为配额 + 1 GiB。组装队列默认并发 1。
+CPU 与内存分别按宿主机、cgroup 的有效上限取 90%（至少 1 线程、1 GiB）；Docker 可用内存也纳入预算。CLI 对每个所选方法顺序执行。Web 在 fastp 成功后把各方法分别入队；默认部署运行一个组装 Worker，因此同一任务的方法逐个执行。运行多个组装 Worker 时，不同方法工作项可以并行，但每项使用任务记录的线程数，不按并行数拆分。工具容器的 CPU 配额对应线程数，内存上限为分配值加 1 GiB。
 
 ## 数据根
 

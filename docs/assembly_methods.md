@@ -1,6 +1,8 @@
 # 组装方法与参数
 
-可选方法：`spades`、`unicycler`、`shovill`、`megahit`。页面上的「组装器」即组装方法。至少选择一种；同一任务内不可重复。按选择（或 `--assembler`）顺序串行执行，共用同一份 fastp 过滤后 reads。
+可选方法：`spades`、`unicycler`、`shovill`、`megahit`。页面上的「组装器」即组装方法。至少选择一种；同一任务内不可重复。所有方法共用同一份 fastp 过滤后 reads。
+
+CLI 按 `--assembler` 顺序逐个执行。Web 在 fastp 成功后将每种方法作为独立工作项入队；默认部署运行一个组装 Worker，按队列逐个执行。若运行多个组装 Worker，不同方法可以并行，但每项使用相同的任务线程数，不会按并行数自动拆分。
 
 ## SPAdes
 

@@ -40,10 +40,6 @@
 python3 -m pip install -r requirements-web.txt
 PYTHONPATH=. python -m unittest discover -s tests -p 'test_*.py'
 bash tests/smoke.sh
-
-export DATABASE_URL=postgresql://assembly:CHANGE_ME@127.0.0.1:55432/assembly
-export REDIS_URL=redis://127.0.0.1:56379/0
-PYTHONPATH=. python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-未设置 `DATABASE_URL` 时，依赖真实库的用例跳过。PostgreSQL 集成覆盖见 `tests/test_pg_catalog.py`。
+未设置 `DATABASE_URL` 时，依赖 PostgreSQL 的测试会跳过。运行完整集成测试前，先启动仓库根目录的 Compose 服务并设置 `DATABASE_URL`、`REDIS_URL`，再运行同一条 unittest 命令。PostgreSQL 集成覆盖见 `tests/test_pg_catalog.py`。
