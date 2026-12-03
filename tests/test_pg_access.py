@@ -50,8 +50,6 @@ class SingleAccessLayerTests(unittest.TestCase):
     def test_web_sql_uses_percent_s_placeholders(self):
         offenders = []
         for path in (ROOT / "web").rglob("*.py"):
-            if path.name in ("db_sqlite.py", "migrate_sqlite_to_postgres.py"):
-                continue
             text = path.read_text(encoding="utf-8")
             if re.search(r"(?:=|>=|<=|LIMIT|OFFSET|VALUES \() \?[ ,)\"]", text):
                 offenders.append(path.name)
@@ -100,14 +98,14 @@ class TaskBackendDefaultTests(unittest.TestCase):
             os.environ.pop("TASK_BACKEND", None)
             self.assertEqual(task_backend(), "postgres_rq")
 
-    def test_sqlite_backend_is_rejected(self):
+    def test_unsupported_backend_is_rejected(self):
         from web.task_backend import task_backend
 
-        for value in ("sqlite", "legacy"):
+        for value in ("unsupported", "legacy"):
             with mock.patch.dict(os.environ, {"TASK_BACKEND": value}):
                 with self.assertRaises(RuntimeError) as caught:
                     task_backend()
-                self.assertIn("migrate_sqlite_to_postgres", str(caught.exception))
+                self.assertIn("TASK_BACKEND must be postgres_rq", str(caught.exception))
 
     def test_web_runtime_always_requires_database_and_redis(self):
         from web.runtime_config import RuntimeConfigError, validate_web_runtime
@@ -123,23 +121,6 @@ class TaskBackendDefaultTests(unittest.TestCase):
         env["REDIS_URL"] = "redis://h/0"
         with mock.patch.dict(os.environ, env, clear=True):
             validate_web_runtime()
-
-
-class MigrateStepHeuristicTests(unittest.TestCase):
-    def test_step_type_and_status_mapping(self):
-        from web.migrate_sqlite_to_postgres import map_step_status, step_type_for
-
-        self.assertEqual(step_type_for("fastp"), "fastp")
-        self.assertEqual(step_type_for("spades"), "assembly")
-        self.assertEqual(step_type_for("spades:quast:original"), "quast")
-        self.assertEqual(step_type_for("quast:spades"), "quast")
-        self.assertEqual(step_type_for("comparison"), "summary")
-        self.assertEqual(map_step_status("queued", "running"), "queued")
-        self.assertEqual(map_step_status(None, "queued"), "pending")
-        self.assertEqual(map_step_status("queued", "failed"), "skipped")
-        self.assertEqual(map_step_status("running", "failed"), "failed")
-        self.assertEqual(map_step_status("running", "cancelled"), "cancelled")
-        self.assertEqual(map_step_status("succeeded", "failed"), "succeeded")
 
 
 if __name__ == "__main__":

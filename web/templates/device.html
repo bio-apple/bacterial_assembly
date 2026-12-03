@@ -17,6 +17,9 @@
         <p class="eyebrow">THIS HOST</p>
         <h1 id="device-title">关于本机</h1>
         <p>CPU、内存和数据盘来自本机监控。下方是这台部署的目录。任务数量在首页。</p>
+        {% for message in get_flashed_messages() %}
+        <p class="history-flash" role="status">{{ message }}</p>
+        {% endfor %}
       </div>
       <div class="overview-cta">
         <a class="button button-primary" href="{{ url_for('dashboard') }}">新建分析 →</a>
@@ -71,6 +74,24 @@
         {% endfor %}
       </ol>
     </section>
+
+    {% if is_platform_admin %}
+    <section class="factory-reset-panel" aria-labelledby="factory-reset-title">
+      <p class="eyebrow">IRREVERSIBLE</p>
+      <h2 id="factory-reset-title">清除用户数据</h2>
+      <p>删除所有账号（保留 admin）、样本、测序数据、上传、任务记录、分析结果、报告和临时文件。此操作不能撤销。部署配置、数据库结构及管理员密码不会更改。</p>
+      <details class="factory-reset-disclosure">
+        <summary class="button button-danger">恢复出厂设置</summary>
+        <form method="post" action="{{ url_for('factory_reset') }}" class="factory-reset-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="factory-reset-confirmation">请输入“恢复出厂设置”以继续
+            <input id="factory-reset-confirmation" name="confirmation" required pattern="恢复出厂设置" autocomplete="off">
+          </label>
+          <button type="submit" class="button button-danger">永久删除所有用户数据</button>
+        </form>
+      </details>
+    </section>
+    {% endif %}
 
     <footer class="page-footer"><span>MICROBIAL NGS</span><span>THIS HOST</span><span>CPU · MEMORY · DISK · PATHS</span></footer>
   </main>

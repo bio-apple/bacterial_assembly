@@ -75,7 +75,6 @@ def configure_storage(app: Flask) -> None:
         "UPLOAD_VALIDATED": root / "uploads" / "validated",
         "JOBS_ROOT": root / "jobs",
         "REPORTS_ROOT": root / "reports",
-        "DATABASE_DIR": root / "database",
         "TEMP_ROOT": root / "temp",
         "ARCHIVE_ROOT": root / "archive",
     }

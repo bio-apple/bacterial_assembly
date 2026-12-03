@@ -1,7 +1,6 @@
 import gzip
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -14,7 +13,6 @@ os.environ["ASSEMBLY_WEB_AUTOCREATE"] = "0"
 from run_pipeline import build_parser
 from scripts.assembly_outcome import finished_status, write_outcome
 from scripts.pipeline_command import build_pipeline_command
-from web.db_sqlite import ensure_partial_success_status
 from web.fastq_check import check_read_pair, gzip_is_intact
 
 
@@ -138,42 +136,6 @@ class PipelineContractTests(unittest.TestCase):
             with gzip.GzipFile(gzip_path, "wb", mtime=0) as handle:
                 handle.write(left.read_bytes())
             self.assertTrue(gzip_is_intact(gzip_path))
-
-    def test_old_jobs_remain_when_partial_success_is_added(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            database = sqlite3.connect(Path(temporary) / "jobs.sqlite3")
-            database.execute(
-                "CREATE TABLE jobs ("
-                "sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
-                "id TEXT NOT NULL UNIQUE, owner TEXT NOT NULL, "
-                "status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')), "
-                "assemblers TEXT NOT NULL, threads INTEGER NOT NULL, sample TEXT NOT NULL, "
-                "spades_careful INTEGER NOT NULL, input_r1 TEXT NOT NULL, input_r2 TEXT NOT NULL, "
-                "output_dir TEXT NOT NULL, log_path TEXT NOT NULL)"
-            )
-            database.execute(
-                "INSERT INTO jobs (id, owner, status, assemblers, threads, sample, "
-                "spades_careful, input_r1, input_r2, output_dir, log_path) "
-                "VALUES ('old', 'alice', 'succeeded', '[\"spades\"]', 1, 'kept', 0, "
-                "'r1', 'r2', 'out', 'log')"
-            )
-            database.commit()
-            ensure_partial_success_status(database)
-            kept = database.execute("SELECT sample, status FROM jobs WHERE id = 'old'").fetchone()
-            self.assertEqual(tuple(kept), ("kept", "succeeded"))
-            database.execute(
-                "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, sample, "
-                "spades_careful, input_r1, input_r2, output_dir, log_path) "
-                "VALUES ('new', 'alice', 'genome-assembly', 'partial_success', '[\"spades\"]', "
-                "1, 'part', 0, 'r1', 'r2', 'out', 'log')"
-            )
-            database.commit()
-            self.assertEqual(
-                database.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],
-                2,
-            )
-            database.close()
-
 
 if __name__ == "__main__":
     unittest.main()

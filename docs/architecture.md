@@ -27,6 +27,8 @@ Flask / API
 - 组装 Worker 与 QC Worker 独立进程，共享同一数据根。
 - Flask / Worker 在宿主机运行；生信软件仅在白名单工具镜像中运行（见 [docker_tools.md](docker_tools.md)）。
 - 工具镜像构建平台由宿主机判定，可被 `--platform` / `PLATFORM` 覆盖；支持 `linux/amd64` 与 `linux/arm64`。
+- PostgreSQL 是唯一业务数据源：Web 与两个 Worker 都从 PostgreSQL 读写账号、样本、上传、任务、步骤和通知；任务列表、上传状态等读模型也直接查询 PostgreSQL。
+- Redis 只承担 RQ 队列和短期协调；文件型分析产物存放在共享数据根，不作为业务记录的第二份真源。
 
 ## 分析流程
 
@@ -105,8 +107,7 @@ Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 
 uploads/{chunks,incoming,validated}/
 jobs/<id>/{input,work,output,logs}/
 archive/
-database/
 temp/
 ```
 
-两 Worker 与工具容器均访问同一宿主机路径约定。业务表在 PostgreSQL，不在数据根内的 SQLite 文件。
+两 Worker 与工具容器均访问同一宿主机路径约定。生产及本地开发运行均通过 `DATABASE_URL` 使用 PostgreSQL；业务数据不存放在数据根目录中。

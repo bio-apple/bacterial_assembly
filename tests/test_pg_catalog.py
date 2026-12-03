@@ -1,7 +1,7 @@
 """Real-PostgreSQL integration tests for the catalog / cancel path (ADR 0029).
 
-These are integration tests against an actual PostgreSQL server (no SQLite, no mocked
-database). They are skipped unless DATABASE_URL is set. Use a throwaway database:
+These are integration tests against an actual PostgreSQL server, not a mocked database.
+They are skipped unless DATABASE_URL is set. Use a throwaway database:
 
     docker run -d --name ba-test-pg -e POSTGRES_PASSWORD=testpw -e POSTGRES_DB=ba_test \
         -p 127.0.0.1:55432:5432 postgres:16
@@ -14,7 +14,6 @@ Every test uses a unique owner and removes its own rows afterwards.
 import json
 import os
 import re
-import sqlite3
 import tempfile
 import unittest
 import uuid
@@ -490,10 +489,8 @@ class FlaskPostgresTests(PgCatalogBase):
                 cur.execute("DELETE FROM users WHERE username = %s", (self.owner,))
         super().tearDown()
 
-    def test_no_sqlite_database_is_created(self):
+    def test_runtime_has_no_local_database_setting(self):
         self.assertNotIn("DATABASE", self.app.config)
-        found = list((self.root / "data").rglob("*.sqlite3"))
-        self.assertEqual(found, [])
 
     def test_pages_and_json_api_read_postgres(self):
         job_id = self.new_job(sample="visible_sample")
@@ -775,113 +772,6 @@ class FlaskPostgresTests(PgCatalogBase):
                 with conn.cursor() as cur:
                     cur.execute("DELETE FROM notices WHERE owner = %s", (self.owner,))
                     cur.execute("DELETE FROM jobs WHERE id = %s", (job_id,))
-
-
-class MigrateLegacySqliteTests(PgCatalogBase):
-    """The SQLite file here is only the *source* fixture for the one-off migration."""
-
-    def build_legacy_database(self):
-        from web.db_sqlite import SCHEMA
-
-        path = self.root / "database" / "jobs.sqlite3"
-        path.parent.mkdir()
-        sample_id, batch_id, job_id = (str(uuid.uuid4()) for _ in range(3))
-        finished_id = str(uuid.uuid4())
-        db = sqlite3.connect(path)
-        try:
-            db.executescript(SCHEMA)
-            db.execute("INSERT INTO samples (id, owner, name) VALUES (?, ?, 'legacy')", (sample_id, self.owner))
-            db.execute(
-                "INSERT INTO sequencing_batches (id, owner, sample_id, r1_filename, r2_filename) "
-                "VALUES (?, ?, ?, 'a1.fq', 'a2.fq')",
-                (batch_id, self.owner, sample_id),
-            )
-            for job, status in ((job_id, "running"), (finished_id, "failed")):
-                db.execute(
-                    "INSERT INTO jobs (id, owner, status, assemblers, threads, sample, "
-                    "spades_careful, input_r1, input_r2, output_dir, log_path, sample_id, "
-                    "sequencing_batch_id, cancel_requested) VALUES (?, ?, ?, '[\"spades\"]', 2, "
-                    "'legacy', 1, 'r1', 'r2', 'out', 'log', ?, ?, 0)",
-                    (job, self.owner, status, sample_id, batch_id),
-                )
-            for job, name, status in (
-                (job_id, "fastp", "succeeded"),
-                (job_id, "spades", "running"),
-                (job_id, "spades:quast:original", "queued"),
-                (finished_id, "spades", "running"),
-                (finished_id, "comparison", "queued"),
-                ("00000000-0000-0000-0000-000000000000", "fastp", "succeeded"),
-            ):
-                db.execute(
-                    "INSERT INTO job_steps (job_id, step_name, status) VALUES (?, ?, ?)",
-                    (job, name, status),
-                )
-            db.execute(
-                "INSERT INTO notices (owner, job_id, kind, message) VALUES (?, ?, 'submitted', 'legacy 已提交')",
-                (self.owner, job_id),
-            )
-            db.execute(
-                "INSERT INTO notices (owner, job_id, kind, message) "
-                "VALUES (?, '00000000-0000-0000-0000-000000000000', 'disk', 'orphan')",
-                (self.owner,),
-            )
-            db.commit()
-        finally:
-            db.close()
-        return path, job_id, finished_id
-
-    def test_migrates_job_steps_and_is_idempotent(self):
-        from web.migrate_sqlite_to_postgres import migrate
-
-        path, job_id, finished_id = self.build_legacy_database()
-        before = path.read_bytes()
-        first = migrate(path, backup_dir=self.root / "backups")
-        self.assertEqual(path.read_bytes(), before)  # source untouched
-        self.assertTrue(Path(first["backup"]).is_file())
-        self.assertEqual(Path(first["backup"]).read_bytes(), before)
-        self.assertEqual(first["jobs"], 2)
-        self.assertEqual(first["job_steps"], 6)
-        self.assertEqual(first["skipped"]["job_steps"], 1)
-        self.assertEqual(first["skipped"]["notices_job_unlinked"], 1)
-
-        steps = {}
-        with pg.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT job_id::text AS job_id, step_name, step_type, worker_type, status, software "
-                    "FROM job_steps WHERE job_id IN (%s, %s)",
-                    (job_id, finished_id),
-                )
-                for row in cur.fetchall():
-                    steps[(row["job_id"], row["step_name"])] = row
-                cur.execute("SELECT job_id, kind FROM notices WHERE owner = %s ORDER BY id", (self.owner,))
-                notices = cur.fetchall()
-        self.assertEqual(steps[(job_id, "fastp")]["step_type"], "fastp")
-        self.assertEqual(steps[(job_id, "spades")]["step_type"], "assembly")
-        self.assertEqual(steps[(job_id, "spades")]["worker_type"], "assembly")
-        self.assertEqual(steps[(job_id, "spades:quast:original")]["step_type"], "quast")
-        self.assertEqual(steps[(job_id, "spades:quast:original")]["status"], "queued")
-        self.assertEqual(steps[(finished_id, "comparison")]["step_type"], "summary")
-        # Stale non-terminal steps of a finished job are reconciled, not left "running".
-        self.assertEqual(steps[(finished_id, "spades")]["status"], "failed")
-        self.assertEqual(steps[(finished_id, "comparison")]["status"], "skipped")
-        self.assertEqual([str(n["job_id"]) if n["job_id"] else None for n in notices], [job_id, None])
-
-        job = self.job_row(job_id)
-        self.assertIs(job["spades_careful"], True)
-        self.assertEqual(job["status"], "running")
-
-        second = migrate(path, backup_dir=self.root / "backups")
-        self.assertEqual(second["job_steps"], 6)
-        with pg.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT COUNT(*) AS total FROM job_steps WHERE job_id IN (%s, %s)",
-                    (job_id, finished_id),
-                )
-                self.assertEqual(cur.fetchone()["total"], 5)
-                cur.execute("SELECT COUNT(*) AS total FROM notices WHERE owner = %s", (self.owner,))
-                self.assertEqual(cur.fetchone()["total"], 2)
 
 
 if __name__ == "__main__":

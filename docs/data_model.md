@@ -4,12 +4,12 @@
 
 | 存储 | 内容 |
 | --- | --- |
-| PostgreSQL | 业务库：`users`、`samples`、`sequencing_batches`、`uploads`、`jobs`、`job_steps`、`notices` |
+| PostgreSQL | 唯一运行时业务数据源：`users`、`samples`、`sequencing_batches`、`uploads`、`jobs`、`job_steps`、`notices`；Web 与 Worker 读写同一数据库 |
 | Redis | RQ 队列与短期协调 |
 | 磁盘 `ASSEMBLY_DATA_ROOT` | FASTQ、结果、日志、归档；库中只存路径 |
 | `users.json`（可选） | 空库时导入账号的源文件；登录权威在 PostgreSQL `users` |
 
-任务页步骤列表：以 PostgreSQL `job_steps` 为真源（`web/step_read_model`）。
+账号、样本、测序数据、上传、任务、步骤和通知的唯一业务真源均为 PostgreSQL；任务列表、上传状态和任务详情读模型从 PostgreSQL 组装。任务页步骤列表以 PostgreSQL `job_steps` 为真源（`web/step_read_model`）。
 
 ## PostgreSQL
 
@@ -26,12 +26,11 @@ Schema：`migrations/*.sql`，应用：`python -m web.migrate_pg`（Web 启动�
 
 访问：`psycopg` + `psycopg_pool`（`web/pg.py`）；Web 与 Worker 的 SQL 均使用 `%s` 占位符，Web 请求路径经 `web.pg.execute(conn, sql, params)` 取得行为 `dict`、标量已转为 JSON 安全值（UUID→字符串、时间→UTC ISO-8601）的游标。无 ORM。连接时区为 UTC。作业列表排序：`created_at DESC, id DESC`。
 
-## 导入命令
+## 部署命令
 
 ```bash
 python -m web.migrate_pg
 python -m web.migrate_users_json --users /path/to/users.json
-python -m web.migrate_sqlite_to_postgres --sqlite /path/to/jobs.sqlite3
 ```
 
-`migrate_sqlite_to_postgres` 在导入前写入带时间戳的备份，并导入 `samples`、`sequencing_batches`、`uploads`、`jobs`、`job_steps`、`notices`。
+生产环境统一配置 PostgreSQL `DATABASE_URL`。Web 启动时应用迁移，RQ Worker 与 Web 共用同一业务数据库。

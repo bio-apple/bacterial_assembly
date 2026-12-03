@@ -18,7 +18,8 @@ from flask import (
 )
 
 from web.account_delete import AccountDeleteBlocked, delete_account
-from web.pg import IntegrityError, UniqueViolation
+from web.factory_reset import FactoryResetBlocked, reset_user_data
+from web.pg import DatabaseError, IntegrityError, UniqueViolation
 from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
 from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
 from web.users_store import (
@@ -213,3 +214,29 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return redirect(url_for("admin_accounts"))
         flash(f"已删除账号 {target} 及其数据。")
         return redirect(url_for("admin_accounts"))
+
+    @bp.post("/admin/factory-reset", endpoint="factory_reset")
+    @platform_admin_required
+    def factory_reset():
+        require_csrf()
+        if request.form.get("confirmation") != "恢复出厂设置":
+            flash("确认文字不匹配，未执行恢复出厂设置。")
+            return redirect(url_for("device_info"))
+        try:
+            reset_user_data(Path(current_app.config["DATA_ROOT"]))
+        except FactoryResetBlocked:
+            flash("有分析任务尚未停止，未删除数据。请确认任务停止后重试。")
+            return redirect(url_for("device_info"))
+        except DatabaseError:
+            current_app.logger.exception("Factory reset database transaction failed")
+            flash("恢复出厂设置未能完成；部分文件可能已清除，请核对数据目录后重试。")
+            return redirect(url_for("device_info"))
+        except OSError:
+            current_app.logger.exception(
+                "Factory reset storage cleanup failed for admin"
+            )
+            flash("恢复出厂设置未能完成；部分文件可能已清除，请联系管理员检查数据目录。")
+            return redirect(url_for("device_info"))
+        current_app.logger.warning("Factory reset requested by platform admin")
+        flash("已恢复出厂设置：用户账号、样本、上传、任务记录及分析文件已清除；平台管理员账号和部署配置已保留。")
+        return redirect(url_for("device_info"))

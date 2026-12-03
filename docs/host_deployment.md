@@ -79,9 +79,9 @@ export $(sudo grep -v '^#' /etc/bacterial-assembly/assembly.env | xargs)
 export PYTHONPATH=/opt/bacterial-assembly
 /opt/bacterial-assembly/.venv/bin/python -m web.migrate_pg
 /opt/bacterial-assembly/.venv/bin/python -m web.migrate_users_json --users /etc/bacterial-assembly/users.json
-# 可选：从 jobs.sqlite3 文件导入
-# /opt/bacterial-assembly/.venv/bin/python -m web.migrate_sqlite_to_postgres --sqlite /path/to/jobs.sqlite3
 ```
+
+应用运行要求 `DATABASE_URL` 指向 PostgreSQL；Web 与 Worker 共用该业务数据库。
 
 ## 7. Systemd
 

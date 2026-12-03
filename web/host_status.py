@@ -37,7 +37,6 @@ def deploy_directories(config: Mapping) -> list[dict]:
         ("temp", "临时目录", "校验与工具运行的临时文件", "TEMP_ROOT"),
         ("reports", "报告目录", "写出的分析报告", "REPORTS_ROOT"),
         ("archive", "归档目录", "打包后的任务归档", "ARCHIVE_ROOT"),
-        ("database", "库文件目录", "本地库文件（若使用）", "DATABASE_DIR"),
     )
     rows = []
     for item_id, label, note, key in entries:
