@@ -5,18 +5,15 @@ import sys
 from pathlib import Path
 
 
+if __package__:
+    from .assembly_metrics import ABSENT_METRIC, OPTIONAL_METRICS, REQUIRED_METRICS
+else:
+    from assembly_metrics import ABSENT_METRIC, OPTIONAL_METRICS, REQUIRED_METRICS
+
 ASSEMBLERS = ("spades", "unicycler", "shovill", "megahit")
-METRICS = (
-    "# contigs",
-    "Total length",
-    "Largest contig",
-    "N50",
-    "L50",
-    "GC (%)",
-)
+METRICS = REQUIRED_METRICS
 # Present in QUAST reports that have no reference genome. Absent values stay
 # visible as text; they are not written as zero.
-OPTIONAL_METRICS = ("# N's per 100 kbp",)
 
 
 def main() -> int:
@@ -56,7 +53,7 @@ def main() -> int:
                         )
                     )
                 optional = tuple(
-                    metrics[key] if str(metrics.get(key, "")).strip() else "暂无数据"
+                    metrics[key] if str(metrics.get(key, "")).strip() else ABSENT_METRIC
                     for key in OPTIONAL_METRICS
                 )
                 writer.writerow((assembler,) + tuple(metrics[key] for key in METRICS) + optional)

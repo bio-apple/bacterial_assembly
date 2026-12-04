@@ -68,7 +68,15 @@ def main() -> int:
                 raise ValueError("output FASTA already exists: {}".format(output))
             output.parent.mkdir(parents=True, exist_ok=True)
 
-        for output, threshold in zip(outputs, (500, 1000)):
+        if __package__:
+            from .length_scopes import filtered_scopes
+        else:
+            from length_scopes import filtered_scopes
+        scopes = filtered_scopes()
+        if len(scopes) != len(outputs):
+            raise ValueError("filter outputs do not match length scopes")
+        for output, item in zip(outputs, scopes):
+            threshold = item.min_bp
             count, bases = write_filtered(source, output, threshold)
             if count:
                 print(

@@ -1,4 +1,4 @@
-"""测序文件进入可分析状态：记录校验与配对检查编排。"""
+"""记录校验与配对检查。两者都通过才是可分析。FASTQ 记录检查留在流水线。"""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _is_gzip_path(path: Path) -> bool:
 
 
 def validate_upload_for_analysis(path: Path, *, log_dir: Path) -> None:
-    """字节已齐的单文件：记录校验（gzip）通过后即为可分析。ValidateFastq 在流水线 fastp 之前运行。"""
+    """单文件记录校验。通过记录校验还不等于可分析，配对检查另计。"""
     if not path.is_file() or path.is_symlink() or path.stat().st_size < 1:
         raise FastqRecordError(FASTQ_RECORDS)
     if not gzip_is_intact(path):
@@ -62,3 +62,10 @@ def validate_read_pair_for_job(
     log_dir: Path,
 ) -> None:
     check_read_pair(r1, r2, log_dir)
+
+
+def require_analyzable_reads(r1: Path, r2: Path, *, log_dir: Path) -> None:
+    """可分析：R1 与 R2 都通过记录校验，并且这一对 reads 的配对检查通过。"""
+    validate_upload_for_analysis(r1, log_dir=log_dir)
+    validate_upload_for_analysis(r2, log_dir=log_dir)
+    validate_read_pair_for_job(r1, r2, log_dir=log_dir)

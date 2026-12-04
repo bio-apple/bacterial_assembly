@@ -13,15 +13,6 @@
     if (!Number.isNaN(date.getTime())) time.textContent = dateFormatter.format(date);
   });
 
-  const formatDuration = (seconds) => {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const remainder = seconds % 60;
-    if (hours) return `${hours}小时 ${minutes}分`;
-    if (minutes) return `${minutes}分 ${remainder}秒`;
-    return `${remainder}秒`;
-  };
-
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
   document.querySelectorAll("[data-cancel-job]").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -78,7 +69,8 @@
         }
         const payload = await response.json().catch(() => ({}));
         const status = payload.job && payload.job.status;
-        if (onTick) onTick(status || "");
+        const label = (payload.job && payload.job.status_label) || status;
+        if (onTick) onTick(label || "");
         if (terminalStatuses.has(status)) return status;
         await sleep(2500);
       }
@@ -173,7 +165,7 @@
     const started = performance.now();
     const update = () => {
       const elapsed = initialSeconds + Math.floor((performance.now() - started) / 1000);
-      duration.textContent = formatDuration(elapsed);
+      duration.textContent = window.formatDuration(elapsed);
     };
     update();
     window.setInterval(update, 1000);

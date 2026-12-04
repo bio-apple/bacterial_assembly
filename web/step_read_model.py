@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
-from datetime import datetime, timezone
 
 from scripts.pipeline_plan import planned_stages
+from web.job_serialize import elapsed_seconds, format_duration, step_state_label
 from web.pg import connection
 
 logger = logging.getLogger(__name__)
@@ -101,7 +101,7 @@ def project_progress(
         if value
     ]
     progress_updated = max(stamps) if stamps else updated_at
-    seconds = _elapsed_seconds(started_at, completed_at)
+    seconds = elapsed_seconds(started_at, completed_at)
     return {
         "status": job_status,
         "updated_at": progress_updated,
@@ -109,7 +109,7 @@ def project_progress(
         "stages": stages,
         "groups": groups,
         "elapsed_seconds": seconds,
-        "elapsed_label": "等待开始" if seconds is None else _format_duration(seconds),
+        "elapsed_label": "等待开始" if seconds is None else format_duration(seconds),
     }
 
 
@@ -188,6 +188,8 @@ def _work_item_from_plan(stage: dict, status: str, source: dict | None) -> dict:
         "group_title": stage["group_title"],
         "kind": stage.get("kind"),
         "step_label": stage.get("label"),
+        "status_label": step_state_label(status),
+        "duration_label": _duration_label(started, completed),
     }
 
 
@@ -268,6 +270,7 @@ def _timeline_stage(item: dict) -> dict:
         "summary": item.get("label") or item["name"],
         "kind": item.get("kind"),
         "state": item["status"],
+        "state_label": item.get("status_label") or step_state_label(item["status"]),
         "started_at": item.get("started_at"),
         "finished_at": item.get("completed_at"),
         "updated_at": item.get("completed_at") or item.get("started_at"),
@@ -303,6 +306,7 @@ def _group_work_items(work_items: list[dict]) -> list[dict]:
         index[key]["steps"].append(stage)
     for group in groups:
         group["state"] = _group_state([step["state"] for step in group["steps"]])
+        group["state_label"] = step_state_label(group["state"])
     return groups
 
 
@@ -343,27 +347,10 @@ def _ts(value) -> str | None:
     return text or None
 
 
-def _elapsed_seconds(
-    started_at: str | None,
-    completed_at: str | None,
-) -> int | None:
-    if not started_at:
-        return None
-
-    def parse_timestamp(value: str) -> datetime:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-
-    started = parse_timestamp(started_at)
-    ended = parse_timestamp(completed_at) if completed_at else datetime.now(timezone.utc)
-    return max(0, int((ended - started).total_seconds()))
-
-
-def _format_duration(seconds: int) -> str:
-    hours, remainder = divmod(seconds, 3600)
-    minutes, seconds = divmod(remainder, 60)
-    if hours:
-        return "{}小时 {}分".format(hours, minutes)
-    if minutes:
-        return "{}分 {}秒".format(minutes, seconds)
-    return "{}秒".format(seconds)
+def _duration_label(started_at: str | None, completed_at: str | None) -> str:
+    if not started_at or not completed_at:
+        return ""
+    seconds = elapsed_seconds(started_at, completed_at)
+    if seconds is None:
+        return ""
+    return format_duration(seconds)

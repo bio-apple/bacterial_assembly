@@ -6,17 +6,15 @@ stages.json is the command-line adapter in stage_record; step statuses live in w
 
 from __future__ import annotations
 
+from scripts.length_scopes import LENGTH_SCOPES
+
 ASSEMBLER_SOFTWARE = {
     "spades": "SPAdes",
     "unicycler": "Unicycler",
     "shovill": "Shovill",
     "megahit": "MEGAHIT",
 }
-QUAST_EVALUATIONS = (
-    ("original", "原始 contig"),
-    ("gt500", ">500 bp"),
-    ("gt1000", ">1000 bp"),
-)
+QUAST_EVALUATIONS = tuple((item.id, item.label) for item in LENGTH_SCOPES)
 
 
 def quast_stage_id(assembler: str, evaluation: str) -> str:

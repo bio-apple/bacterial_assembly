@@ -32,6 +32,22 @@ JOB_STATUS_LABELS = {
     "partial_success": "部分完成",
     "failed": "失败",
 }
+STEP_STATE_LABELS = {
+    "queued": "排队中",
+    "running": "进行中",
+    "succeeded": "已完成",
+    "failed": "失败",
+    "cancelled": "已取消",
+    "skipped": "未执行",
+}
+
+
+def job_status_label(status: str) -> str:
+    return JOB_STATUS_LABELS.get(status, status)
+
+
+def step_state_label(status: str) -> str:
+    return STEP_STATE_LABELS.get(status, status)
 
 
 def column_value(row: Mapping, name: str):
@@ -82,6 +98,7 @@ def serialize_job(row: Mapping) -> dict:
         "id": json_safe(row["id"]),
         "module_id": row["module_id"],
         "status": row["status"],
+        "status_label": job_status_label(row["status"]),
         "assemblers": json.loads(row["assemblers"]),
         "threads": row["threads"],
         "archive_available": data_file(row["archive_path"]) is not None,

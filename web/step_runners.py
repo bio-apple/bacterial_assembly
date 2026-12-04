@@ -10,15 +10,8 @@ from pathlib import Path
 
 from scripts.assembly_outcome import write_outcome
 from scripts.common import append_log
-from scripts.pipeline_core import (
-    ASSEMBLERS,
-    ASSEMBLY_CONTIGS,
-    apply_job_runtime_env,
-    contig_path,
-    filtered_contig_paths,
-    quast_targets,
-)
-from scripts.stage_record import QUAST_EVALUATIONS
+from scripts.method_run import finished_method_outcome, run_filtered_assembly, run_scope_evaluations
+from scripts.pipeline_core import ASSEMBLERS, ASSEMBLY_CONTIGS, apply_job_runtime_env
 from web.job_paths import work_dir_for_job
 from web.pg import connection
 
@@ -185,23 +178,26 @@ def run_assembly_step(job: dict, step: dict) -> None:
     method_log = outdir / "logs" / "{}.log".format(method)
     method_versions = outdir / "logs" / "{}.versions.txt".format(method)
     root_log = outdir / "run.log"
-    arguments = [
-        "--r1",
-        str(filtered_r1),
-        "--r2",
-        str(filtered_r2),
-        "--outdir",
-        str(outdir / "assemblies" / method),
-    ]
-    if method == "spades":
-        if job.get("spades_kmers"):
-            arguments += ["--kmers", job["spades_kmers"]]
-        if job.get("spades_careful"):
-            arguments.append("--careful")
-    try:
+    def execute(call):
+        if call.script == "filter_contigs.py":
+            command = [sys.executable, str(SCRIPTS / call.script), *call.arguments]
+            completed = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            ui_log = _ui_log(job)
+            if completed.stdout:
+                _append_step_and_ui(method_log, ui_log, completed.stdout)
+            if completed.returncode:
+                raise subprocess.CalledProcessError(completed.returncode, command)
+            return
         _run_script(
-            "run_{}.py".format(method),
-            arguments,
+            call.script,
+            call.arguments,
             method_log,
             method_versions,
             int(job["threads"]),
@@ -210,33 +206,19 @@ def run_assembly_step(job: dict, step: dict) -> None:
             step_name=method,
             step_id=str(step["id"]),
         )
-        contigs = contig_path(outdir, method)
-        filtered_500, filtered_1000 = filtered_contig_paths(outdir, method)
-        filter_cmd = [
-            sys.executable,
-            str(SCRIPTS / "filter_contigs.py"),
-            "--input",
-            str(contigs),
-            "--gt500",
-            str(filtered_500),
-            "--gt1000",
-            str(filtered_1000),
-        ]
-        completed = subprocess.run(
-            filter_cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+
+    try:
+        run_filtered_assembly(
+            method,
+            outdir,
+            filtered_r1,
+            filtered_r2,
+            kmers=job.get("spades_kmers") or None,
+            careful=bool(job.get("spades_careful")),
+            execute=execute,
         )
-        ui_log = _ui_log(job)
-        if completed.stdout:
-            _append_step_and_ui(method_log, ui_log, completed.stdout)
-        if completed.returncode:
-            raise subprocess.CalledProcessError(completed.returncode, filter_cmd)
         done = "[{}] Method assembly complete\n".format(method)
-        _append_step_and_ui(root_log, ui_log, done)
+        _append_step_and_ui(root_log, _ui_log(job), done)
     except Exception:
         raise
 
@@ -249,31 +231,27 @@ def run_quast_step(job: dict, step: dict) -> None:
     outdir = work_dir_for_job(job)
     method_log = outdir / "logs" / "{}.log".format(method)
     method_versions = outdir / "logs" / "{}.versions.txt".format(method)
-    failures = 0
-    for (evaluation, quast_dir, label), (evaluation_id, evaluation_label) in zip(
-        quast_targets(outdir, method), QUAST_EVALUATIONS
-    ):
-        try:
-            if not evaluation.is_file() or evaluation.stat().st_size == 0:
-                continue
-            _run_script(
-                "run_quast.py",
-                ["--contigs", str(evaluation), "--outdir", str(quast_dir)],
-                method_log,
-                method_versions,
-                int(job["threads"]),
-                job,
-                memory_gib=job.get("_memory_gib"),
-                step_name=step["step_name"],
-                step_id=str(step["id"]),
-            )
-        except Exception as error:
-            failures += 1
-            _append_step_and_ui(
-                method_log,
-                _ui_log(job),
-                "QUAST {} failed: {}\n".format(label, error),
-            )
+    def execute(call):
+        _run_script(
+            call.script,
+            call.arguments,
+            method_log,
+            method_versions,
+            int(job["threads"]),
+            job,
+            memory_gib=job.get("_memory_gib"),
+            step_name=step["step_name"],
+            step_id=str(step["id"]),
+        )
+
+    def on_failure(item, error):
+        _append_step_and_ui(
+            method_log,
+            _ui_log(job),
+            "QUAST {} failed: {}\n".format(item.log_label, error),
+        )
+
+    failures = run_scope_evaluations(method, outdir, execute, on_failure=on_failure)
     # ADR 0013/0018: mark this quast work item failed without touching assembly success.
     if failures:
         raise RuntimeError(
@@ -285,7 +263,6 @@ def run_summary_step(job: dict, step: dict) -> None:
     outdir = work_dir_for_job(job)
     selected = json.loads(job["assemblers"])
     successful = []
-    failed = []
     with connection() as conn:
         with conn.cursor() as cur:
             for method in selected:
@@ -300,8 +277,6 @@ def run_summary_step(job: dict, step: dict) -> None:
                 status = row["status"] if row else "failed"
                 if status == "succeeded":
                     successful.append(method)
-                else:
-                    failed.append(method)
     root_log = outdir / "run.log"
     ui_log = _ui_log(job)
     if successful:
@@ -325,12 +300,7 @@ def run_summary_step(job: dict, step: dict) -> None:
             _append_step_and_ui(root_log, ui_log, completed.stdout)
         if completed.returncode:
             raise subprocess.CalledProcessError(completed.returncode, command)
-    if not successful:
-        outcome, exit_code = "failed", 1
-    elif failed:
-        outcome, exit_code = "partial_success", 3
-    else:
-        outcome, exit_code = "succeeded", 0
+    successful, failed, outcome, exit_code = finished_method_outcome(selected, successful)
     write_outcome(outdir, outcome, selected, successful, failed, exit_code)
 
 

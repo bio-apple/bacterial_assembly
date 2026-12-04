@@ -12,8 +12,6 @@ from web.storage_paths import contained_path, is_inside
 
 logger = logging.getLogger(__name__)
 
-ACTIVE_STATUSES = ("queued", "running", "cancelling")
-
 
 def artifact_paths(job: Mapping, data_root: Path) -> list[Path]:
     """Paths under the data root that hold this task's files."""

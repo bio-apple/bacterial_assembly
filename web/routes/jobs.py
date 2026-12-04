@@ -22,6 +22,7 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 from scripts.resource_budget import read_runtime_limits
+from web.cancel import CANCELLABLE_STATUSES
 from web.analysis_task_intake import (
     AnalysisIntakeError,
     commit_rerun_analysis,
@@ -238,7 +239,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
     def delete_job(job_id):
         require_csrf()
         row = owned_job(job_id)
-        if row["status"] in ("queued", "running", "cancelling"):
+        if row["status"] in CANCELLABLE_STATUSES:
             try:
                 from web.cancel import request_cancel
 

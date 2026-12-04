@@ -5,10 +5,11 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from web.job_delete import ACTIVE_STATUSES
+from web.cancel import CANCELLABLE_STATUSES
 from web.pg import connection
 from web.platform_admin import PLATFORM_ADMIN_USERNAME
 from web.storage_paths import is_inside
+from web.user_data_removal import stop_active_jobs
 
 USER_DATA_DIRECTORIES = (
     "uploads/incoming",
@@ -28,7 +29,11 @@ class FactoryResetBlocked(RuntimeError):
 def reset_user_data(data_root: Path) -> None:
     root = Path(data_root).resolve()
     directories = _managed_directories(root)
-    _stop_active_jobs()
+    stop_active_jobs(
+        owner=None,
+        blocked=FactoryResetBlocked,
+        message="分析任务没有全部停止，未执行重置。",
+    )
 
     with connection() as conn:
         with conn.cursor() as cur:
@@ -38,7 +43,7 @@ def reset_user_data(data_root: Path) -> None:
             )
             cur.execute(
                 "SELECT id, owner FROM jobs WHERE status = ANY(%s)",
-                (list(ACTIVE_STATUSES),),
+                (list(CANCELLABLE_STATUSES),),
             )
             if cur.fetchone() is not None:
                 raise FactoryResetBlocked("检测到仍在运行的任务。")
@@ -52,8 +57,9 @@ def reset_user_data(data_root: Path) -> None:
                 "DELETE FROM users WHERE username <> %s",
                 (PLATFORM_ADMIN_USERNAME,),
             )
-            for directory in directories:
-                _clear_directory(directory)
+    for directory in directories:
+        _clear_directory(directory)
+
 
 def _managed_directories(root: Path) -> list[Path]:
     directories = []
@@ -71,26 +77,6 @@ def _managed_directories(root: Path) -> list[Path]:
             raise OSError("用户数据目录不是文件夹。")
         directories.append(resolved)
     return directories
-
-
-def _stop_active_jobs() -> None:
-    from web.cancel import request_cancel
-
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, owner FROM jobs WHERE status = ANY(%s)",
-                (list(ACTIVE_STATUSES),),
-            )
-            active = list(cur.fetchall())
-
-    for row in active:
-        try:
-            outcome = request_cancel(str(row["id"]), owner=row["owner"])
-        except Exception as error:
-            raise FactoryResetBlocked("分析任务没有全部停止，未执行重置。") from error
-        if not outcome.stopped:
-            raise FactoryResetBlocked("分析任务没有全部停止，未执行重置。")
 
 
 def _clear_directory(directory: Path) -> None:

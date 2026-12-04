@@ -17,23 +17,6 @@
   const panelDetails = document.querySelector("#panel-details");
   let activeTab = root.dataset.jobTab === "details" ? "details" : "results";
 
-  const statusLabels = {
-    queued: "排队中",
-    running: "分析中",
-    cancelling: "取消中",
-    cancelled: "已取消",
-    succeeded: "已完成",
-    partial_success: "部分完成",
-    failed: "失败",
-  };
-  const stateLabels = {
-    queued: "排队中",
-    running: "进行中",
-    succeeded: "已完成",
-    failed: "失败",
-    cancelled: "已取消",
-    skipped: "未执行",
-  };
   const logViewer = window.createLogViewer(log, {
     getJobId: () => jobId,
     onUnauthorized: () => window.location.assign("/login"),
@@ -49,15 +32,6 @@
     second: "2-digit",
     hour12: false,
   });
-
-  function formatDuration(seconds) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const remainder = seconds % 60;
-    if (hours) return `${hours}小时 ${minutes}分`;
-    if (minutes) return `${minutes}分 ${remainder}秒`;
-    return `${remainder}秒`;
-  }
 
   function formatTimestamp(value) {
     if (!value) return "—";
@@ -142,7 +116,7 @@
       hint.textContent = open ? "收起" : "展开";
       const state = document.createElement("span");
       state.className = "stage-state";
-      state.textContent = stateLabels[group.state] || group.state;
+      state.textContent = group.state_label || group.state;
       meta.append(hint, state);
       button.append(title, meta);
       head.append(button);
@@ -160,7 +134,7 @@
         if (step.percent !== null && step.percent !== undefined) {
           appendText(meta, "stage-percent", `${step.percent}%`);
         }
-        appendText(meta, "stage-state", stateLabels[step.state] || step.state);
+        appendText(meta, "stage-state", step.state_label || step.state);
         stepItem.append(meta);
         if (step.started_at || step.finished_at) {
           const times = document.createElement("span");
@@ -198,7 +172,7 @@
     const started = performance.now();
     const draw = () => {
       const extra = running ? Math.floor((performance.now() - started) / 1000) : 0;
-      elapsed.textContent = formatDuration(seconds + extra);
+      elapsed.textContent = window.formatDuration(seconds + extra);
     };
     draw();
     if (running) elapsedTimer = window.setInterval(draw, 1000);
@@ -250,7 +224,7 @@
     const current = progress.current || {};
     noteStatus(job.status);
     status.className = `status-pill status-${job.status}`;
-    status.textContent = statusLabels[job.status] || job.status;
+    status.textContent = job.status_label || job.status;
     stageLabel.textContent = current.label || (job.status === "queued" ? "等待开始" : "尚未进入阶段");
     stageProgress.textContent =
       current.percent === null || current.percent === undefined ? "未报告" : `${current.percent}%`;
@@ -300,7 +274,6 @@
     empty.hidden = rows.length > 0;
     table.hidden = rows.length === 0;
     body.hidden = rows.length === 0;
-    const labels = statusLabels;
     for (const step of rows) {
       const line = document.createElement("tr");
       const name = document.createElement("th");
@@ -317,7 +290,7 @@
       const state = document.createElement("td");
       const pill = document.createElement("span");
       pill.className = `status-pill status-${step.status}`;
-      pill.textContent = labels[step.status] || step.status;
+      pill.textContent = step.status_label || step.status;
       state.append(pill);
       const started = document.createElement("td");
       started.className = "mono";
@@ -327,24 +300,10 @@
       ended.textContent = step.completed_at ? formatTimestamp(step.completed_at) : "—";
       const duration = document.createElement("td");
       duration.className = "mono";
-      duration.textContent = formatStepDuration(step.started_at, step.completed_at) || "—";
+      duration.textContent = step.duration_label || "—";
       line.append(name, state, started, ended, duration);
       body.append(line);
     }
-  }
-
-  function formatStepDuration(startedAt, endedAt) {
-    if (!startedAt || !endedAt) return "";
-    const start = Date.parse(startedAt);
-    const end = Date.parse(endedAt);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "";
-    const seconds = Math.floor((end - start) / 1000);
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hours) return `${hours}小时 ${minutes}分`;
-    if (minutes) return `${minutes}分 ${secs}秒`;
-    return `${secs}秒`;
   }
 
   function formatHostCpu(metric) {
@@ -462,11 +421,6 @@
     });
   }
   applyStepPanel();
-
-  document.querySelectorAll("[data-step-duration]").forEach((node) => {
-    const text = formatStepDuration(node.dataset.started, node.dataset.ended);
-    if (text) node.textContent = text;
-  });
 
   const sampleToggle = document.querySelector("#sample-data-toggle");
   if (sampleToggle) {

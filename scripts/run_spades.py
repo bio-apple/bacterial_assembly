@@ -36,13 +36,20 @@ else:
     )
 
 
-def parse_kmers(value: str) -> list[int]:
+def kmer_list(value: str) -> list[int]:
     if not re.fullmatch(r"[1-9][0-9]*(,[1-9][0-9]*)*", value):
-        raise argparse.ArgumentTypeError("use comma-separated positive integers")
+        raise ValueError("use comma-separated positive integers")
     kmers = [int(item) for item in value.split(",")]
     if any(kmer > 127 or kmer % 2 == 0 for kmer in kmers):
-        raise argparse.ArgumentTypeError("k-mer sizes must be odd and at most 127")
+        raise ValueError("k-mer sizes must be odd and at most 127")
     return kmers
+
+
+def parse_kmers(value: str) -> list[int]:
+    try:
+        return kmer_list(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def main() -> int:

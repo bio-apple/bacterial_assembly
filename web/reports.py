@@ -5,6 +5,9 @@ import io
 import json
 import re
 
+from scripts.assembly_metrics import METRIC_NAMES
+from scripts.length_scopes import length_scope
+
 ASSEMBLER_LABELS = {
     "spades": "SPAdes",
     "unicycler": "Unicycler",
@@ -12,20 +15,7 @@ ASSEMBLER_LABELS = {
     "megahit": "MEGAHIT",
 }
 # Column names written by scripts/summarize_quast.py.
-KNOWN_METRICS = (
-    "# contigs",
-    "Total length",
-    "Largest contig",
-    "N50",
-    "L50",
-    "GC (%)",
-    "# N's per 100 kbp",
-)
-CHART_METRICS = (
-    ("N50", "N50"),
-    ("# contigs", "Contig 数量"),
-    ("Total length", "基因组长度"),
-)
+KNOWN_METRICS = METRIC_NAMES
 QC_PAIRS = (
     ("total_reads", "reads", "count"),
     ("total_bases", "碱基数", "count"),
@@ -59,23 +49,6 @@ MEMORY_LINE = re.compile(r"^Memory per method:\s+(\d+)\s+GiB\s*$", re.MULTILINE)
 COMPARISON_WAITING = "比较尚未就绪。"
 THRESHOLD_ABSENT = "没有达到阈值的 contig"
 NO_BEST_ASSEMBLY = "不要仅根据 N50 自动推荐最佳组装结果。"
-LENGTH_SCOPES = {
-    "original": (
-        "原始组装",
-        "这次选择的组装方法的原始组装。不包含按长度筛过的 contig。",
-        "指标名称与 comparison.tsv 的列一致。某个所选组装方法没有对应行时，记为无记录。",
-    ),
-    "gt500": (
-        ">500 bp",
-        "只评估长度大于 500 bp 的 contig。这一档不和原始组装放在同一张表里。",
-        "数字来自这一档的 QUAST 报告。没有达到阈值时，记为「没有达到阈值的 contig」。",
-    ),
-    "gt1000": (
-        ">1000 bp",
-        "只评估长度大于 1000 bp 的 contig。这一档不和原始组装放在同一张表里。",
-        "数字来自这一档的 QUAST 报告。没有达到阈值时，记为「没有达到阈值的 contig」。",
-    ),
-}
 
 
 def selected_assemblers(raw) -> list[str] | None:
@@ -110,18 +83,6 @@ def parse_metric_number(value) -> float | None:
     return number
 
 
-def bar_width(value: float, maximum: float) -> int | float:
-    if maximum <= 0 or value < 0:
-        return 0
-    width = value / maximum * 100
-    if width > 100:
-        return 100
-    rounded = round(width, 1)
-    if float(rounded).is_integer():
-        return int(rounded)
-    return rounded
-
-
 def _empty_comparison(message: str) -> dict:
     return {
         "ready": False,
@@ -132,7 +93,6 @@ def _empty_comparison(message: str) -> dict:
         "missing_labels": [],
         "extra": [],
         "extra_labels": [],
-        "charts": [],
         "rule": NO_BEST_ASSEMBLY,
     }
 
@@ -166,44 +126,15 @@ def comparison_view(
         for name in assemblers:
             values = present.get(name)
             if values is None:
-                cells.append({"text": noted.get(name, "无记录"), "number": None})
+                cells.append({"text": noted.get(name, "无记录")})
                 continue
             if metric not in values or str(values[metric]).strip() == "":
-                cells.append({"text": "未记录", "number": None})
+                cells.append({"text": "未记录"})
                 continue
-            text = str(values[metric]).strip()
-            cells.append({"text": text, "number": parse_metric_number(text)})
+            cells.append({"text": str(values[metric]).strip()})
         table.append({"name": metric, "cells": cells})
     missing = [name for name in assemblers if name not in present and name not in noted]
     extra = [name for name in present if name not in assemblers]
-    charts = []
-    for metric_name, title in CHART_METRICS:
-        metric = next((item for item in table if item["name"] == metric_name), None)
-        bars = []
-        if metric is not None:
-            numeric = [
-                (columns[index], cell)
-                for index, cell in enumerate(metric["cells"])
-                if cell["number"] is not None
-            ]
-            maximum = max((cell["number"] for _, cell in numeric), default=0)
-            for column, cell in numeric:
-                bars.append(
-                    {
-                        "id": column["id"],
-                        "label": column["label"],
-                        "text": cell["text"],
-                        "width": bar_width(cell["number"], maximum),
-                    }
-                )
-        charts.append(
-            {
-                "metric": metric_name,
-                "title": title,
-                "bars": bars,
-                "empty": "这项指标没有可绘制的数值。",
-            }
-        )
     return {
         "ready": True,
         "message": "",
@@ -213,7 +144,6 @@ def comparison_view(
         "missing_labels": [assembler_label(name) for name in missing],
         "extra": extra,
         "extra_labels": [assembler_label(name) for name in extra],
-        "charts": charts,
         "rule": NO_BEST_ASSEMBLY,
     }
 
@@ -226,11 +156,11 @@ def scope_comparison(
     waiting: str = COMPARISON_WAITING,
 ) -> dict:
     view = comparison_view(assemblers, rows, absent_text=absent_text, waiting=waiting)
-    label, note, caption = LENGTH_SCOPES[scope]
-    view["scope"] = scope
-    view["scope_label"] = label
-    view["note"] = note
-    view["caption"] = caption
+    item = length_scope(scope)
+    view["scope"] = item.id
+    view["scope_label"] = item.label
+    view["note"] = item.note
+    view["caption"] = item.caption
     return view
 
 

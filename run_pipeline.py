@@ -19,10 +19,11 @@ from scripts.common import (
     validate_reads,
     validate_sample,
 )
-from scripts.pipeline_core import ASSEMBLERS, ASSEMBLY_CONTIGS, contig_path, filtered_contig_paths, quast_targets
+from scripts.method_run import finished_method_outcome, run_filtered_assembly, run_scope_evaluations
+from scripts.pipeline_core import ASSEMBLERS
 from scripts.resource_budget import read_runtime_limits
 from scripts.run_spades import parse_kmers
-from scripts.stage_record import QUAST_EVALUATIONS, StageRecord, quast_stage_id
+from scripts.stage_record import StageRecord, quast_stage_id
 
 
 ROOT = Path(__file__).resolve().parent
@@ -131,9 +132,7 @@ def run_summary(outdir: Path, assemblers: list[str], log_path: Path) -> None:
 
 
 def run_contig_filter(
-    contigs: Path,
-    filtered_500: Path,
-    filtered_1000: Path,
+    arguments: list[str],
     log_path: Path,
     stream_log_path: Path | None = None,
     stream_lock: threading.Lock | None = None,
@@ -142,12 +141,7 @@ def run_contig_filter(
     command = [
         sys.executable,
         str(SCRIPTS / "filter_contigs.py"),
-        "--input",
-        str(contigs),
-        "--gt500",
-        str(filtered_500),
-        "--gt1000",
-        str(filtered_1000),
+        *arguments,
     ]
     header = "\n== Contig length filtering ==\nCOMMAND: {}".format(shlex.join(command))
     append_log(log_path, header)
@@ -215,25 +209,19 @@ def run_assembler(
             "{}Starting method with {} threads".format(log_prefix, thread_count),
         )
 
-    stages.start(assembler)
-    try:
-        arguments = [
-            "--r1",
-            str(filtered_r1),
-            "--r2",
-            str(filtered_r2),
-            "--outdir",
-            str(outdir / "assemblies" / assembler),
-        ]
-        script = "run_{}.py".format(assembler)
-        if assembler == "spades":
-            if spades_kmers:
-                arguments += ["--kmers", ",".join(map(str, spades_kmers))]
-            if spades_careful:
-                arguments.append("--careful")
+    def execute(call):
+        if call.script == "filter_contigs.py":
+            run_contig_filter(
+                call.arguments,
+                method_log,
+                root_log,
+                log_lock,
+                log_prefix,
+            )
+            return
         run_script(
-            script,
-            arguments,
+            call.script,
+            call.arguments,
             method_log,
             method_versions,
             thread_count=thread_count,
@@ -241,17 +229,18 @@ def run_assembler(
             stream_lock=log_lock,
             log_prefix=log_prefix,
         )
-        contigs = contig_path(outdir, assembler)
-        filtered_500, filtered_1000 = filtered_contig_paths(outdir, assembler)
-        stages.note(assembler, "正在按长度过滤 contig")
-        run_contig_filter(
-            contigs,
-            filtered_500,
-            filtered_1000,
-            method_log,
-            root_log,
-            log_lock,
-            log_prefix,
+
+    stages.start(assembler)
+    try:
+        run_filtered_assembly(
+            assembler,
+            outdir,
+            filtered_r1,
+            filtered_r2,
+            kmers=",".join(map(str, spades_kmers)) if spades_kmers else None,
+            careful=spades_careful,
+            execute=execute,
+            on_filter=lambda: stages.note(assembler, "正在按长度过滤 contig"),
         )
         stages.finish(assembler, exit_code=0)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
@@ -261,46 +250,43 @@ def run_assembler(
         _record_method_error(error, method_log, root_log, log_lock, log_prefix)
         return assembler, False
 
-    for (evaluation, quast_dir, label), (evaluation_id, evaluation_label) in zip(
-        quast_targets(outdir, assembler), QUAST_EVALUATIONS
-    ):
-        stage_id = quast_stage_id(assembler, evaluation_id)
-        try:
-            if not evaluation.is_file() or evaluation.stat().st_size == 0:
-                message = "Skipping QUAST for {} {}: no contigs meet threshold".format(
-                    assembler, label
-                )
-                print("{}{}".format(log_prefix, message))
-                append_log(method_log, message)
-                with log_lock:
-                    append_log(root_log, "{}{}\n".format(log_prefix, message))
-                stages.start(stage_id)
-                stages.finish(stage_id, "done", detail="没有达到阈值的 contig", exit_code=0)
-                continue
-            stages.start(stage_id, detail=evaluation_label)
-            run_script(
-                "run_quast.py",
-                [
-                    "--contigs",
-                    str(evaluation),
-                    "--outdir",
-                    str(quast_dir),
-                ],
-                method_log,
-                method_versions,
-                thread_count=thread_count,
-                stream_log_path=root_log,
-                stream_lock=log_lock,
-                log_prefix=log_prefix,
-            )
-            stages.finish(stage_id, exit_code=0)
-        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-            # ADR 0013: evaluation failure does not reverse assembly success.
-            stages.finish(
-                stage_id, "failed", detail=str(error), exit_code=recorded_exit_code(error)
-            )
-            _record_method_error(error, method_log, root_log, log_lock, log_prefix)
-            continue
+    def on_skip(item):
+        message = "Skipping QUAST for {} {}: no contigs meet threshold".format(
+            assembler, item.log_label
+        )
+        print("{}{}".format(log_prefix, message))
+        append_log(method_log, message)
+        with log_lock:
+            append_log(root_log, "{}{}\n".format(log_prefix, message))
+        stage_id = quast_stage_id(assembler, item.id)
+        stages.start(stage_id)
+        stages.finish(stage_id, "done", detail="没有达到阈值的 contig", exit_code=0)
+
+    def on_before(item):
+        stages.start(quast_stage_id(assembler, item.id), detail=item.label)
+
+    def on_success(item):
+        stages.finish(quast_stage_id(assembler, item.id), exit_code=0)
+
+    def on_failure(item, error):
+        # Evaluation failure does not reverse assembly success.
+        stages.finish(
+            quast_stage_id(assembler, item.id),
+            "failed",
+            detail=str(error),
+            exit_code=recorded_exit_code(error),
+        )
+        _record_method_error(error, method_log, root_log, log_lock, log_prefix)
+
+    run_scope_evaluations(
+        assembler,
+        outdir,
+        execute,
+        on_skip=on_skip,
+        on_before=on_before,
+        on_success=on_success,
+        on_failure=on_failure,
+    )
     with log_lock:
         append_log(root_log, "{}Method complete".format(log_prefix))
     return assembler, True
@@ -413,10 +399,10 @@ def main() -> int:
             outcomes[name] = succeeded
 
         merge_method_versions(selected, log_dir, versions_path)
-        successful = [assembler for assembler in selected if outcomes.get(assembler)]
-        failed = [
-            assembler for assembler in selected if assembler in outcomes and not outcomes[assembler]
-        ]
+        successful, failed, outcome, exit_code = finished_method_outcome(
+            selected,
+            [assembler for assembler in selected if outcomes.get(assembler)],
+        )
         if successful:
             stages.start("comparison")
             run_summary(outdir, successful, log_path)
@@ -428,12 +414,6 @@ def main() -> int:
                 detail="没有成功的组装方法，未写分析汇总",
                 exit_code=0,
             )
-        if not successful:
-            outcome, exit_code = "failed", 1
-        elif failed:
-            outcome, exit_code = "partial_success", 3
-        else:
-            outcome, exit_code = "succeeded", 0
         write_outcome(outdir, outcome, selected, successful, failed, exit_code)
         if failed:
             report_script_error(

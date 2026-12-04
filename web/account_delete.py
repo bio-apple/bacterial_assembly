@@ -6,7 +6,8 @@ import logging
 import shutil
 from pathlib import Path
 
-from web.job_delete import ACTIVE_STATUSES, artifact_paths
+from web.job_delete import artifact_paths
+from web.user_data_removal import stop_active_jobs
 from web.pg import connection
 from web.platform_admin import PLATFORM_ADMIN_USERNAME
 from web.storage_paths import contained_path, is_inside
@@ -32,7 +33,11 @@ def delete_account(username: str, data_root: Path) -> None:
     if fetch_user(username) is None:
         raise LookupError(username)
     root = data_root.resolve()
-    _stop_active_jobs(username)
+    stop_active_jobs(
+        owner=username,
+        blocked=AccountDeleteBlocked,
+        message="分析容器没有停下来，账号没有删除。",
+    )
     jobs, uploads = _owned_rows(username)
     paths = _owned_paths(root, jobs, uploads)
     with connection() as conn:
@@ -47,25 +52,6 @@ def delete_account(username: str, data_root: Path) -> None:
                 raise LookupError(username)
     for path in paths:
         _remove_path(path, root, username)
-
-
-def _stop_active_jobs(username: str) -> None:
-    from web.cancel import request_cancel
-
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, status FROM jobs WHERE owner = %s AND status = ANY(%s)",
-                (username, list(ACTIVE_STATUSES)),
-            )
-            active = list(cur.fetchall())
-    for row in active:
-        try:
-            outcome = request_cancel(str(row["id"]), owner=username)
-        except Exception as error:
-            raise AccountDeleteBlocked("分析容器没有停下来，账号没有删除。") from error
-        if not outcome.stopped:
-            raise AccountDeleteBlocked("分析容器没有停下来，账号没有删除。")
 
 
 def _owned_rows(username: str) -> tuple[list[dict], list[dict]]:

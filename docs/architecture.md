@@ -41,7 +41,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`（与 Web 共用 `scripts/pipeline_core` 中的 contig / QUAST 目标约定）。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果，入队顺序仍在 `web/orchestrator`。
 
 ## 工作项
 
@@ -62,7 +62,8 @@ Flask / API
 | 任务取消 | `web/cancel.request_cancel` |
 | 步骤读模型 | `web/step_read_model.py` |
 | PostgreSQL 访问 | `web/pg.py`（`%s` 占位符；`connection` / `execute`） |
-| 步骤状态词汇 | `web/step_read_model.py` |
+| 步骤读模型 | `web/step_read_model.py` |
+| 任务状态词与耗时 | `web/job_serialize.py` |
 | 账号 | `web/users_store.py` |
 | 任务归属 | `web/ownership.py` |
 | HTTP 错误助手 | `web/http_errors.py` |
@@ -70,6 +71,10 @@ Flask / API
 | 路径解析 | `web/job_paths.py` |
 | 工具容器 | `scripts/docker_executor.py` |
 | 运行时配置 | `web/runtime_config.py` |
+| 长度口径 | `scripts/length_scopes.py` |
+| 组装指标行 | `scripts/assembly_metrics.py` |
+| 组装方法运行 | `scripts/method_run.py` |
+| 先停再删 | `web/user_data_removal.py` |
 | 组装常量 | `scripts/pipeline_core.py`、`scripts/assembly_outcome.py` |
 
 Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 与磁盘为准。

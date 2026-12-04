@@ -71,6 +71,7 @@ class SerializeJobTests(unittest.TestCase):
             "threads": 2,
             "archive_path": None,
             "sample": "s1",
+            "owner": "alice",
             "rerun_of": uuid.uuid4(),
             "created_at": stamp,
             "updated_at": stamp,

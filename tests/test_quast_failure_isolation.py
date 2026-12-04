@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from run_pipeline import ASSEMBLY_CONTIGS, run_assembler
+from run_pipeline import run_assembler
+from scripts.pipeline_core import ASSEMBLY_CONTIGS
 from scripts.stage_record import StageRecord
 
 
@@ -33,9 +34,12 @@ class QuastFailureIsolationTests(unittest.TestCase):
 
             with mock.patch("run_pipeline.run_script", side_effect=fake_run_script):
                 with mock.patch("run_pipeline.run_contig_filter") as filter_mock:
-                    def write_filters(source, filtered_500, filtered_1000, *a, **k):
-                        filtered_500.write_text(">c\nACGTACGTACGT\n", encoding="utf-8")
-                        filtered_1000.write_text(">c\nACGTACGTACGT\n", encoding="utf-8")
+                    def write_filters(arguments, *_args, **_kwargs):
+                        flags = dict(zip(arguments[0::2], arguments[1::2]))
+                        for flag in ("--gt500", "--gt1000"):
+                            path = Path(flags[flag])
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            path.write_text(">c\nACGTACGTACGT\n", encoding="utf-8")
 
                     filter_mock.side_effect = write_filters
                     name, ok = run_assembler(

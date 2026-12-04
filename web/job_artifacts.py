@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 
 from flask import abort, current_app
 
-from scripts.assembly_outcome import ASSEMBLER_OUTPUTS
+from scripts.assembly_metrics import ABSENT_METRIC, OPTIONAL_METRICS
+from scripts.length_scopes import assembly_relative, length_scope, quast_report_relative
 from web.job_paths import pipeline_root_candidates
 from web.job_serialize import ASSEMBLERS, column_value
 from web.reports import THRESHOLD_ABSENT, assembler_label, scope_comparison
@@ -20,13 +21,7 @@ from web.storage_paths import contained_path, is_inside
 RESULT_FILENAMES = {"comparison.tsv"}
 RESULT_SUFFIXES = (".fasta", ".fa", ".fna", ".fas")
 FASTP_JSON_LIMIT = 20 * 1024 * 1024
-QUAST_SCOPE_DIRS = {"gt500": "gt500bp", "gt1000": "gt1000bp"}
-FILTERED_CONTIG_FILES = {"gt500": "contigs_gt500bp.fasta", "gt1000": "contigs_gt1000bp.fasta"}
-ASSEMBLY_SCOPES = {
-    "original": ASSEMBLER_OUTPUTS,
-    "gt500": {name: FILTERED_CONTIG_FILES["gt500"] for name in ASSEMBLERS},
-    "gt1000": {name: FILTERED_CONTIG_FILES["gt1000"] for name in ASSEMBLERS},
-}
+NS_METRIC = OPTIONAL_METRICS[0]
 
 
 def output_name_rejected(name: str) -> bool:
@@ -90,10 +85,12 @@ def notable_output_files(output_dir: str) -> list[str]:
 
 
 def assembly_result_relative_path(assembler: str, scope: str) -> str | None:
-    filename = ASSEMBLY_SCOPES.get(scope, {}).get(assembler)
-    if filename is None:
+    if assembler not in ASSEMBLERS:
         return None
-    return "assemblies/{}/{}".format(assembler, filename)
+    try:
+        return assembly_relative(assembler, length_scope(scope))
+    except KeyError:
+        return None
 
 
 def pipeline_directories(output_dir: str) -> list[Path]:
@@ -150,8 +147,10 @@ def report_metric_row(assembler: str, text: str | None) -> dict | None:
 
 
 def filtered_contig_on_disk(directories: list[Path], assembler: str, evaluation: str) -> bool:
-    filename = FILTERED_CONTIG_FILES[evaluation]
-    relative = "assemblies/{}/{}".format(assembler, filename)
+    item = length_scope(evaluation)
+    if item.fasta_name is None:
+        return False
+    relative = assembly_relative(assembler, item)
     for directory in directories:
         path = directory.joinpath(*PurePosixPath(relative).parts)
         try:
@@ -171,13 +170,13 @@ def filtered_comparison(
     """Mark threshold absent only when filtered contig exists but QUAST report is missing."""
     rows = []
     absent = {}
-    folder = QUAST_SCOPE_DIRS[evaluation]
+    item = length_scope(evaluation)
     for name in assemblers or []:
         if name not in ASSEMBLERS:
             continue
         text = first_pipeline_text(
             directories,
-            "quast/{}/{}/report.tsv".format(name, folder),
+            quast_report_relative(name, item),
             2 * 1024 * 1024,
         )
         parsed = report_metric_row(name, text)
@@ -189,29 +188,26 @@ def filtered_comparison(
     return rows, absent
 
 
-NS_PER_100K = "# N's per 100 kbp"
-
-
 def overlay_ns_per_100k(directories: list[Path], rows: list[dict]) -> list[dict]:
-    """Fill the QUAST N-base rate from report.tsv when the summary omitted it."""
+    """Fill the optional N-base rate from report.tsv when the summary omitted it."""
     for row in rows:
         metrics = row.get("metrics")
         name = row.get("assembler")
         if not isinstance(metrics, dict) or not isinstance(name, str) or not name:
             continue
-        current = metrics.get(NS_PER_100K)
+        current = metrics.get(NS_METRIC)
         if isinstance(current, str) and current.strip():
             continue
         parsed = report_metric_row(
             name,
             first_pipeline_text(
                 directories,
-                "quast/{}/report.tsv".format(name),
+                quast_report_relative(name, length_scope("original")),
                 2 * 1024 * 1024,
             ),
         )
-        value = parsed["metrics"].get(NS_PER_100K) if parsed else None
-        metrics[NS_PER_100K] = value if isinstance(value, str) and value.strip() else "暂无数据"
+        value = parsed["metrics"].get(NS_METRIC) if parsed else None
+        metrics[NS_METRIC] = value if isinstance(value, str) and value.strip() else ABSENT_METRIC
     return rows
 
 

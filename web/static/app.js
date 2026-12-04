@@ -19,7 +19,6 @@
   let selected = new URLSearchParams(window.location.search).get("job");
   let jobsById = new Map();
   let assemblerOrder = [];
-  const labels = window.JOB_STATUS_LABELS;
   const jobTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -446,7 +445,7 @@
       title.textContent = `${job.sample} · ${job.id.slice(0, 8)}`;
       const state = document.createElement("span");
       state.className = `status-pill status-${job.status}`;
-      state.textContent = labels[job.status] || job.status;
+      state.textContent = job.status_label || job.status;
       top.append(title, state);
       const bottom = document.createElement("span");
       bottom.className = "job-subline";
@@ -497,7 +496,7 @@
 
   function renderDetail(job) {
     status.className = `status-pill status-${job.status}`;
-    status.textContent = labels[job.status] || job.status;
+    status.textContent = job.status_label || job.status;
     detail.textContent = `${job.assemblers.join(" / ")} · 每种方法 ${job.threads} 线程`;
     if (job.error) detail.textContent += ` · ${job.error}`;
     download.hidden = !job.archive_available;

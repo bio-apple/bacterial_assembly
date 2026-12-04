@@ -320,12 +320,13 @@ def parse_spades_options(
             "parameter_invalid",
             parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
         )
-    if kmers_text and not re.fullmatch(r"[1-9][0-9]*(,[1-9][0-9]*)*", kmers_text):
-        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
-    if kmers_text and any(
-        int(kmer) > 127 or int(kmer) % 2 == 0 for kmer in kmers_text.split(",")
-    ):
-        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
+    if kmers_text:
+        from scripts.run_spades import kmer_list
+
+        try:
+            kmer_list(kmers_text)
+        except ValueError:
+            raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER) from None
     if careful and "spades" not in assembler_list:
         raise AnalysisIntakeError(
             "parameter_invalid",
@@ -375,9 +376,9 @@ def create_analysis_task(
     upload_files: tuple[Any, Any] | None,
     config: Mapping,
 ) -> str:
-    """Dirs, stage reads, pair check, catalog, enqueue. Returns job id."""
+    """Dirs, stage reads, require analyzable reads, catalog, enqueue. Returns job id."""
     from web.errors import FASTQ_INVALID
-    from web.ingest import validate_read_pair_for_job
+    from web.ingest import require_analyzable_reads
     from web.modules import GENOME_ASSEMBLY_MODULE_ID
     from web.storage_paths import contained_path, relocate_file
     from web.upload_io import fastq_extension, session_directory, valid_fastq_filename
@@ -480,7 +481,7 @@ def create_analysis_task(
                 relocate_file(source, destination)
             validated_dir.rmdir()
         pair_log = Path(config["TEMP_ROOT"]) / "fastq-checks" / job_id
-        validate_read_pair_for_job(input_paths[0], input_paths[1], log_dir=pair_log)
+        require_analyzable_reads(input_paths[0], input_paths[1], log_dir=pair_log)
         finalize_pair_logs(pair_log, dirs["logs_dir"])
         log_path.write_text(
             "MODULE: {}\nSTATUS: queued\n".format(GENOME_ASSEMBLY_MODULE_ID),
@@ -564,7 +565,7 @@ def commit_rerun_analysis(
     """Prepare dirs, copy inputs, catalog, enqueue a 重新分析. Returns new job id."""
     import shutil
 
-    from web.ingest import validate_read_pair_for_job
+    from web.ingest import require_analyzable_reads
     from web.job_artifacts import copy_job_inputs
 
     try:
@@ -590,7 +591,7 @@ def commit_rerun_analysis(
             directory.mkdir(parents=True)
         input_r1, input_r2 = copy_job_inputs(source_row, dirs["input_dir"])
         pair_log = temp_root / "fastq-checks" / str(uuid.uuid4())
-        validate_read_pair_for_job(input_r1, input_r2, log_dir=pair_log)
+        require_analyzable_reads(input_r1, input_r2, log_dir=pair_log)
         finalize_pair_logs(pair_log, dirs["logs_dir"])
         dirs["log_path"].write_text(
             "MODULE: {}\nSTATUS: queued\nRERUN OF: {}\n".format(

@@ -8,11 +8,12 @@
   <title>任务列表 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
   <script src="{{ url_for('static', filename='history.js') }}" defer></script>
 </head>
 <body class="workbench">
   {% include "_topbar.html" %}
-  {% from "components/status_pill.html" import status_pill %}
+  {% from "components/status_pill.html" import status_pill with context %}
   <main id="main-content" class="dashboard history-page">
     <section class="history-intro" aria-labelledby="history-title">
       <div>

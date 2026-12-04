@@ -7,22 +7,14 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ job.sample }} · 任务 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  {% from "components/status_pill.html" import status_pill, status_labels_script %}
-  {{ status_labels_script() }}
+  {% from "components/status_pill.html" import status_pill with context %}
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
   <script src="{{ url_for('static', filename='job.js') }}" defer></script>
 </head>
 <body class="workbench">
   {% include "_topbar.html" %}
-  {% set state_labels = {
-    "queued": "排队中",
-    "running": "进行中",
-    "succeeded": "已完成",
-    "failed": "失败",
-    "cancelled": "已取消",
-    "skipped": "未执行"
-  } %}
   {% set active_tab = tab if tab in ("results", "details") else "results" %}
   <main id="main-content" class="dashboard monitor-page" data-job-monitor data-job-id="{{ job.id }}" data-job-status="{{ job.status }}" data-job-tab="{{ active_tab }}">
     <header class="monitor-intro">
@@ -90,7 +82,7 @@
                     <strong>{{ group.title }}</strong>
                     <span class="stage-fold-meta">
                       <span class="stage-fold-hint">{{ "收起" if group_open else "展开" }}</span>
-                      <span class="stage-state">{{ state_labels.get(group.state, group.state) }}</span>
+                      <span class="stage-state">{{ group.state_label }}</span>
                     </span>
                   </button>
                 </div>
@@ -100,7 +92,7 @@
                     <span class="stage-step-label">{{ step.summary or step.label }}</span>
                     <span class="stage-step-meta">
                       {% if step.percent is not none %}<span class="stage-percent">{{ step.percent }}%</span>{% endif %}
-                      <span class="stage-state">{{ state_labels.get(step.state, step.state) }}</span>
+                      <span class="stage-state">{{ step.state_label }}</span>
                     </span>
                     {% if step.started_at or step.finished_at %}
                     <span class="stage-step-times">
@@ -145,10 +137,10 @@
                 {% for step in work_items %}
                 <tr>
                   <th scope="row">{{ step.label }}{% if step.error %}<small>{{ step.error }}</small>{% endif %}{% if step.exit_code is not none %}<span class="checksum">退出码 {{ step.exit_code }}</span>{% endif %}</th>
-                  <td>{{ status_pill(step.status) }}</td>
+                  <td><span class="status-pill status-{{ step.status }}">{{ step.status_label }}</span></td>
                   <td class="mono">{{ step.started_at or "—" }}</td>
                   <td class="mono">{{ step.completed_at or "—" }}</td>
-                  <td class="mono" data-step-duration data-started="{{ step.started_at or '' }}" data-ended="{{ step.completed_at or '' }}">—</td>
+                  <td class="mono">{{ step.duration_label or "—" }}</td>
                 </tr>
                 {% endfor %}
               </tbody>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from web.cancel import CANCELLABLE_STATUSES
 from web.orchestrator import plan_and_insert_job, start_job
 from web.task_backend import use_rq_pipeline
 
@@ -60,9 +61,9 @@ def compensate_failed_enqueue(job_id: str, error: str = "Could not start analysi
                     """
                     UPDATE jobs
                     SET status = 'failed', error = %s, completed_at = %s, updated_at = %s
-                    WHERE id = %s AND status IN ('queued', 'running', 'cancelling')
+                    WHERE id = %s AND status = ANY(%s)
                     """,
-                    (error, now, now, job_id),
+                    (error, now, now, job_id, list(CANCELLABLE_STATUSES)),
                 )
                 cur.execute(
                     """

@@ -185,6 +185,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def analysis_module_context():
+        from web.job_serialize import JOB_STATUS_LABELS, STEP_STATE_LABELS
         from web.platform_admin import is_platform_admin
 
         modules = app.config["ANALYSIS_MODULES"]
@@ -197,6 +198,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             "analysis_modules": modules,
             "active_module_id": active_module_id,
             "is_platform_admin": is_platform_admin(username) if username else False,
+            "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
+            "STEP_STATE_LABELS": STEP_STATE_LABELS,
             "active_page": {
                 "overview": "overview",
                 "device_info": "device",

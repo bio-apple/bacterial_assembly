@@ -69,7 +69,10 @@ class FactoryResetTests(unittest.TestCase):
             (root / "deployment.env").write_text("keep", encoding="utf-8")
 
             cursor = FakeCursor()
-            with mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)):
+            with (
+                mock.patch("web.user_data_removal.connection", return_value=FakeConnection(cursor)),
+                mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)),
+            ):
                 reset_user_data(root)
 
             for relative in USER_DATA_DIRECTORIES:
@@ -93,6 +96,7 @@ class FactoryResetTests(unittest.TestCase):
             cursor = FakeCursor([{"id": "job-id", "owner": "alice"}])
             outcome = SimpleNamespace(stopped=False)
             with (
+                mock.patch("web.user_data_removal.connection", return_value=FakeConnection(cursor)),
                 mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)),
                 mock.patch("web.cancel.request_cancel", return_value=outcome),
             ):

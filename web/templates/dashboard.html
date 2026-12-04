@@ -7,8 +7,6 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>基因组 de novo 组装 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  {% from "components/status_pill.html" import status_labels_script %}
-  {{ status_labels_script() }}
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
