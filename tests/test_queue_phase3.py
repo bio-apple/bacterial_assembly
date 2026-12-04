@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest import mock
 
@@ -70,6 +71,64 @@ class QueueRoutingTests(unittest.TestCase):
                 queueing.enqueue_step("step-1", "qc")
         finished.delete.assert_called_once_with(remove_from_queue=True)
         fake_q.enqueue.assert_called_once()
+
+    def test_enqueue_replaces_orphan_started_rq_dispatch(self):
+        from types import SimpleNamespace
+
+        from web import queueing
+
+        started = mock.Mock()
+        started.id = "step-step-1-0"
+        started.worker_name = "assembly-1"
+        started.get_status.return_value = SimpleNamespace(value="started")
+        with mock.patch(
+            "web.step_store.enqueue_ready",
+            return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
+        ):
+            with mock.patch.object(
+                queueing, "started_delivery_holder_alive", return_value=False
+            ):
+                with mock.patch.object(queueing, "queue") as queue_factory:
+                    fake_q = mock.Mock()
+                    fake_q.fetch_job.return_value = started
+                    queue_factory.return_value = fake_q
+                    queueing.enqueue_step("step-1", "assembly")
+        started.delete.assert_called_once_with(remove_from_queue=True)
+        fake_q.enqueue.assert_called_once()
+
+    def test_enqueue_keeps_started_when_holder_alive(self):
+        from types import SimpleNamespace
+
+        from web import queueing
+
+        started = mock.Mock()
+        started.worker_name = "assembly-999"
+        started.get_status.return_value = SimpleNamespace(value="started")
+        with mock.patch(
+            "web.step_store.enqueue_ready",
+            return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
+        ):
+            with mock.patch.object(
+                queueing, "started_delivery_holder_alive", return_value=True
+            ):
+                with mock.patch.object(queueing, "queue") as queue_factory:
+                    fake_q = mock.Mock()
+                    fake_q.fetch_job.return_value = started
+                    queue_factory.return_value = fake_q
+                    result = queueing.enqueue_step("step-1", "assembly")
+        self.assertIs(result, started)
+        started.delete.assert_not_called()
+        fake_q.enqueue.assert_not_called()
+
+    def test_started_holder_alive_uses_worker_pid(self):
+        from types import SimpleNamespace
+
+        from web import queueing
+
+        job = SimpleNamespace(worker_name="assembly-{}".format(os.getpid()), last_heartbeat=None)
+        self.assertTrue(queueing.started_delivery_holder_alive(job))
+        job.worker_name = "assembly-2147483646"
+        self.assertFalse(queueing.started_delivery_holder_alive(job))
 
 
 class NoopJobTests(unittest.TestCase):

@@ -71,7 +71,7 @@ Flask / API
 | 全局任务排队（准入、步骤计划、终态放槽、入队补偿） | `web/task_scheduler.py` |
 | 断点续跑（启动恢复） | `web/job_recovery.py` |
 | 工作项磁盘布局 | `web/work_item_layout.py` |
-| 入队工作项（PG queued + Redis） | `web/queueing.enqueue_step` |
+| 入队工作项（PG queued + Redis；无主 STARTED 投递可作废重投） | `web/queueing.enqueue_step` |
 | 步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
