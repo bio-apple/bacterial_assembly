@@ -196,7 +196,11 @@ def job_cancel_requested(job_id: str) -> bool:
 
 
 def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
-    """Mark abandoned running steps failed; callers apply task-level consequences."""
+    """Mark abandoned running steps failed (timeout while a worker holds them).
+
+    This is not断点续跑: startup resume lives in ``web.job_recovery`` and resets
+    interrupted steps to queued without consuming failure-retry budget.
+    """
     try:
         with connection() as conn:
             with conn.cursor() as cur:

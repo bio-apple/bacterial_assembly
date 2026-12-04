@@ -11,6 +11,8 @@
 | 模块 | 作用 |
 | --- | --- |
 | `web/task_scheduler.py` | 全局任务排队：准入、步骤计划、终态放槽、入队补偿 |
+| `web/job_recovery.py` | 断点续跑：启动时取消收尾、工作项整项重做、重新投递（单进程抢锁） |
+| `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_submit.py` | 兼容别名（转发到 intake / scheduler） |
 | `web/cancel.py` | `request_cancel`（PostgreSQL 权威；停容器失败则保持 `cancelling`） |
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发 |

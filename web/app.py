@@ -156,6 +156,13 @@ def create_app(test_config: dict | None = None) -> Flask:
             users_file=Path(app.config["USERS_FILE"]),
             import_file_if_empty=not bool(test_config),
         )
+        if not test_config and os.environ.get("DATABASE_URL", "").strip():
+            from web.job_recovery import recover_interrupted_analysis
+
+            try:
+                recover_interrupted_analysis()
+            except Exception:
+                app.logger.exception("Analysis task recovery at startup failed")
     else:
         if not isinstance(configured_users, dict) or not configured_users:
             raise RuntimeError("test_config must provide a non-empty USERS map without DATABASE_URL")

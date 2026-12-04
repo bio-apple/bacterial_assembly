@@ -42,9 +42,9 @@ def main(argv: list[str] | None = None) -> int:
         "true",
         "yes",
     }
-    from web.task_scheduler import release_run_slot
+    from web.job_recovery import recover_interrupted_analysis
 
-    release_run_slot()
+    recover_interrupted_analysis()
     worker_cls = SimpleWorker if use_simple else Worker
     worker = worker_cls(
         [queue_name],

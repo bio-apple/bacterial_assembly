@@ -22,6 +22,7 @@ JOB_VERBS = {
     "partial_success": "部分完成",
     "cancelled": "已取消",
     "cancelling": "正在取消",
+    "resumed": "服务重启后已继续分析",
 }
 
 

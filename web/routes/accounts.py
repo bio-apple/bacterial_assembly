@@ -23,7 +23,6 @@ from web.pg import DatabaseError, IntegrityError, UniqueViolation
 from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
 from web.service_restart import (
     ServiceRestartError,
-    has_active_jobs,
     request_service_restart,
 )
 from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
@@ -252,19 +251,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
     def restart_application_services():
         require_csrf()
         try:
-            if has_active_jobs(connection):
-                current_app.logger.warning(
-                    "Application service restart blocked because active jobs exist"
-                )
-                flash("当前存在排队中、分析中或取消中的任务，服务未重启。")
-                return redirect(url_for("device_info"))
-        except (DatabaseError, RuntimeError):
-            current_app.logger.exception(
-                "Could not check active jobs before service restart"
-            )
-            flash("无法确认活动任务状态，未执行服务重启。")
-            return redirect(url_for("device_info"))
-        try:
             request_service_restart()
         except ServiceRestartError:
             current_app.logger.exception(
@@ -275,5 +261,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
         current_app.logger.warning(
             "Application service restart scheduled by platform admin"
         )
-        flash("已提交重启请求：Web 与两个 Worker 服务将重新启动。")
+        flash(
+            "已提交重启请求：Web 与两个 Worker 将重新启动；"
+            "活动分析任务会在启动后按断点续跑恢复。"
+        )
         return redirect(url_for("device_info"))

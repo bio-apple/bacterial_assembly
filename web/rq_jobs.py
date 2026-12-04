@@ -37,7 +37,7 @@ def _apply_resource_env(job: dict) -> None:
 
 
 def _reclaim_stale_into_task_flow() -> None:
-    """Apply the same task-level consequences as a normal step failure."""
+    """Timeout reclaim → failed (not断点续跑; see web.job_recovery)."""
     for stale_id in reclaim_stale_running_steps():
         on_step_finished(stale_id, "failed")
 

@@ -36,7 +36,10 @@ Flask / API
 - 顺序以任务写入 PostgreSQL 的提交时间为准；同时提交时由数据库串行化入队，并以任务 ID 稳定打破相同时间的并列。
 - 一个任务从 ValidateFastq 开始，直至结果汇总、发布/归档后才释放运行槽。成功、失败或确认取消都会推进队列；取消未能确认停止容器时仍保持 `cancelling`，后续任务不会启动。
 - 新任务的任务记录、初始步骤计划和上传文件消费状态在同一 PostgreSQL 事务中提交；准备失败时整体回滚，已上传文件仍可重试。
-- 更新部署时不强制终止已有运行任务；待已有在途任务结束后，新调度按 FIFO 串行运行。
+- 更新部署或应用服务重启可不终止已有运行任务；启动时按断点续跑恢复（见 `web/job_recovery.py`）。
+- 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做并重新投递 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
+- **断点续跑**（`web/job_recovery.py`）与 **stale reclaim**（领取前把超时仍为 running 的工作项标失败）是两条路径：前者服务中断后续跑且不占用失败重试额度；后者处理遗弃超时。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可推进 FIFO 投递。
+- 工作项磁盘路径由 `web/work_item_layout.py` 拥有；断点续跑只消费「可删路径」。续跑时停容器失败只记日志，仍继续整项重做（与取消路径「停不掉则保持取消中」不同）。
 - QC 与组装仍由各自 Worker 负责。任务之间不并行；同一任务内部的组装方法并行度仍由组装 Worker 数量决定，默认一个 Worker 时按所选顺序执行。
 
 ## 分析流程
@@ -66,6 +69,8 @@ Flask / API
 | --- | --- |
 | 原子创建任务与目录 | `web/analysis_task_intake.py` |
 | 全局任务排队（准入、步骤计划、终态放槽、入队补偿） | `web/task_scheduler.py` |
+| 断点续跑（启动恢复） | `web/job_recovery.py` |
+| 工作项磁盘布局 | `web/work_item_layout.py` |
 | 入队工作项（PG queued + Redis） | `web/queueing.enqueue_step` |
 | 步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |

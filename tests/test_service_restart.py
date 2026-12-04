@@ -10,34 +10,6 @@ from unittest import mock
 from flask import Blueprint, Flask, abort, get_flashed_messages, request, session
 
 
-class ServiceRestartReadTests(unittest.TestCase):
-    def test_active_job_guard_uses_cancellable_statuses_as_parameters(self):
-        from web.cancel import CANCELLABLE_STATUSES
-        from web.service_restart import has_active_jobs
-
-        captured = {}
-
-        class Cursor:
-            def fetchone(self):
-                return {"active": True}
-
-        def fake_execute(_db, query, params):
-            captured["query"] = query
-            captured["params"] = params
-            return Cursor()
-
-        connection = lambda: mock.MagicMock(
-            __enter__=mock.Mock(return_value=object()),
-            __exit__=mock.Mock(return_value=False),
-        )
-        with mock.patch("web.service_restart.execute", side_effect=fake_execute):
-            self.assertTrue(has_active_jobs(connection))
-
-        self.assertIn("status = ANY(%s)", captured["query"])
-        self.assertEqual(captured["params"], (list(CANCELLABLE_STATUSES),))
-        self.assertNotIn("owner =", captured["query"])
-
-
 class ServiceRestartCommandTests(unittest.TestCase):
     def test_calls_only_the_fixed_restart_helper_without_shell(self):
         from web.service_restart import RESTART_HELPER, request_service_restart
@@ -140,48 +112,11 @@ class ServiceRestartRouteTests(unittest.TestCase):
         bad_csrf = self.client.post("/admin/services/restart")
         self.assertEqual(bad_csrf.status_code, 400)
 
-    def test_active_jobs_block_restart(self):
-        self._login_admin()
-        with (
-            mock.patch("web.routes.accounts.has_active_jobs", return_value=True),
-            mock.patch("web.routes.accounts.request_service_restart") as restart,
-        ):
-            response = self.client.post(
-                "/admin/services/restart",
-                data={"csrf_token": "test-csrf"},
-                follow_redirects=True,
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("服务未重启".encode(), response.data)
-        restart.assert_not_called()
-
-    def test_active_job_check_failure_fails_closed(self):
-        self._login_admin()
-        with (
-            mock.patch(
-                "web.routes.accounts.has_active_jobs",
-                side_effect=RuntimeError("database unavailable"),
-            ),
-            mock.patch("web.routes.accounts.request_service_restart") as restart,
-        ):
-            response = self.client.post(
-                "/admin/services/restart",
-                data={"csrf_token": "test-csrf"},
-                follow_redirects=True,
-            )
-
-        self.assertIn("无法确认活动任务状态".encode(), response.data)
-        restart.assert_not_called()
-
-    def test_idle_service_restart_is_scheduled_and_errors_are_not_hidden(self):
+    def test_service_restart_is_scheduled_with_active_jobs_and_errors_are_not_hidden(self):
         from web.service_restart import ServiceRestartError
 
         self._login_admin()
-        with (
-            mock.patch("web.routes.accounts.has_active_jobs", return_value=False),
-            mock.patch("web.routes.accounts.request_service_restart") as restart,
-        ):
+        with mock.patch("web.routes.accounts.request_service_restart") as restart:
             accepted = self.client.post(
                 "/admin/services/restart",
                 data={"csrf_token": "test-csrf"},
@@ -189,14 +124,12 @@ class ServiceRestartRouteTests(unittest.TestCase):
             )
         self.assertEqual(accepted.status_code, 200)
         self.assertIn("已提交重启请求".encode(), accepted.data)
+        self.assertIn("断点续跑".encode(), accepted.data)
         restart.assert_called_once()
 
-        with (
-            mock.patch("web.routes.accounts.has_active_jobs", return_value=False),
-            mock.patch(
-                "web.routes.accounts.request_service_restart",
-                side_effect=ServiceRestartError,
-            ),
+        with mock.patch(
+            "web.routes.accounts.request_service_restart",
+            side_effect=ServiceRestartError,
         ):
             rejected = self.client.post(
                 "/admin/services/restart",

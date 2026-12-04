@@ -1,4 +1,4 @@
-"""全局任务排队: one deep module for admission, terminal slot release, and recovery."""
+"""全局任务排队: one deep module for admission, terminal slot release, and enqueue compensate."""
 
 from __future__ import annotations
 

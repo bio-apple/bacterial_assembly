@@ -141,7 +141,7 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
     )
 
 
-def _stop_containers(job_id: str) -> tuple[bool, str | None]:
+def stop_job_containers(job_id: str) -> tuple[bool, str | None]:
     """
     Stop tool containers for a job.
 
@@ -156,6 +156,10 @@ def _stop_containers(job_id: str) -> tuple[bool, str | None]:
     except Exception as error:  # noqa: BLE001
         logger.exception("could not stop containers for job %s", job_id)
         return False, "无法停止分析容器（{}）".format(type(error).__name__)
+
+
+# Compatibility alias for request_cancel and older tests.
+_stop_containers = stop_job_containers
 
 
 # Back-compat name used by older call sites / tests
