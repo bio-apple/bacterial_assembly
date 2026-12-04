@@ -5,45 +5,19 @@ from __future__ import annotations
 import logging
 
 from web.cancel import CANCELLABLE_STATUSES
-from web.orchestrator import plan_and_insert_job, start_job
 from web.task_backend import use_rq_pipeline
+from web.task_scheduler import start_job
 
 logger = logging.getLogger(__name__)
 
 
-def enqueue_rq_pipeline(
-    *,
-    job_id: str,
-    owner: str,
-    sample: str,
-    assemblers: list[str],
-    threads: int,
-    spades_kmers: str | None,
-    spades_careful: bool,
-    input_r1: str,
-    input_r2: str,
-    output_dir: str,
-    log_path: str,
-) -> bool:
+def enqueue_rq_pipeline(*, job_id: str) -> bool:
     """
-    Plan PG steps and start the first QC work item when TASK_BACKEND=postgres_rq.
+    Start the first QC work item when TASK_BACKEND=postgres_rq.
     Returns True if the RQ path was used.
     """
     if not use_rq_pipeline():
         return False
-    plan_and_insert_job(
-        job_id=job_id,
-        owner=owner,
-        sample=sample,
-        assemblers=assemblers,
-        threads=threads,
-        spades_kmers=spades_kmers,
-        spades_careful=spades_careful,
-        input_r1=input_r1,
-        input_r2=input_r2,
-        output_dir=output_dir,
-        log_path=log_path,
-    )
     start_job(job_id)
     return True
 
@@ -73,6 +47,9 @@ def compensate_failed_enqueue(job_id: str, error: str = "Could not start analysi
                     """,
                     (error, now, now, job_id),
                 )
+        from web.task_scheduler import start_next_queued_job
+
+        start_next_queued_job()
     except Exception:
         logger.exception("Could not compensate Postgres job %s", job_id)
 
@@ -94,17 +71,5 @@ def submit_analysis_task(
     """Compatibility name for the intake enqueue. Compensation lives there."""
     from web.analysis_task_intake import enqueue_analysis_task
 
-    enqueue_analysis_task(
-        job_id=job_id,
-        owner=owner,
-        sample=sample,
-        assemblers=assemblers,
-        threads=threads,
-        spades_kmers=spades_kmers,
-        spades_careful=spades_careful,
-        input_r1=input_r1,
-        input_r2=input_r2,
-        output_dir=output_dir,
-        log_path=log_path,
-    )
+    enqueue_analysis_task(job_id=job_id)
     return use_rq_pipeline()

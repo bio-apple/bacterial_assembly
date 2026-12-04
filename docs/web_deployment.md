@@ -39,6 +39,8 @@
 | `cancelling` | 取消中 |
 | `cancelled` | 已取消 |
 
+所有账号共享全局 FIFO 队列，一次只运行一个完整分析任务。任务按提交顺序启动；成功、失败或确认取消后再启动下一项。若取消时未能确认停止容器，任务保持 `cancelling`，不会提前释放运行槽。启用该调度策略时已有运行任务会先完成，不会被强制终止。
+
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
 `/history` 普通账号按归属隔离；平台管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。HTML/TSV 附件下载走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析均经 `submit_analysis_task` 入队。

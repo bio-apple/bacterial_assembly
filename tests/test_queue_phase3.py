@@ -35,6 +35,7 @@ class QueueRoutingTests(unittest.TestCase):
         ):
             with mock.patch.object(queueing, "queue") as queue_factory:
                 fake_q = mock.Mock()
+                fake_q.fetch_job.return_value = None
                 queue_factory.return_value = fake_q
                 queueing.enqueue_step("step-1", "qc")
                 queue_factory.assert_called_with("qc")
@@ -50,6 +51,25 @@ class QueueRoutingTests(unittest.TestCase):
                 self.assertIs(
                     fake_q.enqueue.call_args.args[0], rq_jobs.run_assembly_step
                 )
+
+    def test_enqueue_replaces_finished_rq_dispatch(self):
+        from types import SimpleNamespace
+
+        from web import queueing
+
+        finished = mock.Mock()
+        finished.get_status.return_value = SimpleNamespace(value="finished")
+        with mock.patch(
+            "web.step_store.enqueue_ready",
+            return_value={"attempt": 1, "step_name": "fastp", "status": "queued"},
+        ):
+            with mock.patch.object(queueing, "queue") as queue_factory:
+                fake_q = mock.Mock()
+                fake_q.fetch_job.side_effect = [finished, None]
+                queue_factory.return_value = fake_q
+                queueing.enqueue_step("step-1", "qc")
+        finished.delete.assert_called_once_with(remove_from_queue=True)
+        fake_q.enqueue.assert_called_once()
 
 
 class NoopJobTests(unittest.TestCase):

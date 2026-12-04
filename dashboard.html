@@ -119,7 +119,7 @@
         </div>
         <p class="selection-order">所选组装方法按选择顺序串行执行；失败的方法不阻止其余方法。</p>
       </fieldset>
-      <p class="resource-policy">每种组装方法尝试使用约 90% 的逻辑 CPU 和物理内存。样本任务仍按提交顺序排队。</p>
+      <p class="resource-policy">所有账号共享全局队列：一次只运行一个完整分析任务，按提交顺序依次执行。默认一个组装 Worker，同一任务的方法按选择顺序逐个运行。</p>
       <p class="eyebrow">STEP 04 · REVIEW &amp; SUBMIT</p>
       <ul class="review-list">
         <li><strong>样本编号</strong><span>isolate_01</span></li>

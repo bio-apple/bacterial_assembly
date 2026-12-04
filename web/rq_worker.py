@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
         "true",
         "yes",
     }
+    from web.task_scheduler import start_next_queued_job
+
+    start_next_queued_job()
     worker_cls = SimpleWorker if use_simple else Worker
     worker = worker_cls(
         [queue_name],

@@ -47,6 +47,9 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
     """
     with connection() as conn:
         with conn.cursor() as cur:
+            from web.task_scheduler import acquire_scheduler_lock, may_claim_queued_step
+
+            acquire_scheduler_lock(cur)
             cur.execute(
                 "SELECT * FROM job_steps WHERE id = %s FOR UPDATE",
                 (step_id,),
@@ -73,6 +76,11 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
                     """,
                     (utc_now(), utc_now(), step_id),
                 )
+                return None
+            if job["status"] == "queued":
+                if not may_claim_queued_step(cur, step, job):
+                    return None
+            elif job["status"] != "running":
                 return None
             if step["status"] == "succeeded":
                 return None

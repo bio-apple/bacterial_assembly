@@ -1,8 +1,9 @@
-"""Plan steps, enqueue dependents, finalize jobs for the RQ pipeline."""
+"""Advance task steps and finalize jobs for the RQ pipeline."""
 
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from scripts.assembly_outcome import finished_status, read_outcome
@@ -11,95 +12,66 @@ from web.job_publish import archive_results_dir, publish_work_to_output
 from web.pg import connection
 from web.queueing import enqueue_step
 from web.step_store import new_id, utc_now
+from web import task_scheduler
+
+logger = logging.getLogger(__name__)
 
 
-def plan_and_insert_job(
-    *,
-    job_id: str,
-    owner: str,
-    sample: str,
-    assemblers: list[str],
-    threads: int,
-    spades_kmers: str | None,
-    spades_careful: bool,
-    input_r1: str,
-    input_r2: str,
-    output_dir: str,
-    log_path: str,
-) -> list[str]:
-    """Insert pending steps for a catalog row. Returns step ids in creation order."""
-    del owner, sample, threads, spades_kmers, spades_careful, input_r1, input_r2, output_dir, log_path
+def insert_job_steps(cur, job_id: str, assemblers: list[str]) -> list[str]:
+    """Insert pending steps for a catalog row using the caller's transaction."""
     step_ids: list[str] = []
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM jobs WHERE id = %s", (job_id,))
-            if cur.fetchone() is None:
-                raise RuntimeError("analysis task {} is not in the catalog".format(job_id))
-            validatefastq_id = new_id()
-            cur.execute(
-                """
-                INSERT INTO job_steps (
-                    id, job_id, step_name, step_type, software, status, worker_type
-                ) VALUES (%s, %s, 'validatefastq', 'validatefastq', 'ValidateFastq', 'pending', 'qc')
-                """,
-                (validatefastq_id, job_id),
-            )
-            step_ids.append(validatefastq_id)
-            fastp_id = new_id()
-            cur.execute(
-                """
-                INSERT INTO job_steps (
-                    id, job_id, step_name, step_type, software, status, worker_type
-                ) VALUES (%s, %s, 'fastp', 'fastp', 'fastp', 'pending', 'qc')
-                """,
-                (fastp_id, job_id),
-            )
-            step_ids.append(fastp_id)
-            for method in assemblers:
-                sid = new_id()
-                cur.execute(
-                    """
-                    INSERT INTO job_steps (
-                        id, job_id, step_name, step_type, software, status, worker_type
-                    ) VALUES (%s, %s, %s, 'assembly', %s, 'pending', 'assembly')
-                    """,
-                    (sid, job_id, method, method),
-                )
-                step_ids.append(sid)
-                qid = new_id()
-                cur.execute(
-                    """
-                    INSERT INTO job_steps (
-                        id, job_id, step_name, step_type, software, status, worker_type
-                    ) VALUES (%s, %s, %s, 'quast', %s, 'pending', 'qc')
-                    """,
-                    (qid, job_id, "quast:{}".format(method), method),
-                )
-                step_ids.append(qid)
-            summary_id = new_id()
-            cur.execute(
-                """
-                INSERT INTO job_steps (
-                    id, job_id, step_name, step_type, software, status, worker_type
-                ) VALUES (%s, %s, 'summary', 'summary', 'summary', 'pending', 'qc')
-                """,
-                (summary_id, job_id),
-            )
-            step_ids.append(summary_id)
+    validatefastq_id = new_id()
+    cur.execute(
+        """
+        INSERT INTO job_steps (
+            id, job_id, step_name, step_type, software, status, worker_type
+        ) VALUES (%s, %s, 'validatefastq', 'validatefastq', 'ValidateFastq', 'pending', 'qc')
+        """,
+        (validatefastq_id, job_id),
+    )
+    step_ids.append(validatefastq_id)
+    fastp_id = new_id()
+    cur.execute(
+        """
+        INSERT INTO job_steps (
+            id, job_id, step_name, step_type, software, status, worker_type
+        ) VALUES (%s, %s, 'fastp', 'fastp', 'fastp', 'pending', 'qc')
+        """,
+        (fastp_id, job_id),
+    )
+    step_ids.append(fastp_id)
+    for method in assemblers:
+        sid = new_id()
+        cur.execute(
+            """
+            INSERT INTO job_steps (
+                id, job_id, step_name, step_type, software, status, worker_type
+            ) VALUES (%s, %s, %s, 'assembly', %s, 'pending', 'assembly')
+            """,
+            (sid, job_id, method, method),
+        )
+        step_ids.append(sid)
+        qid = new_id()
+        cur.execute(
+            """
+            INSERT INTO job_steps (
+                id, job_id, step_name, step_type, software, status, worker_type
+            ) VALUES (%s, %s, %s, 'quast', %s, 'pending', 'qc')
+            """,
+            (qid, job_id, "quast:{}".format(method), method),
+        )
+        step_ids.append(qid)
+    summary_id = new_id()
+    cur.execute(
+        """
+        INSERT INTO job_steps (
+            id, job_id, step_name, step_type, software, status, worker_type
+        ) VALUES (%s, %s, 'summary', 'summary', 'summary', 'pending', 'qc')
+        """,
+        (summary_id, job_id),
+    )
+    step_ids.append(summary_id)
     return step_ids
-
-
-def start_job(job_id: str) -> None:
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM job_steps WHERE job_id = %s AND step_name = 'validatefastq'",
-                (job_id,),
-            )
-            row = cur.fetchone()
-    if row is None:
-        raise RuntimeError("validatefastq step missing for {}".format(job_id))
-    enqueue_step(str(row["id"]), "qc")
 
 
 def _steps_by_name(cur, job_id: str) -> dict[str, dict]:
@@ -161,6 +133,17 @@ def on_step_finished(step_id: str, terminal_status: str) -> None:
         return
 
     if step_type == "noop":
+        with connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE jobs
+                    SET status = 'succeeded', completed_at = %s, updated_at = %s
+                    WHERE id = %s AND status = 'running'
+                    """,
+                    (utc_now(), utc_now(), job_id),
+                )
+        task_scheduler.start_next_queued_job()
         return
 
 
@@ -240,6 +223,7 @@ def _fail_job(job_id: str, error: str) -> None:
                 (error, utc_now(), utc_now(), job_id),
             )
     _publish_and_archive(job_id)
+    task_scheduler.start_next_queued_job()
 
 
 def _finalize_job(job_id: str) -> None:
@@ -283,6 +267,7 @@ def _finalize_job(job_id: str) -> None:
                 (status, utc_now(), utc_now(), job_id),
             )
     _publish_and_archive(job_id)
+    task_scheduler.start_next_queued_job()
 
 
 def _publish_and_archive(job_id: str) -> None:

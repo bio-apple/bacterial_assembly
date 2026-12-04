@@ -58,7 +58,7 @@ class PlanInsertTests(unittest.TestCase):
         apply_migrations()
 
     def test_plan_inserts_validatefastq_before_fastp(self):
-        from web.orchestrator import plan_and_insert_job
+        from web.orchestrator import insert_job_steps
         from web.pg import connection
 
         job_id = str(uuid.uuid4())
@@ -74,19 +74,7 @@ class PlanInsertTests(unittest.TestCase):
                     """,
                     (job_id, owner, json.dumps(["spades"])),
                 )
-        plan_and_insert_job(
-            job_id=job_id,
-            owner=owner,
-            sample="s1",
-            assemblers=["spades"],
-            threads=2,
-            spades_kmers=None,
-            spades_careful=False,
-            input_r1="/r1",
-            input_r2="/r2",
-            output_dir="/out",
-            log_path="/log",
-        )
+                insert_job_steps(cur, job_id, ["spades"])
         with connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(

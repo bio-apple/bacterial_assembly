@@ -21,8 +21,10 @@ class StaticPreviewParityTests(unittest.TestCase):
             self.assertIn(text, preview)
         for text in ("样本编号", "测序平台", "fastp 质控", "QUAST 评估"):
             self.assertIn(text, preview)
-        self.assertIn("按选择顺序串行执行", preview)
-        self.assertIn("按选择顺序串行执行", live)
+        self.assertIn("全局队列", preview)
+        self.assertIn("全局队列", live)
+        self.assertIn("按选择顺序逐个运行", preview)
+        self.assertIn("按选择顺序逐个运行", live)
         self.assertIn("静态预览不会实际上传、校验或入队", preview)
 
     def test_job_preview_contains_live_monitor_sections(self):

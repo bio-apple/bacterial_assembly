@@ -7,6 +7,7 @@
 ## 核心能力
 
 - Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)）
+- Web 用户共享一个全局 FIFO 分析队列：一次只运行一个完整分析任务；完成、失败或确认取消后再启动下一个
 - 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；方法失败互不影响
 - CLI 按所选顺序运行组装方法；Web 将方法作为独立工作项入队，默认单个组装 Worker 逐个执行
 - 资源：工具参数按有效 CPU 与内存预算的 90% 配置（至少 1 线程、1 GiB）；Docker 容器另设资源上限

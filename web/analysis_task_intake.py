@@ -133,12 +133,16 @@ def insert_new_job_catalog(
             platform,
         ),
     )
+    from web.task_scheduler import acquire_scheduler_lock
+
+    with db.cursor() as cur:
+        acquire_scheduler_lock(cur)
     execute(
         db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
         "sample, spades_kmers, spades_careful, input_r1, input_r2, "
-        "output_dir, log_path, sample_id, sequencing_batch_id) "
-        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "output_dir, log_path, sample_id, sequencing_batch_id, created_at) "
+        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, statement_timestamp())",
         (
             job_id,
             owner,
@@ -168,6 +172,10 @@ def insert_new_job_catalog(
             if cursor.rowcount != 1:
                 raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     note_job(db, owner, sample, job_id, "submitted")
+    from web.orchestrator import insert_job_steps
+
+    with db.cursor() as cur:
+        insert_job_steps(cur, job_id, assembler_list)
 
 
 def insert_rerun_job_catalog(
@@ -185,12 +193,16 @@ def insert_rerun_job_catalog(
 
     kept_sample_id = column_value(source_row, "sample_id")
     kept_batch_id = column_value(source_row, "sequencing_batch_id")
+    from web.task_scheduler import acquire_scheduler_lock
+
+    with db.cursor() as cur:
+        acquire_scheduler_lock(cur)
     execute(
         db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
         "sample, spades_kmers, spades_careful, input_r1, input_r2, "
-        "output_dir, log_path, rerun_of, sample_id, sequencing_batch_id) "
-        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "output_dir, log_path, rerun_of, sample_id, sequencing_batch_id, created_at) "
+        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, statement_timestamp())",
         (
             new_id,
             owner,
@@ -209,39 +221,21 @@ def insert_rerun_job_catalog(
             kept_batch_id,
         ),
     )
+    assemblers = json.loads(source_row["assemblers"])
+    if not isinstance(assemblers, list) or not all(isinstance(item, str) for item in assemblers):
+        raise ValueError("analysis task has an invalid assembler plan")
+    from web.orchestrator import insert_job_steps
+
+    with db.cursor() as cur:
+        insert_job_steps(cur, new_id, assemblers)
 
 
-def enqueue_analysis_task(
-    *,
-    job_id: str,
-    owner: str,
-    sample: str,
-    assemblers: list[str],
-    threads: int,
-    spades_kmers: str | None,
-    spades_careful: bool,
-    input_r1: str,
-    input_r2: str,
-    output_dir: str,
-    log_path: str,
-) -> None:
-    """Plan steps and enqueue the first work item. The catalog row must already exist."""
+def enqueue_analysis_task(*, job_id: str) -> None:
+    """Enqueue the already committed first work item."""
     from web.job_submit import compensate_failed_enqueue, enqueue_rq_pipeline
 
     try:
-        enqueue_rq_pipeline(
-            job_id=job_id,
-            owner=owner,
-            sample=sample,
-            assemblers=assemblers,
-            threads=threads,
-            spades_kmers=spades_kmers,
-            spades_careful=spades_careful,
-            input_r1=input_r1,
-            input_r2=input_r2,
-            output_dir=output_dir,
-            log_path=log_path,
-        )
+        enqueue_rq_pipeline(job_id=job_id)
     except Exception:
         compensate_failed_enqueue(job_id)
         raise
@@ -531,19 +525,7 @@ def create_analysis_task(
             except OSError:
                 pass
     try:
-        enqueue_analysis_task(
-            job_id=job_id,
-            owner=owner,
-            sample=sample,
-            assemblers=assembler_list,
-            threads=threads,
-            spades_kmers=kmers_text or None,
-            spades_careful=spades_careful,
-            input_r1=str(input_paths[0]),
-            input_r2=str(input_paths[1]),
-            output_dir=str(dirs["output_dir"]),
-            log_path=str(log_path),
-        )
+        enqueue_analysis_task(job_id=job_id)
     except Exception as error:
         raise AnalysisIntakeError(
             "resource_unavailable",
@@ -629,19 +611,7 @@ def commit_rerun_analysis(
         raise
 
     try:
-        enqueue_analysis_task(
-            job_id=new_id,
-            owner=owner,
-            sample=source_row["sample"],
-            assemblers=assemblers,
-            threads=threads,
-            spades_kmers=source_row["spades_kmers"] or None,
-            spades_careful=bool(source_row["spades_careful"]),
-            input_r1=str(input_r1),
-            input_r2=str(input_r2),
-            output_dir=str(dirs["output_dir"]),
-            log_path=str(dirs["log_path"]),
-        )
+        enqueue_analysis_task(job_id=new_id)
     except Exception as error:
         raise AnalysisIntakeError(
             "resource_unavailable",

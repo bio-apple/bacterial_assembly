@@ -40,7 +40,6 @@ from web.pg import IntegrityError, connection, execute
 from web.job_serialize import serialize_job
 from web.job_submit import compensate_failed_enqueue
 from web.migrate_pg import apply_migrations
-from web.orchestrator import plan_and_insert_job
 
 
 def setUpModule():
@@ -68,7 +67,6 @@ class PgCatalogBase(unittest.TestCase):
         *,
         sample="isolate_1",
         assemblers=("spades", "megahit"),
-        plan=True,
         sample_profile=None,
         batch_label=None,
         platform=None,
@@ -96,20 +94,6 @@ class PgCatalogBase(unittest.TestCase):
                 batch_label=batch_label,
                 platform=platform,
             )
-        if plan:
-            plan_and_insert_job(
-                job_id=job_id,
-                owner=self.owner,
-                sample=sample,
-                assemblers=list(assemblers),
-                threads=2,
-                spades_kmers=None,
-                spades_careful=True,
-                input_r1=str(paths[0]),
-                input_r2=str(paths[1]),
-                output_dir=str(job_dir / "output"),
-                log_path=str(job_dir / "logs" / "job.log"),
-            )
         return job_id
 
     def job_row(self, job_id):
@@ -132,7 +116,7 @@ class PgCatalogBase(unittest.TestCase):
 
 class CatalogIntakeTests(PgCatalogBase):
     def test_intake_creates_sample_batch_job_and_lists_through_pg_execute(self):
-        job_id = self.new_job(plan=False)
+        job_id = self.new_job()
         with connection() as db:
             row = execute(
                 db,
@@ -263,6 +247,56 @@ class CatalogIntakeTests(PgCatalogBase):
             }
         self.assertEqual(statuses, {"consumed"})
 
+    def test_step_plan_failure_rolls_back_job_and_preserves_uploads(self):
+        uploads = []
+        with connection() as db:
+            for role in ("r1", "r2"):
+                upload_id = str(uuid.uuid4())
+                execute(
+                    db,
+                    "INSERT INTO uploads (id, owner, role, filename, size, chunk_size, "
+                    "chunk_count, sha256, status, assembled_path) "
+                    "VALUES (%s, %s, %s, %s, 4, 4, 1, %s, 'completed', %s)",
+                    (upload_id, self.owner, role, role + ".fastq", "b" * 64, "/x/" + role),
+                )
+                uploads.append({"id": upload_id})
+        job_id = str(uuid.uuid4())
+        job_dir = self.root / job_id
+        with mock.patch(
+            "web.orchestrator.insert_job_steps",
+            side_effect=RuntimeError("step plan failed"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "step plan failed"):
+                with connection() as db:
+                    insert_new_job_catalog(
+                        db,
+                        owner=self.owner,
+                        sample="atomic",
+                        job_id=job_id,
+                        assembler_list=["spades"],
+                        threads=1,
+                        kmers_text=None,
+                        spades_careful=False,
+                        input_paths=(job_dir / "R1.fastq", job_dir / "R2.fastq"),
+                        output_dir=job_dir / "output",
+                        log_path=job_dir / "job.log",
+                        original_names=("r1.fastq", "r2.fastq"),
+                        original_sha=("b" * 64, "b" * 64),
+                        claimed=uploads,
+                    )
+
+        self.assertIsNone(self.job_row(job_id))
+        with connection() as db:
+            statuses = {
+                row["status"]
+                for row in execute(
+                    db,
+                    "SELECT status FROM uploads WHERE owner = %s",
+                    (self.owner,),
+                ).fetchall()
+            }
+        self.assertEqual(statuses, {"completed"})
+
     def test_failed_intake_rolls_back_everything(self):
         job_id = str(uuid.uuid4())
         job_dir = self.root / job_id
@@ -292,7 +326,7 @@ class CatalogIntakeTests(PgCatalogBase):
             )
 
     def test_rerun_inherits_sample_and_batch(self):
-        source_id = self.new_job(plan=False)
+        source_id = self.new_job()
         new_id = str(uuid.uuid4())
         with connection() as db:
             source = execute(db, "SELECT * FROM jobs WHERE id = %s", (source_id,)).fetchone()
@@ -311,8 +345,8 @@ class CatalogIntakeTests(PgCatalogBase):
         self.assertEqual(rerun["sample_id"], self.job_row(source_id)["sample_id"])
 
     def test_history_style_queries_run_on_postgres(self):
-        first = self.new_job(sample="alpha_one", plan=False)
-        second = self.new_job(sample="beta_two", plan=False)
+        first = self.new_job(sample="alpha_one")
+        second = self.new_job(sample="beta_two")
         self.set_status(second, "running")
         with connection() as db:
             rows = execute(
@@ -665,7 +699,6 @@ class FlaskPostgresTests(PgCatalogBase):
     def test_job_page_shows_optional_sample_and_batch_text(self):
         job_id = self.new_job(
             sample="PROF01",
-            plan=False,
             sample_profile={
                 "display_name": "一号分离株",
                 "species_name": "大肠杆菌",

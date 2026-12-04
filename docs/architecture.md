@@ -30,6 +30,15 @@ Flask / API
 - PostgreSQL 是唯一业务数据源：Web 与两个 Worker 都从 PostgreSQL 读写账号、样本、上传、任务、步骤和通知；任务列表、上传状态等读模型也直接查询 PostgreSQL。
 - Redis 只承担 RQ 队列和短期协调；文件型分析产物存放在共享数据根，不作为业务记录的第二份真源。
 
+## 全局任务调度
+
+- 所有账号共享一个 FIFO 分析队列；同一时刻至多有一个 Web 分析任务处于运行中。
+- 顺序以任务写入 PostgreSQL 的提交时间为准；同时提交时由数据库串行化入队，并以任务 ID 稳定打破相同时间的并列。
+- 一个任务从 ValidateFastq 开始，直至结果汇总、发布/归档后才释放运行槽。成功、失败或确认取消都会推进队列；取消未能确认停止容器时仍保持 `cancelling`，后续任务不会启动。
+- 新任务的任务记录、初始步骤计划和上传文件消费状态在同一 PostgreSQL 事务中提交；准备失败时整体回滚，已上传文件仍可重试。
+- 更新部署时不强制终止已有运行任务；待已有在途任务结束后，新调度按 FIFO 串行运行。
+- QC 与组装仍由各自 Worker 负责。任务之间不并行；同一任务内部的组装方法并行度仍由组装 Worker 数量决定，默认一个 Worker 时按所选顺序执行。
+
 ## 分析流程
 
 ```text
@@ -41,7 +50,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果，入队顺序仍在 `web/orchestrator`。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果；Web 的跨任务排队与运行槽由 `web/task_scheduler` 管理，单任务步骤依赖仍由 `web/orchestrator` 推进。
 
 ## 工作项
 
@@ -55,7 +64,8 @@ Flask / API
 
 | 职责 | 路径 |
 | --- | --- |
-| 任务入队 | `web/job_submit.submit_analysis_task` |
+| 原子创建任务与步骤计划 | `web/analysis_task_intake.py`、`web/orchestrator.insert_job_steps` |
+| 全局 FIFO 调度 | `web/task_scheduler.py` |
 | 步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
@@ -103,7 +113,7 @@ Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 
 
 ## 资源
 
-CPU 与内存分别按宿主机、cgroup 的有效上限取 90%（至少 1 线程、1 GiB）；Docker 可用内存也纳入预算。CLI 对每个所选方法顺序执行。Web 在 fastp 成功后把各方法分别入队；默认部署运行一个组装 Worker，因此同一任务的方法逐个执行。运行多个组装 Worker 时，不同方法工作项可以并行，但每项使用任务记录的线程数，不按并行数拆分。工具容器的 CPU 配额对应线程数，内存上限为分配值加 1 GiB。
+CPU 与内存分别按宿主机、cgroup 的有效上限取 90%（至少 1 线程、1 GiB）；Docker 可用内存也纳入预算。CLI 对每个所选方法顺序执行。Web 将各方法分别入队，但跨账号一次只调度一个完整分析任务；默认部署运行一个组装 Worker，因此同一任务的方法逐个执行。运行多个组装 Worker 时，同一任务内不同方法工作项可以并行，但每项使用任务记录的线程数，不按并行数拆分。工具容器的 CPU 配额对应线程数，内存上限为分配值加 1 GiB。
 
 ## 数据根
 

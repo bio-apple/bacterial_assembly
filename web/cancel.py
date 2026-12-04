@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from web.pg import connection
 from web.step_store import utc_now
+from web import task_scheduler
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
     """
     with connection() as conn:
         with conn.cursor() as cur:
+            task_scheduler.acquire_scheduler_lock(cur)
             cur.execute(
                 "SELECT status, owner, sample FROM jobs WHERE id = %s FOR UPDATE",
                 (job_id,),
@@ -131,6 +133,8 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
             final = cur.fetchone()
     final_status = final["status"] if final else None
     notice = "cancelled" if final_status == "cancelled" else None
+    if final_status == "cancelled":
+        task_scheduler.start_next_queued_job()
     logger.info("cancel finished job=%s status=%s", job_id, final_status)
     return CancelOutcome(
         final_status, previous, True, True, None, job_owner, sample, notice

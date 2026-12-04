@@ -122,7 +122,7 @@
               <label class="field"><span>测序平台</span><input name="platform" maxlength="200" autocomplete="off"></label>
               <label class="field field-wide"><span>备注</span><input name="notes" maxlength="500" autocomplete="off"></label>
             </div>
-            <p class="resource-policy">所选组装方法按选择顺序串行执行，每种方法尝试使用约 90% 的逻辑 CPU 和物理内存。样本任务仍按提交顺序排队；单个方法失败不阻止其余方法。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。</p>
+            <p class="resource-policy">所有账号共享全局队列：一次只运行一个完整分析任务，按提交顺序依次执行。默认一个组装 Worker，同一任务的方法按选择顺序逐个运行；单个方法失败不阻止其余方法。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。</p>
             <div class="wizard-nav">
               <button type="button" class="button" data-wizard-prev>← 上一步</button>
               <button type="button" class="button button-primary" data-wizard-next>下一步 →</button>
