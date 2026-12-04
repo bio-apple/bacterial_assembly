@@ -134,7 +134,7 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
     final_status = final["status"] if final else None
     notice = "cancelled" if final_status == "cancelled" else None
     if final_status == "cancelled":
-        task_scheduler.start_next_queued_job()
+        task_scheduler.release_run_slot()
     logger.info("cancel finished job=%s status=%s", job_id, final_status)
     return CancelOutcome(
         final_status, previous, True, True, None, job_owner, sample, notice

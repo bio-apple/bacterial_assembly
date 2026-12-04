@@ -36,8 +36,14 @@ def _apply_resource_env(job: dict) -> None:
         job["_memory_gib"] = memory_gib
 
 
+def _reclaim_stale_into_task_flow() -> None:
+    """Apply the same task-level consequences as a normal step failure."""
+    for stale_id in reclaim_stale_running_steps():
+        on_step_finished(stale_id, "failed")
+
+
 def _run_claimed(step_id: str, expected_worker_type: str) -> str:
-    reclaim_stale_running_steps()
+    _reclaim_stale_into_task_flow()
     claimed = claim_step(step_id, worker_id())
     if claimed is None:
         return "skipped"

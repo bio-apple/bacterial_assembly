@@ -64,15 +64,9 @@ class FinalizeStatusTests(unittest.TestCase):
                 conn_ctx.return_value.__enter__.return_value = conn
                 with mock.patch.object(orchestrator, "work_dir_for_job", return_value=work):
                     with mock.patch.object(orchestrator, "_publish_and_archive"):
-                        with mock.patch("web.task_scheduler.start_next_queued_job"):
+                        with mock.patch("web.task_scheduler.finish_job") as finish:
                             orchestrator._finalize_job("j1")
-            update_calls = [
-                call.args
-                for call in cur.execute.call_args_list
-                if "UPDATE jobs" in call.args[0]
-            ]
-            self.assertEqual(len(update_calls), 1)
-            self.assertEqual(update_calls[0][1][0], "partial_success")
+            finish.assert_called_once_with("j1", status="partial_success")
 
 
 class StepReadModelTests(unittest.TestCase):
@@ -178,47 +172,20 @@ class ResourceEnvTests(unittest.TestCase):
 
 
 class JobSubmitTests(unittest.TestCase):
-    def test_enqueue_skipped_without_rq(self):
-        from web import job_submit
-
-        with mock.patch.object(job_submit, "use_rq_pipeline", return_value=False):
-            with mock.patch.object(job_submit, "start_job") as start:
-                used = job_submit.enqueue_rq_pipeline(
-                    job_id="j1",
-                )
-        self.assertFalse(used)
-        start.assert_not_called()
-
     def test_enqueue_starts_prepared_task(self):
-        from web import job_submit
+        from web import analysis_task_intake
 
-        with mock.patch.object(job_submit, "use_rq_pipeline", return_value=True):
-            with mock.patch.object(job_submit, "start_job") as start:
-                used = job_submit.enqueue_rq_pipeline(
-                    job_id="j1",
-                )
-        self.assertTrue(used)
+        with mock.patch("web.task_scheduler.start_job") as start:
+            analysis_task_intake.enqueue_analysis_task(job_id="j1")
         start.assert_called_once_with("j1")
 
-    def test_submit_compensates_on_failure(self):
-        from web import job_submit
+    def test_enqueue_compensates_on_failure(self):
+        from web import analysis_task_intake
 
-        with mock.patch.object(job_submit, "enqueue_rq_pipeline", side_effect=RuntimeError("boom")):
-            with mock.patch.object(job_submit, "compensate_failed_enqueue") as comp:
+        with mock.patch("web.task_scheduler.start_job", side_effect=RuntimeError("boom")):
+            with mock.patch("web.task_scheduler.compensate_failed_enqueue") as comp:
                 with self.assertRaises(RuntimeError):
-                    job_submit.submit_analysis_task(
-                        job_id="j1",
-                        owner="u",
-                        sample="s",
-                        assemblers=["spades"],
-                        threads=2,
-                        spades_kmers=None,
-                        spades_careful=False,
-                        input_r1="//r1",
-                        input_r2="//r2",
-                        output_dir="/out",
-                        log_path="/log",
-                    )
+                    analysis_task_intake.enqueue_analysis_task(job_id="j1")
         comp.assert_called_once_with("j1")
 
 
@@ -275,7 +242,7 @@ class CancelRequestTests(unittest.TestCase):
             {"status": "cancelled"},
         ]
         with mock.patch.object(cancel, "connection", self._fake_connection(order, rows)):
-            with mock.patch("web.task_scheduler.start_next_queued_job") as schedule_next:
+            with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
                 with mock.patch.object(
                     cancel,
                     "_stop_containers",
@@ -300,7 +267,7 @@ class CancelRequestTests(unittest.TestCase):
         rows = [{"status": "running", "owner": "u", "sample": "s1"}]
         factory = self._fake_connection(order, rows)
         with mock.patch.object(cancel, "connection", factory):
-            with mock.patch("web.task_scheduler.start_next_queued_job") as schedule_next:
+            with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
                 with mock.patch.object(cancel, "_stop_containers", return_value=(False, "boom")):
                     outcome = cancel.request_cancel("j1")
         schedule_next.assert_not_called()

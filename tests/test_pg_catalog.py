@@ -263,7 +263,7 @@ class CatalogIntakeTests(PgCatalogBase):
         job_id = str(uuid.uuid4())
         job_dir = self.root / job_id
         with mock.patch(
-            "web.orchestrator.insert_job_steps",
+            "web.task_scheduler.attach_job_plan",
             side_effect=RuntimeError("step plan failed"),
         ):
             with self.assertRaisesRegex(RuntimeError, "step plan failed"):

@@ -50,7 +50,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果；Web 的跨任务排队与运行槽由 `web/task_scheduler` 管理，单任务步骤依赖仍由 `web/orchestrator` 推进。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽；`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖仍由 `web/orchestrator` 推进；工作项入队经 `web/queueing.enqueue_step`。
 
 ## 工作项
 
@@ -64,8 +64,9 @@ Flask / API
 
 | 职责 | 路径 |
 | --- | --- |
-| 原子创建任务与步骤计划 | `web/analysis_task_intake.py`、`web/orchestrator.insert_job_steps` |
-| 全局 FIFO 调度 | `web/task_scheduler.py` |
+| 原子创建任务与目录 | `web/analysis_task_intake.py` |
+| 全局任务排队（准入、步骤计划、终态放槽、入队补偿） | `web/task_scheduler.py` |
+| 入队工作项（PG queued + Redis） | `web/queueing.enqueue_step` |
 | 步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |

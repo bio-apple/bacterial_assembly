@@ -133,10 +133,10 @@ def insert_new_job_catalog(
             platform,
         ),
     )
-    from web.task_scheduler import acquire_scheduler_lock
+    from web import task_scheduler
 
     with db.cursor() as cur:
-        acquire_scheduler_lock(cur)
+        task_scheduler.acquire_scheduler_lock(cur)
     execute(
         db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
@@ -172,10 +172,8 @@ def insert_new_job_catalog(
             if cursor.rowcount != 1:
                 raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     note_job(db, owner, sample, job_id, "submitted")
-    from web.orchestrator import insert_job_steps
-
     with db.cursor() as cur:
-        insert_job_steps(cur, job_id, assembler_list)
+        task_scheduler.attach_job_plan(cur, job_id, assembler_list)
 
 
 def insert_rerun_job_catalog(
@@ -190,13 +188,12 @@ def insert_rerun_job_catalog(
     log_path: Path,
 ) -> None:
     from web.job_serialize import column_value
+    from web import task_scheduler
 
     kept_sample_id = column_value(source_row, "sample_id")
     kept_batch_id = column_value(source_row, "sequencing_batch_id")
-    from web.task_scheduler import acquire_scheduler_lock
-
     with db.cursor() as cur:
-        acquire_scheduler_lock(cur)
+        task_scheduler.acquire_scheduler_lock(cur)
     execute(
         db,
         "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
@@ -224,20 +221,18 @@ def insert_rerun_job_catalog(
     assemblers = json.loads(source_row["assemblers"])
     if not isinstance(assemblers, list) or not all(isinstance(item, str) for item in assemblers):
         raise ValueError("analysis task has an invalid assembler plan")
-    from web.orchestrator import insert_job_steps
-
     with db.cursor() as cur:
-        insert_job_steps(cur, new_id, assemblers)
+        task_scheduler.attach_job_plan(cur, new_id, assemblers)
 
 
 def enqueue_analysis_task(*, job_id: str) -> None:
-    """Enqueue the already committed first work item."""
-    from web.job_submit import compensate_failed_enqueue, enqueue_rq_pipeline
+    """Ask the global FIFO scheduler to admit a prepared analysis task."""
+    from web import task_scheduler
 
     try:
-        enqueue_rq_pipeline(job_id=job_id)
+        task_scheduler.start_job(job_id)
     except Exception:
-        compensate_failed_enqueue(job_id)
+        task_scheduler.compensate_failed_enqueue(job_id)
         raise
 
 

@@ -11,67 +11,13 @@ from web.job_paths import work_dir_for_job
 from web.job_publish import archive_results_dir, publish_work_to_output
 from web.pg import connection
 from web.queueing import enqueue_step
-from web.step_store import new_id, utc_now
+from web.step_store import utc_now
 from web import task_scheduler
+from web.task_scheduler import insert_job_steps
 
 logger = logging.getLogger(__name__)
 
-
-def insert_job_steps(cur, job_id: str, assemblers: list[str]) -> list[str]:
-    """Insert pending steps for a catalog row using the caller's transaction."""
-    step_ids: list[str] = []
-    validatefastq_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'validatefastq', 'validatefastq', 'ValidateFastq', 'pending', 'qc')
-        """,
-        (validatefastq_id, job_id),
-    )
-    step_ids.append(validatefastq_id)
-    fastp_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'fastp', 'fastp', 'fastp', 'pending', 'qc')
-        """,
-        (fastp_id, job_id),
-    )
-    step_ids.append(fastp_id)
-    for method in assemblers:
-        sid = new_id()
-        cur.execute(
-            """
-            INSERT INTO job_steps (
-                id, job_id, step_name, step_type, software, status, worker_type
-            ) VALUES (%s, %s, %s, 'assembly', %s, 'pending', 'assembly')
-            """,
-            (sid, job_id, method, method),
-        )
-        step_ids.append(sid)
-        qid = new_id()
-        cur.execute(
-            """
-            INSERT INTO job_steps (
-                id, job_id, step_name, step_type, software, status, worker_type
-            ) VALUES (%s, %s, %s, 'quast', %s, 'pending', 'qc')
-            """,
-            (qid, job_id, "quast:{}".format(method), method),
-        )
-        step_ids.append(qid)
-    summary_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'summary', 'summary', 'summary', 'pending', 'qc')
-        """,
-        (summary_id, job_id),
-    )
-    step_ids.append(summary_id)
-    return step_ids
+__all__ = ["insert_job_steps", "on_step_finished"]
 
 
 def _steps_by_name(cur, job_id: str) -> dict[str, dict]:
@@ -133,17 +79,7 @@ def on_step_finished(step_id: str, terminal_status: str) -> None:
         return
 
     if step_type == "noop":
-        with connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE jobs
-                    SET status = 'succeeded', completed_at = %s, updated_at = %s
-                    WHERE id = %s AND status = 'running'
-                    """,
-                    (utc_now(), utc_now(), job_id),
-                )
-        task_scheduler.start_next_queued_job()
+        task_scheduler.finish_job(job_id, status="succeeded")
         return
 
 
@@ -204,26 +140,10 @@ def _skip_step(step_id: str, reason: str) -> None:
 
 
 def _fail_job(job_id: str, error: str) -> None:
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE jobs
-                SET status = 'failed', error = %s, completed_at = %s, updated_at = %s
-                WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
-                """,
-                (error, utc_now(), utc_now(), job_id),
-            )
-            cur.execute(
-                """
-                UPDATE job_steps
-                SET status = 'skipped', error = %s, completed_at = %s, updated_at = %s
-                WHERE job_id = %s AND status IN ('pending', 'queued')
-                """,
-                (error, utc_now(), utc_now(), job_id),
-            )
+    task_scheduler.finish_job(
+        job_id, status="failed", error=error, skip_open_steps=True
+    )
     _publish_and_archive(job_id)
-    task_scheduler.start_next_queued_job()
 
 
 def _finalize_job(job_id: str) -> None:
@@ -256,18 +176,8 @@ def _finalize_job(job_id: str) -> None:
             status = "partial_success"
         else:
             status = "succeeded"
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE jobs
-                SET status = %s, completed_at = %s, updated_at = %s, error = NULL
-                WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
-                """,
-                (status, utc_now(), utc_now(), job_id),
-            )
+    task_scheduler.finish_job(job_id, status=status)
     _publish_and_archive(job_id)
-    task_scheduler.start_next_queued_job()
 
 
 def _publish_and_archive(job_id: str) -> None:

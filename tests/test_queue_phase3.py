@@ -83,7 +83,7 @@ class NoopJobTests(unittest.TestCase):
             "worker_type": "qc",
             "status": "running",
         }
-        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=0):
+        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
                 with mock.patch.object(rq_jobs, "heartbeat_job"):
                     with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
@@ -104,7 +104,7 @@ class NoopJobTests(unittest.TestCase):
     def test_claim_none_skips(self):
         from web import rq_jobs
 
-        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=0):
+        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=None):
                 self.assertEqual(rq_jobs.run_assembly_step("s1"), "skipped")
 

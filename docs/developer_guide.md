@@ -10,7 +10,8 @@
 
 | 模块 | 作用 |
 | --- | --- |
-| `web/job_submit.py` | `submit_analysis_task` 入队与失败补偿 |
+| `web/task_scheduler.py` | 全局任务排队：准入、步骤计划、终态放槽、入队补偿 |
+| `web/job_submit.py` | 兼容别名（转发到 intake / scheduler） |
 | `web/cancel.py` | `request_cancel`（PostgreSQL 权威；停容器失败则保持 `cancelling`） |
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发 |
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |

@@ -34,6 +34,7 @@ def queue(name: str):
 
 
 def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
+    """入队工作项: mark the step queued in PostgreSQL and deliver it on Redis/RQ."""
     from web import rq_jobs
     from web.step_store import enqueue_ready
 

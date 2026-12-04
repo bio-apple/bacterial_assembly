@@ -47,9 +47,6 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
     """
     with connection() as conn:
         with conn.cursor() as cur:
-            from web.task_scheduler import acquire_scheduler_lock, may_claim_queued_step
-
-            acquire_scheduler_lock(cur)
             cur.execute(
                 "SELECT * FROM job_steps WHERE id = %s FOR UPDATE",
                 (step_id,),
@@ -77,10 +74,8 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
                     (utc_now(), utc_now(), step_id),
                 )
                 return None
-            if job["status"] == "queued":
-                if not may_claim_queued_step(cur, step, job):
-                    return None
-            elif job["status"] != "running":
+            # Admission is owned by task_scheduler; claim only runs after the slot is held.
+            if job["status"] != "running":
                 return None
             if step["status"] == "succeeded":
                 return None
@@ -113,17 +108,12 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
             cur.execute(
                 """
                 UPDATE jobs
-                SET status = CASE
-                        WHEN status IN ('queued', 'failed') THEN 'running'
-                        ELSE status
-                    END,
-                    started_at = COALESCE(started_at, %s),
-                    updated_at = %s,
+                SET updated_at = %s,
                     heartbeat_at = %s,
                     worker_id = %s
-                WHERE id = %s
+                WHERE id = %s AND status = 'running'
                 """,
-                (now, now, now, worker_id, step["job_id"]),
+                (now, now, worker_id, step["job_id"]),
             )
             return claimed
 
@@ -205,8 +195,8 @@ def job_cancel_requested(job_id: str) -> bool:
     return bool(job["cancel_requested"]) or job["status"] in {"cancelling", "cancelled"}
 
 
-def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> int:
-    """Mark abandoned running steps failed so ADR-0018 infra retry can re-enqueue."""
+def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
+    """Mark abandoned running steps failed; callers apply task-level consequences."""
     try:
         with connection() as conn:
             with conn.cursor() as cur:
@@ -224,9 +214,9 @@ def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> int:
                     (utc_now(), utc_now(), max_age_seconds),
                 )
                 rows = cur.fetchall()
-        return len(rows)
+        return [str(row["id"]) for row in rows]
     except Exception:
-        return 0
+        return []
 
 
 def heartbeat_job(job_id: str, worker_id: str) -> None:
@@ -243,7 +233,7 @@ def heartbeat_job(job_id: str, worker_id: str) -> None:
 
 
 def enqueue_ready(step_id: str) -> dict[str, Any]:
-    """Mark step queued before pushing to Redis."""
+    """Internal helper for queueing.enqueue_step: mark the work item queued in PostgreSQL."""
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
