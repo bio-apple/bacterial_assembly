@@ -24,6 +24,7 @@ from web.job_serialize import (
     parse_positive_int,
     serialize_job,
 )
+from web.machine_task_read import list_machine_active_jobs
 from web.modules import group_enabled_modules
 from web.pg import execute
 from web.platform_admin import is_platform_admin
@@ -117,6 +118,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             username=session["username"],
             csrf_token=csrf_token(),
             modules=current_app.config["ANALYSIS_MODULES"],
+            machine_jobs=list_machine_active_jobs(connection),
             **overview_jobs(session["username"]),
         )
 
@@ -206,3 +208,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
         return jsonify(
             jobs=list_jobs_for_viewer(connection, session["username"], limit=100)
         )
+
+    @bp.get("/api/machine/active-jobs", endpoint="machine_active_jobs")
+    @login_required
+    def machine_active_jobs():
+        return jsonify(jobs=list_machine_active_jobs(connection))

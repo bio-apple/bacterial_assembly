@@ -59,6 +59,41 @@ class StaticPreviewParityTests(unittest.TestCase):
         for label in ("任务目录", "上传·接收中", "上传·分片",
                       "上传·可分析", "临时目录", "报告目录", "归档目录"):
             self.assertIn(label, device)
+        for label in ("重启应用服务", "重启服务", "恢复出厂设置"):
+            self.assertIn(label, device)
+            self.assertIn(label, live_device)
+        self.assertIn('class="button button-primary" disabled>重启服务', device)
+        self.assertIn('class="button button-danger" disabled>恢复出厂设置', device)
+        self.assertNotIn("/admin/services/restart", device)
+        self.assertNotIn("factory_reset", device)
+
+    def test_static_pages_match_admin_only_overview_and_history_sections(self):
+        overview = read_page("overview.html")
+        live_overview = (ROOT / "web" / "templates" / "overview.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("本机运行任务", overview)
+        self.assertIn("本机运行任务", live_overview)
+        self.assertIn("虚构示例行", overview)
+        self.assertIn("user-tag\">admin", overview)
+
+        history = read_page("history.html")
+        live_history = (ROOT / "web" / "templates" / "history.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("所属用户<select name=\"owner\" disabled>", history)
+        self.assertIn("{% if show_owner_filter %}", live_history)
+        self.assertIn("ADMIN SCOPE", history)
+
+        accounts = read_page("accounts.html")
+        self.assertIn("user-tag\">admin", accounts)
+        self.assertIn('type="button" disabled>开通账号', accounts)
+        self.assertIn('data-label="账号"><strong>admin</strong>', accounts)
+        for page in (
+            "overview.html", "modules.html", "history.html", "accounts.html",
+            "device.html", "dashboard.html", "job.html", "report.html", "password.html",
+        ):
+            self.assertIn('class="user-tag">admin</span>', read_page(page))
 
     def test_history_and_login_preview_keep_current_labels(self):
         history = read_page("history.html")

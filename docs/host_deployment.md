@@ -103,6 +103,8 @@ sudo ./deploy/install_host.sh --start
 sudo ./deploy/enable_boot.sh
 ```
 
+`install_host.sh` 还会安装一个 root 所有、无参数的应用服务重启 helper，并只授权服务用户（默认 `bacterial`）调用该 helper。`/device` 上的平台管理员可在没有活动任务时请求重启 Web 与两个 Worker；helper 将请求交给 systemd 异步执行，PostgreSQL、Redis、Docker 和 Nginx 不会被重启。既有部署在启用页面操作前需重新运行安装脚本以安装此 helper 和 sudoers 规则。
+
 管理：
 
 ```bash

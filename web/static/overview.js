@@ -64,3 +64,20 @@
     }
   });
 })();
+
+(() => {
+  const form = document.querySelector("[data-restart-services-form]");
+  const trigger = form?.querySelector("[data-restart-services-trigger]");
+  if (!form || !trigger) return;
+
+  trigger.addEventListener("click", async () => {
+    if (trigger.disabled) return;
+    trigger.disabled = true;
+    try {
+      const accepted = await window.confirmAction?.("重启服务");
+      if (accepted) form.requestSubmit();
+    } finally {
+      trigger.disabled = false;
+    }
+  });
+})();

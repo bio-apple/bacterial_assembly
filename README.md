@@ -2,7 +2,7 @@
 
 当前分析模块是基因组 de novo 组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
 
-项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。预览不能登录、上传或提交。封面仍是项目页入口；任务监控和分析报告可以打开，但不在侧栏里。
+项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是管理员视图的静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。页面仅使用占位内容；主机指标、部署路径、账号和任务数据均不来自真实系统。管理员操作按钮只用于展示布局且已禁用。预览不能登录、上传、提交或访问后端。封面仍是项目页入口；任务监控和分析报告可以打开，但不在侧栏里。
 
 ## 核心能力
 
