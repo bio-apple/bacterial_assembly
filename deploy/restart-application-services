@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 0 ]; then
+  echo "This helper accepts no arguments." >&2
+  exit 2
+fi
+
+exec /usr/bin/systemd-run \
+  --system \
+  --no-block \
+  --collect \
+  --unit=bacterial-application-services-restart \
+  /usr/bin/systemctl restart \
+  bacterial-worker-assembly.service \
+  bacterial-worker-qc.service \
+  bacterial-web.service

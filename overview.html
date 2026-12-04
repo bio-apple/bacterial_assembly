@@ -10,7 +10,7 @@
 </head>
 <body class="workbench">
   <div class="demo-banner" role="note">
-    <span><strong>静态预览</strong> · GitHub Pages 展示界面，无后端、不可上传/提交/轮询</span>
+    <span><strong>静态预览</strong> · 管理员视图演示；数据为占位内容，操作已禁用</span>
     <span><a href="index.html">项目页</a> · <a href="https://github.com/bio-apple/bacterial_assembly">仓库</a></span>
   </div>
   <div class="app-shell">
@@ -35,7 +35,7 @@
     <header class="topbar"><div class="topbar-right">
       <span class="notice-slip"><span class="notice-slip-kicker">实验室通知</span><span class="notice-slip-line">暂无任务动态</span></span>
       <span class="system-state"><i></i> Linux 工作节点</span>
-      <span class="user-tag">demo</span>
+      <span class="user-tag">admin</span>
       <a class="text-button text-button-link" href="password.html">修改密码</a>
       <a class="text-button" href="login.html">退出</a>
     </div></header>
@@ -61,6 +61,20 @@
     <a class="stat-card is-success" href="history.html"><span>已完成</span><strong>—</strong></a>
     <a class="stat-card is-warn" href="history.html"><span>部分完成</span><strong>—</strong></a>
     <a class="stat-card is-danger" href="history.html"><span>失败</span><strong>—</strong></a>
+  </section>
+  <section class="overview-panel" aria-labelledby="machine-jobs-title">
+    <div class="panel-heading"><div><p class="eyebrow">MACHINE QUEUE</p><h2 id="machine-jobs-title">本机运行任务</h2></div><span class="overview-more">当前活动任务</span></div>
+    <p class="history-filter-note">以下为虚构示例行，不代表真实主机任务；静态预览不连接共享任务队列。</p>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead><tr><th scope="col">任务</th><th scope="col">发起账号</th><th scope="col">状态</th><th scope="col">排队时间</th><th scope="col">开始时间</th><th scope="col">进度</th></tr></thead>
+        <tbody>
+          <tr><td>分析任务</td><td>lab-user-01</td><td>排队中</td><td>示例时间</td><td>—</td><td>0/8 步（0%）</td></tr>
+          <tr><td>分析任务</td><td>lab-user-02</td><td>分析中</td><td>示例时间</td><td>示例时间</td><td>3/8 步（38%）</td></tr>
+          <tr><td>分析任务</td><td>lab-user-03</td><td>取消中</td><td>示例时间</td><td>示例时间</td><td>2/8 步（25%）</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
   <section class="overview-panel" aria-labelledby="recent-title">
     <div class="panel-heading"><div><p class="eyebrow">RECENT RUNS</p><h2 id="recent-title">最近分析</h2></div><a class="overview-more" href="history.html">任务列表 →</a></div>

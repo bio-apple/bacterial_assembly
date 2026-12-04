@@ -21,6 +21,11 @@ from web.account_delete import AccountDeleteBlocked, delete_account
 from web.factory_reset import FactoryResetBlocked, reset_user_data
 from web.pg import DatabaseError, IntegrityError, UniqueViolation
 from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
+from web.service_restart import (
+    ServiceRestartError,
+    has_active_jobs,
+    request_service_restart,
+)
 from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
 from web.users_store import (
     create_account,
@@ -35,6 +40,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
     login_required = hooks.login_required
     require_csrf = hooks.require_csrf
     csrf_token = hooks.csrf_token
+    connection = hooks.connection
 
     def platform_admin_required(view):
         @wraps(view)
@@ -239,4 +245,35 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return redirect(url_for("device_info"))
         current_app.logger.warning("Factory reset requested by platform admin")
         flash("已恢复出厂设置：用户账号、样本、上传、任务记录及分析文件已清除；平台管理员账号和部署配置已保留。")
+        return redirect(url_for("device_info"))
+
+    @bp.post("/admin/services/restart", endpoint="restart_application_services")
+    @platform_admin_required
+    def restart_application_services():
+        require_csrf()
+        try:
+            if has_active_jobs(connection):
+                current_app.logger.warning(
+                    "Application service restart blocked because active jobs exist"
+                )
+                flash("当前存在排队中、分析中或取消中的任务，服务未重启。")
+                return redirect(url_for("device_info"))
+        except (DatabaseError, RuntimeError):
+            current_app.logger.exception(
+                "Could not check active jobs before service restart"
+            )
+            flash("无法确认活动任务状态，未执行服务重启。")
+            return redirect(url_for("device_info"))
+        try:
+            request_service_restart()
+        except ServiceRestartError:
+            current_app.logger.exception(
+                "Application service restart request failed"
+            )
+            flash("服务重启请求未能提交，请联系系统维护者检查服务授权。")
+            return redirect(url_for("device_info"))
+        current_app.logger.warning(
+            "Application service restart scheduled by platform admin"
+        )
+        flash("已提交重启请求：Web 与两个 Worker 服务将重新启动。")
         return redirect(url_for("device_info"))

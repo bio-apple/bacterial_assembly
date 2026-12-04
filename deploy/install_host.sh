@@ -265,6 +265,30 @@ install_units() {
   systemctl daemon-reload
 }
 
+install_restart_helper() {
+  local helper="/usr/local/sbin/bacterial-restart-application-services"
+  local sudoers="/etc/sudoers.d/bacterial-restart-application-services"
+  local sudoers_tmp
+
+  install -d -o root -g root -m 0755 /usr/local/sbin
+  install -d -o root -g root -m 0750 /etc/sudoers.d
+  install -o root -g root -m 0755 \
+    "${DEPLOY}/restart-application-services" "$helper"
+
+  sudoers_tmp=$(mktemp)
+  printf '%s ALL=(root) NOPASSWD: %s ""\n' "$SERVICE_USER" "$helper" >"$sudoers_tmp"
+  chown root:root "$sudoers_tmp"
+  chmod 0440 "$sudoers_tmp"
+  if ! visudo -cf "$sudoers_tmp" >/dev/null; then
+    rm -f "$sudoers_tmp"
+    die "invalid sudoers rule for the application service restart helper"
+  fi
+  install -o root -g root -m 0440 "$sudoers_tmp" "$sudoers"
+  rm -f "$sudoers_tmp"
+  visudo -c >/dev/null
+  info "Installed restricted application service restart helper"
+}
+
 install_nginx() {
   local dest="/etc/nginx/conf.d/bacterial-assembly.conf"
   if [[ -f "$dest" ]]; then
@@ -296,6 +320,7 @@ maybe_start() {
 
 main() {
   require_root
+  [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "invalid ASSEMBLY_SERVICE_USER"
   check_linux
   if [[ "$INSTALL_DEPS" -eq 1 ]]; then
     install_deps
@@ -313,6 +338,7 @@ main() {
   ensure_users_file
   run_migrate
   install_units
+  install_restart_helper
   enable_boot_units
   install_nginx
   maybe_start
