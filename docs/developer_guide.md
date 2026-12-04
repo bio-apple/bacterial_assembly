@@ -10,8 +10,11 @@
 
 | 模块 | 作用 |
 | --- | --- |
-| `web/task_scheduler.py` | 全局任务排队：准入、步骤计划、终态放槽、入队补偿 |
-| `web/job_recovery.py` | 断点续跑：启动时取消收尾、工作项整项重做、重新投递（单进程抢锁） |
+| `web/task_scheduler.py` | 全局任务排队：准入、步骤计划、终态放槽；另有投递补偿 |
+| `web/job_recovery.py` | 断点续跑编排：取消收尾 → 整项重做 → 投递 → 推进 FIFO（单进程抢锁） |
+| `web/step_store.py` | 工作项状态机：领取、可投递、续跑重置、超时遗弃 |
+| `web/queueing.py` | 工作项投递门面 |
+| `web/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_submit.py` | 兼容别名（转发到 intake / scheduler） |
 | `web/cancel.py` | `request_cancel`（PostgreSQL 权威；停容器失败则保持 `cancelling`） |

@@ -13,11 +13,10 @@ from web.pg import connection
 from web.queueing import enqueue_step
 from web.step_store import utc_now
 from web import task_scheduler
-from web.task_scheduler import insert_job_steps
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["insert_job_steps", "on_step_finished"]
+__all__ = ["on_step_finished"]
 
 
 def _steps_by_name(cur, job_id: str) -> dict[str, dict]:

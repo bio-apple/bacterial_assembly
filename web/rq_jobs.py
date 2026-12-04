@@ -9,12 +9,12 @@ from scripts.resource_budget import read_runtime_limits
 from web.orchestrator import on_step_finished
 from web import step_runners
 from web.step_store import (
+    abandon_timeout_running_steps,
     claim_step,
     finish_step,
     heartbeat_job,
     is_infra_error,
     job_cancel_requested,
-    reclaim_stale_running_steps,
 )
 
 
@@ -36,14 +36,19 @@ def _apply_resource_env(job: dict) -> None:
         job["_memory_gib"] = memory_gib
 
 
-def _reclaim_stale_into_task_flow() -> None:
-    """Timeout reclaim → failed (not断点续跑; see web.job_recovery)."""
-    for stale_id in reclaim_stale_running_steps():
+def _abandon_timeout_into_task_flow() -> None:
+    """Timeout abandon → failed (not断点续跑; see web.job_recovery)."""
+    for stale_id in abandon_timeout_running_steps():
         on_step_finished(stale_id, "failed")
 
 
+def _reclaim_stale_into_task_flow() -> None:
+    """Alias for ``_abandon_timeout_into_task_flow``."""
+    _abandon_timeout_into_task_flow()
+
+
 def _run_claimed(step_id: str, expected_worker_type: str) -> str:
-    _reclaim_stale_into_task_flow()
+    _abandon_timeout_into_task_flow()
     claimed = claim_step(step_id, worker_id())
     if claimed is None:
         return "skipped"

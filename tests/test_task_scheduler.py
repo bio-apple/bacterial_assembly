@@ -8,7 +8,9 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
+            # admit_next: cancelling check None, running check None, oldest job, first step
             cur.fetchone.side_effect = [
+                None,
                 None,
                 {"id": "job-oldest"},
                 {"id": "step-first", "worker_type": "qc", "status": "pending"},
@@ -16,7 +18,8 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             cur.fetchall.return_value = []
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                active = task_scheduler.start_next_queued_job()
+                with mock.patch.object(task_scheduler, "mark_deliverable_on_cursor"):
+                    active = task_scheduler.admit_next_queued_job()
 
         self.assertEqual(active, "job-oldest")
         enqueue.assert_called_once_with("step-first", "qc")
@@ -39,21 +42,19 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             ]
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                active = task_scheduler.start_next_queued_job()
+                task_scheduler.ensure_active_deliveries()
 
-        self.assertIsNone(active)
         enqueue.assert_called_once_with("step-queued", "assembly")
 
-    def test_does_not_activate_when_task_is_already_running_without_queued_steps(self):
+    def test_admit_skips_when_task_is_already_running(self):
         from web import task_scheduler
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
-            cur.fetchone.return_value = None
-            cur.fetchall.side_effect = [[{"id": "active-job"}], []]
+            cur.fetchone.side_effect = [None, {"id": "active-job"}]
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                active = task_scheduler.start_next_queued_job()
+                active = task_scheduler.admit_next_queued_job()
 
         self.assertIsNone(active)
         enqueue.assert_not_called()
@@ -66,10 +67,22 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             cur.fetchone.return_value = {"id": "cancelling-job"}
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                active = task_scheduler.start_next_queued_job()
+                active = task_scheduler.admit_next_queued_job()
 
         self.assertIsNone(active)
         enqueue.assert_not_called()
+
+    def test_release_run_slot_ensures_then_admits(self):
+        from web import task_scheduler
+
+        with mock.patch.object(task_scheduler, "ensure_active_deliveries") as ensure:
+            with mock.patch.object(
+                task_scheduler, "admit_next_queued_job", return_value="job-2"
+            ) as admit:
+                active = task_scheduler.release_run_slot()
+        ensure.assert_called_once_with()
+        admit.assert_called_once_with(raise_for_job_id=None)
+        self.assertEqual(active, "job-2")
 
     def test_finish_job_writes_terminal_status_then_releases_slot(self):
         from web import task_scheduler
@@ -167,14 +180,14 @@ class QueuedStepClaimTests(unittest.TestCase):
 
 
 class StaleReclaimTests(unittest.TestCase):
-    def test_reclaim_feeds_task_level_failure(self):
+    def test_abandon_timeout_feeds_task_level_failure(self):
         from web import rq_jobs
 
         with mock.patch.object(
-            rq_jobs, "reclaim_stale_running_steps", return_value=["step-stale"]
+            rq_jobs, "abandon_timeout_running_steps", return_value=["step-stale"]
         ):
             with mock.patch.object(rq_jobs, "on_step_finished") as finished:
-                rq_jobs._reclaim_stale_into_task_flow()
+                rq_jobs._abandon_timeout_into_task_flow()
         finished.assert_called_once_with("step-stale", "failed")
 
 

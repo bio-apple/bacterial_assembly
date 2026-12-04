@@ -58,7 +58,7 @@ class PlanInsertTests(unittest.TestCase):
         apply_migrations()
 
     def test_plan_inserts_validatefastq_before_fastp(self):
-        from web.orchestrator import insert_job_steps
+        from web.task_scheduler import insert_job_steps
         from web.pg import connection
 
         job_id = str(uuid.uuid4())

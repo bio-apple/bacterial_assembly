@@ -195,11 +195,11 @@ def job_cancel_requested(job_id: str) -> bool:
     return bool(job["cancel_requested"]) or job["status"] in {"cancelling", "cancelled"}
 
 
-def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
-    """Mark abandoned running steps failed (timeout while a worker holds them).
+def abandon_timeout_running_steps(max_age_seconds: int = 7200) -> list[str]:
+    """Timeout abandon: mark stale running work items failed (consumes retry budget).
 
-    This is not断点续跑: startup resume lives in ``web.job_recovery`` and resets
-    interrupted steps to queued without consuming failure-retry budget.
+    Distinct from断点续跑 ``resume_reset_interrupted_step``, which returns interrupted
+    work items to queued without consuming failure-retry budget.
     """
     try:
         with connection() as conn:
@@ -223,6 +223,11 @@ def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
         return []
 
 
+def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
+    """Alias for ``abandon_timeout_running_steps``."""
+    return abandon_timeout_running_steps(max_age_seconds=max_age_seconds)
+
+
 def heartbeat_job(job_id: str, worker_id: str) -> None:
     with connection() as conn:
         with conn.cursor() as cur:
@@ -236,26 +241,57 @@ def heartbeat_job(job_id: str, worker_id: str) -> None:
             )
 
 
-def enqueue_ready(step_id: str) -> dict[str, Any]:
-    """Internal helper for queueing.enqueue_step: mark the work item queued in PostgreSQL."""
+def mark_deliverable_on_cursor(cur, step_id: str) -> dict[str, Any] | None:
+    """Mark pending/failed → queued on the caller's cursor. Returns row if updated."""
+    cur.execute(
+        """
+        UPDATE job_steps
+        SET status = 'queued', updated_at = %s
+        WHERE id = %s AND status IN ('pending', 'failed')
+        RETURNING *
+        """,
+        (utc_now(), step_id),
+    )
+    return cur.fetchone()
+
+
+def mark_deliverable(step_id: str) -> dict[str, Any]:
+    """Make a work item deliverable in PostgreSQL (pending/failed → queued)."""
     with connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE job_steps
-                SET status = 'queued', updated_at = %s
-                WHERE id = %s AND status IN ('pending', 'failed')
-                RETURNING *
-                """,
-                (utc_now(), step_id),
-            )
+            step = mark_deliverable_on_cursor(cur, step_id)
+            if step is not None:
+                return step
+            cur.execute("SELECT * FROM job_steps WHERE id = %s", (step_id,))
             step = cur.fetchone()
             if step is None:
-                cur.execute("SELECT * FROM job_steps WHERE id = %s", (step_id,))
-                step = cur.fetchone()
-                if step is None:
-                    raise RuntimeError("unknown step_id {}".format(step_id))
+                raise RuntimeError("unknown step_id {}".format(step_id))
             return step
+
+
+def enqueue_ready(step_id: str) -> dict[str, Any]:
+    """Alias for ``mark_deliverable``."""
+    return mark_deliverable(step_id)
+
+
+def resume_reset_interrupted_step(cur, step_id: str) -> dict[str, Any] | None:
+    """断点续跑: running → queued and refund one attempt (not a failure)."""
+    cur.execute(
+        """
+        UPDATE job_steps
+        SET status = 'queued',
+            attempt = GREATEST(attempt - 1, 0),
+            error = NULL,
+            exit_code = NULL,
+            container_id = NULL,
+            completed_at = NULL,
+            updated_at = %s
+        WHERE id = %s AND status = 'running'
+        RETURNING *
+        """,
+        (utc_now(), step_id),
+    )
+    return cur.fetchone()
 
 
 def create_demo_job_with_noop(*, owner: str = "demo") -> tuple[str, str]:

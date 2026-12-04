@@ -40,11 +40,11 @@ class RecoveryFlowTests(unittest.TestCase):
         from web import job_recovery
 
         with mock.patch.object(job_recovery, "_try_begin_recovery_leadership", return_value=None):
-            with mock.patch.object(job_recovery, "release_run_slot") as release:
+            with mock.patch.object(job_recovery, "_advance_queue_after_recovery") as advance:
                 with mock.patch.object(job_recovery, "_finish_cancelling_jobs") as finish:
                     summary = job_recovery.recover_interrupted_analysis()
         self.assertTrue(summary["skipped"])
-        release.assert_called_once_with()
+        advance.assert_called_once_with()
         finish.assert_not_called()
 
     def test_recovery_order_cancel_then_redo_then_release(self):
@@ -117,7 +117,7 @@ class RecoveryFlowTests(unittest.TestCase):
                                         ):
                                             with mock.patch.object(
                                                 job_recovery,
-                                                "_reset_interrupted_step",
+                                                "resume_reset_interrupted_step",
                                                 return_value=reset_step,
                                             ):
                                                 with mock.patch.object(
@@ -128,7 +128,7 @@ class RecoveryFlowTests(unittest.TestCase):
                                                     ):
                                                         with mock.patch.object(
                                                             job_recovery,
-                                                            "release_run_slot",
+                                                            "_advance_queue_after_recovery",
                                                             side_effect=release,
                                                         ):
                                                             summary = (
@@ -153,11 +153,11 @@ class RecoveryFlowTests(unittest.TestCase):
         self.assertEqual(summary["resumed_jobs"], ["job-1"])
 
     def test_reset_sql_decrements_attempt_without_marking_failed(self):
-        from web.job_recovery import _reset_interrupted_step
+        from web.step_store import resume_reset_interrupted_step
 
         cur = mock.MagicMock()
         cur.fetchone.return_value = {"id": "step-1", "attempt": 1, "status": "queued"}
-        row = _reset_interrupted_step(cur, "step-1")
+        row = resume_reset_interrupted_step(cur, "step-1")
         self.assertEqual(row["status"], "queued")
         sql = cur.execute.call_args.args[0]
         self.assertIn("GREATEST(attempt - 1, 0)", sql)

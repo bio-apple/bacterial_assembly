@@ -1,4 +1,4 @@
-"""断点续跑: recover analysis tasks after application-service interruption."""
+"""断点续跑: orchestrate recovery after application-service interruption."""
 
 from __future__ import annotations
 
@@ -7,8 +7,12 @@ import logging
 from web.notices import note_job
 from web.pg import connect, connection
 from web.queueing import enqueue_step
-from web.step_store import utc_now
-from web.task_scheduler import acquire_scheduler_lock, release_run_slot
+from web.step_store import resume_reset_interrupted_step
+from web.task_scheduler import (
+    acquire_scheduler_lock,
+    admit_next_queued_job,
+    ensure_active_deliveries,
+)
 from web.work_item_layout import clear_work_item_outputs
 
 logger = logging.getLogger(__name__)
@@ -103,26 +107,6 @@ def _list_interrupted_running_steps(cur) -> list[dict]:
     return list(cur.fetchall())
 
 
-def _reset_interrupted_step(cur, step_id: str) -> dict | None:
-    now = utc_now()
-    cur.execute(
-        """
-        UPDATE job_steps
-        SET status = 'queued',
-            attempt = GREATEST(attempt - 1, 0),
-            error = NULL,
-            exit_code = NULL,
-            container_id = NULL,
-            completed_at = NULL,
-            updated_at = %s
-        WHERE id = %s AND status = 'running'
-        RETURNING *
-        """,
-        (now, step_id),
-    )
-    return cur.fetchone()
-
-
 def _load_job(cur, job_id: str) -> dict | None:
     cur.execute("SELECT * FROM jobs WHERE id = %s", (job_id,))
     return cur.fetchone()
@@ -133,13 +117,18 @@ def _note_resumed(job: dict) -> None:
         note_job(conn, str(job["owner"]), str(job.get("sample") or ""), str(job["id"]), "resumed")
 
 
+def _advance_queue_after_recovery() -> None:
+    ensure_active_deliveries()
+    admit_next_queued_job()
+
+
 def recover_interrupted_analysis() -> dict:
     """
     Startup断点续跑: finish cancelling jobs, redo interrupted running work items,
     then advance the global FIFO queue.
 
     Only one process runs the strategy (advisory lock). Others skip and only
-    call release_run_slot so queued delivery can still catch up.
+    ensure deliveries / admit so queued work can still catch up.
     """
     empty = {
         "cancelled": [],
@@ -149,7 +138,7 @@ def recover_interrupted_analysis() -> dict:
     }
     leader = _try_begin_recovery_leadership()
     if leader is None:
-        release_run_slot()
+        _advance_queue_after_recovery()
         empty["skipped"] = True
         return empty
 
@@ -181,7 +170,7 @@ def recover_interrupted_analysis() -> dict:
                     if job is None:
                         continue
                     clear_work_item_outputs(job, step)
-                    reset = _reset_interrupted_step(cur, str(step["id"]))
+                    reset = resume_reset_interrupted_step(cur, str(step["id"]))
                     if reset is not None:
                         reset_steps.append(reset)
 
@@ -205,7 +194,7 @@ def recover_interrupted_analysis() -> dict:
             except Exception:
                 logger.exception("Could not record resume notice for job %s", job_id)
 
-        release_run_slot()
+        _advance_queue_after_recovery()
         return summary
     finally:
         _end_recovery_leadership(leader)

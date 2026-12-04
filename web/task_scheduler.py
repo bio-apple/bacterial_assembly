@@ -1,4 +1,4 @@
-"""全局任务排队: one deep module for admission, terminal slot release, and enqueue compensate."""
+"""全局任务排队: admission, terminal slot release; 工作项投递补偿 is separate."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ import logging
 
 from web.pg import connection
 from web.queueing import enqueue_step
-from web.step_store import new_id, utc_now
+from web.step_store import mark_deliverable_on_cursor, new_id, utc_now
 
 logger = logging.getLogger(__name__)
+
 
 def acquire_scheduler_lock(cur) -> None:
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('analysis-task-fifo', 0))")
@@ -128,12 +129,7 @@ def compensate_failed_enqueue(
 
 
 def start_job(job_id: str) -> None:
-    start_next_queued_job(raise_for_job_id=job_id)
-
-
-def release_run_slot() -> str | None:
-    """Admit the next queued analysis task after a terminal status frees the slot."""
-    return start_next_queued_job()
+    release_run_slot(raise_for_job_id=job_id)
 
 
 def _queued_steps_awaiting_delivery(cur, job_id: str) -> list[dict]:
@@ -173,13 +169,8 @@ def _admit_oldest_queued(cur) -> tuple[str | None, list[dict]]:
     if first_step is None or first_step["status"] not in {"pending", "queued"}:
         return None, []
     now = utc_now()
-    cur.execute(
-        """
-        UPDATE job_steps SET status = 'queued', updated_at = %s
-        WHERE id = %s AND status = 'pending'
-        """,
-        (now, first_step["id"]),
-    )
+    if first_step["status"] == "pending":
+        mark_deliverable_on_cursor(cur, str(first_step["id"]))
     cur.execute(
         """
         UPDATE jobs
@@ -193,31 +184,17 @@ def _admit_oldest_queued(cur) -> tuple[str | None, list[dict]]:
     return str(queued["id"]), [first_step]
 
 
-def start_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
-    """Admit the oldest queued task, or redeliver queued steps for the active task."""
-    next_job_id = None
-    steps_to_enqueue: list[dict] = []
-    with connection() as conn:
-        with conn.cursor() as cur:
-            acquire_scheduler_lock(cur)
-            cur.execute("SELECT id FROM jobs WHERE status = 'cancelling' LIMIT 1")
-            if cur.fetchone() is not None:
-                return None
-            cur.execute("SELECT id FROM jobs WHERE status = 'running' ORDER BY created_at, id")
-            active_jobs = cur.fetchall()
-            if active_jobs:
-                for active in active_jobs:
-                    steps_to_enqueue.extend(
-                        _queued_steps_awaiting_delivery(cur, str(active["id"]))
-                    )
-            else:
-                next_job_id, steps_to_enqueue = _admit_oldest_queued(cur)
-
-    for step in steps_to_enqueue:
+def _enqueue_steps(
+    steps: list[dict],
+    *,
+    raise_for_job_id: str | None = None,
+    admitted_job_id: str | None = None,
+) -> None:
+    for step in steps:
         try:
             enqueue_step(str(step["id"]), str(step["worker_type"]))
         except Exception:
-            if next_job_id is not None:
+            if admitted_job_id is not None:
                 with connection() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
@@ -230,10 +207,59 @@ def start_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
                                 WHERE job_id = %s AND status = 'running'
                               )
                             """,
-                            (utc_now(), next_job_id, next_job_id),
+                            (utc_now(), admitted_job_id, admitted_job_id),
                         )
-            if next_job_id is not None and next_job_id == raise_for_job_id:
+            if admitted_job_id is not None and admitted_job_id == raise_for_job_id:
                 raise
             logger.exception("Could not enqueue queued analysis step %s", step["id"])
-            return None
+            return
+
+
+def ensure_active_deliveries() -> None:
+    """工作项投递补偿: redeliver queued steps for running analysis tasks."""
+    steps_to_enqueue: list[dict] = []
+    with connection() as conn:
+        with conn.cursor() as cur:
+            acquire_scheduler_lock(cur)
+            cur.execute("SELECT id FROM jobs WHERE status = 'cancelling' LIMIT 1")
+            if cur.fetchone() is not None:
+                return
+            cur.execute("SELECT id FROM jobs WHERE status = 'running' ORDER BY created_at, id")
+            for active in cur.fetchall():
+                steps_to_enqueue.extend(
+                    _queued_steps_awaiting_delivery(cur, str(active["id"]))
+                )
+    _enqueue_steps(steps_to_enqueue)
+
+
+def admit_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
+    """全局任务排队准入: admit the oldest queued task when no task is running."""
+    next_job_id = None
+    steps_to_enqueue: list[dict] = []
+    with connection() as conn:
+        with conn.cursor() as cur:
+            acquire_scheduler_lock(cur)
+            cur.execute("SELECT id FROM jobs WHERE status = 'cancelling' LIMIT 1")
+            if cur.fetchone() is not None:
+                return None
+            cur.execute("SELECT id FROM jobs WHERE status = 'running' LIMIT 1")
+            if cur.fetchone() is not None:
+                return None
+            next_job_id, steps_to_enqueue = _admit_oldest_queued(cur)
+    _enqueue_steps(
+        steps_to_enqueue,
+        raise_for_job_id=raise_for_job_id,
+        admitted_job_id=next_job_id,
+    )
     return next_job_id
+
+
+def release_run_slot(*, raise_for_job_id: str | None = None) -> str | None:
+    """Compensate active deliveries, then admit the next queued analysis task."""
+    ensure_active_deliveries()
+    return admit_next_queued_job(raise_for_job_id=raise_for_job_id)
+
+
+def start_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
+    """Alias for ``release_run_slot`` (admit + delivery compensate)."""
+    return release_run_slot(raise_for_job_id=raise_for_job_id)

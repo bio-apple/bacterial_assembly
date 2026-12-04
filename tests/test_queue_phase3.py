@@ -27,14 +27,14 @@ class InfraErrorTests(unittest.TestCase):
 
 class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_routes_qc_and_assembly(self):
-        from web import queueing
+        from web import queueing, rq_adapter
         import web.rq_jobs as rq_jobs
 
         with mock.patch(
-            "web.step_store.enqueue_ready",
-            return_value={"attempt": 2, "step_name": "noop"},
+            "web.queueing.mark_deliverable",
+            return_value={"attempt": 2, "step_name": "noop", "status": "queued"},
         ):
-            with mock.patch.object(queueing, "queue") as queue_factory:
+            with mock.patch.object(rq_adapter, "queue") as queue_factory:
                 fake_q = mock.Mock()
                 fake_q.fetch_job.return_value = None
                 queue_factory.return_value = fake_q
@@ -47,6 +47,7 @@ class QueueRoutingTests(unittest.TestCase):
 
                 queue_factory.reset_mock()
                 fake_q.reset_mock()
+                fake_q.fetch_job.return_value = None
                 queueing.enqueue_step("step-2", "assembly")
                 queue_factory.assert_called_with("assembly")
                 self.assertIs(
@@ -56,17 +57,17 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_replaces_finished_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import queueing
+        from web import queueing, rq_adapter
 
         finished = mock.Mock()
         finished.get_status.return_value = SimpleNamespace(value="finished")
         with mock.patch(
-            "web.step_store.enqueue_ready",
+            "web.queueing.mark_deliverable",
             return_value={"attempt": 1, "step_name": "fastp", "status": "queued"},
         ):
-            with mock.patch.object(queueing, "queue") as queue_factory:
+            with mock.patch.object(rq_adapter, "queue") as queue_factory:
                 fake_q = mock.Mock()
-                fake_q.fetch_job.side_effect = [finished, None]
+                fake_q.fetch_job.return_value = finished
                 queue_factory.return_value = fake_q
                 queueing.enqueue_step("step-1", "qc")
         finished.delete.assert_called_once_with(remove_from_queue=True)
@@ -75,20 +76,20 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_replaces_orphan_started_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import queueing
+        from web import queueing, rq_adapter
 
         started = mock.Mock()
         started.id = "step-step-1-0"
         started.worker_name = "assembly-1"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.step_store.enqueue_ready",
+            "web.queueing.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(
-                queueing, "started_delivery_holder_alive", return_value=False
+                rq_adapter, "started_delivery_holder_alive", return_value=False
             ):
-                with mock.patch.object(queueing, "queue") as queue_factory:
+                with mock.patch.object(rq_adapter, "queue") as queue_factory:
                     fake_q = mock.Mock()
                     fake_q.fetch_job.return_value = started
                     queue_factory.return_value = fake_q
@@ -99,19 +100,19 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_keeps_started_when_holder_alive(self):
         from types import SimpleNamespace
 
-        from web import queueing
+        from web import queueing, rq_adapter
 
         started = mock.Mock()
         started.worker_name = "assembly-999"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.step_store.enqueue_ready",
+            "web.queueing.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(
-                queueing, "started_delivery_holder_alive", return_value=True
+                rq_adapter, "started_delivery_holder_alive", return_value=True
             ):
-                with mock.patch.object(queueing, "queue") as queue_factory:
+                with mock.patch.object(rq_adapter, "queue") as queue_factory:
                     fake_q = mock.Mock()
                     fake_q.fetch_job.return_value = started
                     queue_factory.return_value = fake_q
@@ -123,12 +124,12 @@ class QueueRoutingTests(unittest.TestCase):
     def test_started_holder_alive_uses_worker_pid(self):
         from types import SimpleNamespace
 
-        from web import queueing
+        from web import rq_adapter
 
         job = SimpleNamespace(worker_name="assembly-{}".format(os.getpid()), last_heartbeat=None)
-        self.assertTrue(queueing.started_delivery_holder_alive(job))
+        self.assertTrue(rq_adapter.started_delivery_holder_alive(job))
         job.worker_name = "assembly-2147483646"
-        self.assertFalse(queueing.started_delivery_holder_alive(job))
+        self.assertFalse(rq_adapter.started_delivery_holder_alive(job))
 
 
 class NoopJobTests(unittest.TestCase):
@@ -142,7 +143,7 @@ class NoopJobTests(unittest.TestCase):
             "worker_type": "qc",
             "status": "running",
         }
-        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=[]):
+        with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
                 with mock.patch.object(rq_jobs, "heartbeat_job"):
                     with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
@@ -163,7 +164,7 @@ class NoopJobTests(unittest.TestCase):
     def test_claim_none_skips(self):
         from web import rq_jobs
 
-        with mock.patch.object(rq_jobs, "reclaim_stale_running_steps", return_value=[]):
+        with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=None):
                 self.assertEqual(rq_jobs.run_assembly_step("s1"), "skipped")
 

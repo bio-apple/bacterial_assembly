@@ -37,8 +37,8 @@ Flask / API
 - 一个任务从 ValidateFastq 开始，直至结果汇总、发布/归档后才释放运行槽。成功、失败或确认取消都会推进队列；取消未能确认停止容器时仍保持 `cancelling`，后续任务不会启动。
 - 新任务的任务记录、初始步骤计划和上传文件消费状态在同一 PostgreSQL 事务中提交；准备失败时整体回滚，已上传文件仍可重试。
 - 更新部署或应用服务重启可不终止已有运行任务；启动时按断点续跑恢复（见 `web/job_recovery.py`）。
-- 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做并重新投递 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
-- **断点续跑**（`web/job_recovery.py`）与 **stale reclaim**（领取前把超时仍为 running 的工作项标失败）是两条路径：前者服务中断后续跑且不占用失败重试额度；后者处理遗弃超时。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可推进 FIFO 投递。
+- 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做并重新投递 → 投递补偿 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
+- **断点续跑**（`resume_reset_interrupted_step` + `web/job_recovery` 编排）与 **超时遗弃**（`abandon_timeout_running_steps`）是两条路径：前者服务中断后续跑且不占用失败重试额度；后者处理遗弃超时并标失败。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可 `ensure_active_deliveries` / `admit_next_queued_job`。
 - 工作项磁盘路径由 `web/work_item_layout.py` 拥有；断点续跑只消费「可删路径」。续跑时停容器失败只记日志，仍继续整项重做（与取消路径「停不掉则保持取消中」不同）。
 - QC 与组装仍由各自 Worker 负责。任务之间不并行；同一任务内部的组装方法并行度仍由组装 Worker 数量决定，默认一个 Worker 时按所选顺序执行。
 
@@ -53,7 +53,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽；`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖仍由 `web/orchestrator` 推进；工作项入队经 `web/queueing.enqueue_step`。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽（`admit_next_queued_job` / `release_run_slot`）；活动任务上的**工作项投递补偿**为 `ensure_active_deliveries`。`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖由 `web/orchestrator` 推进（步骤计划写入仍在 scheduler 的 `attach_job_plan`）；工作项投递经 `web/queueing.enqueue_step`（PG `mark_deliverable` + `web/rq_adapter`）。
 
 ## 工作项
 
@@ -68,11 +68,14 @@ Flask / API
 | 职责 | 路径 |
 | --- | --- |
 | 原子创建任务与目录 | `web/analysis_task_intake.py` |
-| 全局任务排队（准入、步骤计划、终态放槽、入队补偿） | `web/task_scheduler.py` |
-| 断点续跑（启动恢复） | `web/job_recovery.py` |
+| 全局任务排队（准入、步骤计划、终态放槽） | `web/task_scheduler.py` |
+| 工作项投递补偿 | `web/task_scheduler.ensure_active_deliveries` |
+| 断点续跑编排（启动恢复） | `web/job_recovery.py` |
+| 工作项状态机（领取、可投递、续跑重置、超时遗弃） | `web/step_store.py` |
 | 工作项磁盘布局 | `web/work_item_layout.py` |
-| 入队工作项（PG queued + Redis；无主 STARTED 投递可作废重投） | `web/queueing.enqueue_step` |
-| 步骤图与依赖 | `web/orchestrator.py` |
+| 工作项投递（PG 可投递 + RQ） | `web/queueing.enqueue_step` |
+| RQ adapter（无主 STARTED 作废，见 ADR-0002） | `web/rq_adapter.py` |
+| 任务内步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
 | 任务取消 | `web/cancel.request_cancel` |
