@@ -32,15 +32,13 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         self.assertIn("ORDER BY created_at, id", selection)
 
     def test_redelivers_queued_steps_for_active_task(self):
-        from web import task_scheduler
+        from web import work_item_delivery
 
         with mock.patch.object(
-            task_scheduler.task_lifecycle, "reclaim_expired_leases", return_value=[]
+            work_item_delivery.task_lifecycle, "reclaim_expired_leases", return_value=[]
         ):
-            with mock.patch.object(
-                task_scheduler.task_lifecycle, "list_undelivered_outbox", return_value=[]
-            ):
-                with mock.patch.object(task_scheduler, "connection") as connection:
+            with mock.patch.object(work_item_delivery, "pump", return_value=0):
+                with mock.patch.object(work_item_delivery, "connection") as connection:
                     cur = mock.MagicMock()
                     cur.fetchone.return_value = None
                     cur.fetchall.side_effect = [
@@ -48,8 +46,8 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
                         [{"id": "step-queued", "worker_type": "assembly"}],
                     ]
                     connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
-                    with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                        task_scheduler.ensure_active_deliveries()
+                    with mock.patch.object(work_item_delivery, "deliver_step") as enqueue:
+                        work_item_delivery.ensure_active_deliveries()
 
         enqueue.assert_called_once_with("step-queued", "assembly")
 

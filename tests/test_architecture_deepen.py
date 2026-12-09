@@ -174,20 +174,42 @@ class ResourceEnvTests(unittest.TestCase):
 class JobSubmitTests(unittest.TestCase):
     def test_enqueue_starts_prepared_task(self):
         from web import analysis_task_intake
+        from web.task_acceptance import AnalysisAcceptResult
 
+        accepted = AnalysisAcceptResult(
+            job_id="j1",
+            status="running",
+            admission="admitted",
+            delivery="delivered",
+        )
         with mock.patch("web.task_scheduler.start_job", return_value="j1") as start:
-            result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
+            with mock.patch(
+                "web.analysis_task_intake.build_accept_result", return_value=accepted
+            ) as build:
+                result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         start.assert_called_once_with("j1")
+        build.assert_called_once_with("j1")
         self.assertEqual(result.admission, "admitted")
         self.assertEqual(result.delivery, "delivered")
         self.assertEqual(result.status, "running")
 
     def test_enqueue_compensates_on_failure_without_raising(self):
         from web import analysis_task_intake
+        from web.task_acceptance import AnalysisAcceptResult, MSG_DELIVERY_PENDING
 
+        accepted = AnalysisAcceptResult(
+            job_id="j1",
+            status="queued",
+            admission="deferred",
+            delivery="pending",
+            message=MSG_DELIVERY_PENDING,
+        )
         with mock.patch("web.task_scheduler.start_job", side_effect=RuntimeError("boom")):
             with mock.patch("web.task_scheduler.compensate_failed_enqueue") as comp:
-                result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
+                with mock.patch(
+                    "web.analysis_task_intake.build_accept_result", return_value=accepted
+                ):
+                    result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         comp.assert_called_once_with("j1")
         self.assertEqual(result.admission, "deferred")
         self.assertEqual(result.delivery, "pending")
@@ -196,15 +218,26 @@ class JobSubmitTests(unittest.TestCase):
 
     def test_enqueue_deferred_when_not_admitted(self):
         from web import analysis_task_intake
+        from web.task_acceptance import AnalysisAcceptResult, MSG_ADMISSION_DEFERRED
 
+        accepted = AnalysisAcceptResult(
+            job_id="j1",
+            status="queued",
+            admission="deferred",
+            delivery="pending",
+            message=MSG_ADMISSION_DEFERRED,
+        )
         with mock.patch("web.task_scheduler.start_job", return_value=None):
-            result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
+            with mock.patch(
+                "web.analysis_task_intake.build_accept_result", return_value=accepted
+            ):
+                result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         self.assertEqual(result.admission, "deferred")
         self.assertEqual(result.delivery, "pending")
         self.assertIn("延后准入", result.message or "")
 
     def test_accept_result_api_dict_shape(self):
-        from web.analysis_task_intake import AnalysisAcceptResult
+        from web.task_acceptance import AnalysisAcceptResult
 
         payload = AnalysisAcceptResult(
             job_id="j1",
@@ -217,6 +250,24 @@ class JobSubmitTests(unittest.TestCase):
         self.assertEqual(payload["admission"], "deferred")
         self.assertEqual(payload["delivery"], "pending")
         self.assertIn("投递", payload["message"])
+
+    def test_build_accept_result_running_with_outbox_is_pending(self):
+        from web import task_acceptance
+
+        with mock.patch.object(task_acceptance, "connection") as conn_ctx:
+            cur = mock.MagicMock()
+            cur.fetchone.side_effect = [
+                {"id": "j1", "status": "running"},
+                {"id": "s1", "status": "queued", "worker_type": "qc"},
+                {"1": 1},  # undelivered outbox row
+            ]
+            conn = mock.MagicMock()
+            conn.cursor.return_value.__enter__.return_value = cur
+            conn_ctx.return_value.__enter__.return_value = conn
+            result = task_acceptance.build_accept_result("j1")
+        self.assertEqual(result.admission, "admitted")
+        self.assertEqual(result.delivery, "pending")
+        self.assertIn("投递", result.message or "")
 
 
 class CancelPollTests(unittest.TestCase):
@@ -267,24 +318,24 @@ class CancelRequestTests(unittest.TestCase):
         return lambda: Conn()
 
     def test_request_cancel_stops_then_terminal(self):
-        from web import cancel
+        from web import task_cancel
 
         order = []
         rows = [
             {"status": "running", "owner": "u", "sample": "s1"},
             {"status": "cancelled"},
         ]
-        with mock.patch.object(cancel, "connection", self._fake_connection(order, rows)):
+        with mock.patch.object(task_cancel, "connection", self._fake_connection(order, rows)):
             with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
-                with mock.patch.object(cancel.task_lifecycle, "transition_job"):
-                    with mock.patch.object(cancel.task_lifecycle, "transition_step"):
-                        with mock.patch.object(cancel.task_lifecycle, "record_transition"):
+                with mock.patch.object(task_cancel.task_lifecycle, "transition_job"):
+                    with mock.patch.object(task_cancel.task_lifecycle, "transition_step"):
+                        with mock.patch.object(task_cancel.task_lifecycle, "record_transition"):
                             with mock.patch.object(
-                                cancel,
+                                task_cancel,
                                 "_stop_containers",
                                 side_effect=lambda j: order.append("stop") or (True, None),
                             ):
-                                outcome = cancel.request_cancel("j1")
+                                outcome = task_cancel.request_cancel("j1")
         schedule_next.assert_called_once_with()
         self.assertIn("stop", order)
         terminal = [i for i, item in enumerate(order) if item.startswith("sql:UPDATE jobs")]
@@ -297,20 +348,20 @@ class CancelRequestTests(unittest.TestCase):
         self.assertEqual(outcome.sample, "s1")
 
     def test_stop_failure_never_marks_cancelled(self):
-        from web import cancel
+        from web import task_cancel
 
         order = []
         rows = [{"status": "running", "owner": "u", "sample": "s1"}]
         factory = self._fake_connection(order, rows)
-        with mock.patch.object(cancel, "connection", factory):
+        with mock.patch.object(task_cancel, "connection", factory):
             with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
-                with mock.patch.object(cancel.task_lifecycle, "transition_job"):
-                    with mock.patch.object(cancel.task_lifecycle, "transition_step"):
-                        with mock.patch.object(cancel.task_lifecycle, "record_transition"):
+                with mock.patch.object(task_cancel.task_lifecycle, "transition_job"):
+                    with mock.patch.object(task_cancel.task_lifecycle, "transition_step"):
+                        with mock.patch.object(task_cancel.task_lifecycle, "record_transition"):
                             with mock.patch.object(
-                                cancel, "_stop_containers", return_value=(False, "boom")
+                                task_cancel, "_stop_containers", return_value=(False, "boom")
                             ):
-                                outcome = cancel.request_cancel("j1")
+                                outcome = task_cancel.request_cancel("j1")
         schedule_next.assert_not_called()
         self.assertFalse(outcome.stopped)
         self.assertEqual(outcome.status, "cancelling")
@@ -318,37 +369,37 @@ class CancelRequestTests(unittest.TestCase):
         self.assertFalse(any("cancelled" in item for item in order if item.startswith("sql:UPDATE jobs")))
 
     def test_local_runtime_is_rejected_while_stopping(self):
-        from web import cancel
+        from web import task_cancel
 
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"}):
-            stopped, reason = cancel._stop_containers("j1")
+            stopped, reason = task_cancel._stop_containers("j1")
         self.assertFalse(stopped)
         self.assertIn("RuntimeError", reason)
 
     def test_docker_runtime_failure_reports_not_stopped(self):
-        from web import cancel
+        from web import task_cancel
 
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", side_effect=RuntimeError("x")):
-                stopped, reason = cancel._stop_containers("j1")
+                stopped, reason = task_cancel._stop_containers("j1")
         self.assertFalse(stopped)
         self.assertIn("RuntimeError", reason)
 
     def test_docker_runtime_verifies_no_container_left_running(self):
-        from web import cancel
+        from web import task_cancel
 
         executor = mock.MagicMock()
         executor.stop_job.return_value = (False, "1 个分析容器仍在运行")
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", return_value=executor):
-                stopped, reason = cancel._stop_containers("j1")
+                stopped, reason = task_cancel._stop_containers("j1")
         self.assertFalse(stopped)
         self.assertIn("仍在运行", reason)
         executor.stop_job.assert_called_once_with("j1")
         executor.stop_job.return_value = (True, None)
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", return_value=executor):
-                self.assertEqual(cancel._stop_containers("j1"), (True, None))
+                self.assertEqual(task_cancel._stop_containers("j1"), (True, None))
 
 
 class RegistryBundledLabelTests(unittest.TestCase):

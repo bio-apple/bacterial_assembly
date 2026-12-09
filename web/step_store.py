@@ -1,13 +1,13 @@
-"""PostgreSQL step state helpers (claim, finish, lease, deliverable)."""
+"""Thin work-item helpers: claim/finish/lease wrap ``task_lifecycle`` transitions."""
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from web.pg import connection
 from web import task_lifecycle
+from web.task_lifecycle import utc_now  # single clock; re-export for callers
 
 INFRA_ERROR_MARKERS = (
     "docker engine is unavailable",
@@ -16,10 +16,6 @@ INFRA_ERROR_MARKERS = (
     "broken pipe",
     "network is unreachable",
 )
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def new_id() -> str:
@@ -46,6 +42,8 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
     Atomically move step to running if it may start.
     Returns None if the step should not run (already done / cancelled / running elsewhere).
     """
+    from web.task_cancel import job_row_is_cancelling
+
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -62,7 +60,7 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
             job = cur.fetchone()
             if job is None:
                 raise RuntimeError("unknown job_id {}".format(step["job_id"]))
-            if job["status"] in {"cancelling", "cancelled"} or job["cancel_requested"]:
+            if job_row_is_cancelling(job):
                 if step["status"] in {"pending", "queued", "running"}:
                     task_lifecycle.transition_step(
                         cur,
@@ -96,17 +94,7 @@ def claim_step(step_id: str, worker_id: str) -> dict[str, Any] | None:
                 clear_runtime=True,
                 lease_owner=worker_id,
             )
-            now = utc_now()
-            cur.execute(
-                """
-                UPDATE jobs
-                SET updated_at = %s,
-                    heartbeat_at = %s,
-                    worker_id = %s
-                WHERE id = %s AND status = 'running'
-                """,
-                (now, now, worker_id, step["job_id"]),
-            )
+            task_lifecycle.touch_job_heartbeat(cur, str(step["job_id"]), worker_id)
             return claimed
 
 
@@ -124,10 +112,6 @@ def finish_step(
         raise ValueError("invalid terminal step status")
     with connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM job_steps WHERE id = %s FOR UPDATE", (step_id,))
-            existing = cur.fetchone()
-            if existing is None:
-                raise RuntimeError("unknown step_id {}".format(step_id))
             step = task_lifecycle.transition_step(
                 cur,
                 step_id,
@@ -136,23 +120,12 @@ def finish_step(
                 reason="finish",
                 error=error,
                 exit_code=exit_code,
+                container_id=container_id,
+                image_ref=image_ref,
+                log_path=log_path,
             )
             if step is None:
                 raise RuntimeError("unknown step_id {}".format(step_id))
-            if container_id is not None or image_ref is not None or log_path is not None:
-                cur.execute(
-                    """
-                    UPDATE job_steps
-                    SET container_id = COALESCE(%s, container_id),
-                        image_ref = COALESCE(%s, image_ref),
-                        log_path = COALESCE(%s, log_path),
-                        updated_at = %s
-                    WHERE id = %s
-                    RETURNING *
-                    """,
-                    (container_id, image_ref, log_path, utc_now(), step_id),
-                )
-                step = cur.fetchone() or step
             return step
 
 
@@ -172,19 +145,10 @@ def set_container(step_id: str, container_id: str, image_ref: str | None = None)
 
 
 def job_cancel_requested(job_id: str) -> bool:
-    try:
-        with connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT status, cancel_requested FROM jobs WHERE id = %s",
-                    (job_id,),
-                )
-                job = cur.fetchone()
-    except Exception:
-        return False
-    if job is None:
-        return False
-    return bool(job["cancel_requested"]) or job["status"] in {"cancelling", "cancelled"}
+    """Compatibility alias — prefer ``task_cancel.job_is_cancelling``."""
+    from web.task_cancel import job_is_cancelling
+
+    return job_is_cancelling(job_id)
 
 
 def abandon_timeout_running_steps(
@@ -250,30 +214,8 @@ def heartbeat_step_lease(step_id: str, worker_id: str) -> bool:
 
 
 def mark_deliverable_on_cursor(cur, step_id: str) -> dict[str, Any] | None:
-    """Mark pending/failed → queued on the caller's cursor. Returns row if updated."""
-    cur.execute("SELECT * FROM job_steps WHERE id = %s FOR UPDATE", (step_id,))
-    step = cur.fetchone()
-    if step is None:
-        return None
-    if step["status"] not in {"pending", "failed"}:
-        if step["status"] == "queued":
-            return step
-        return None
-    updated = task_lifecycle.transition_step(
-        cur,
-        step_id,
-        to_status="queued",
-        actor="system:scheduler",
-        reason="mark deliverable",
-    )
-    if updated is not None:
-        task_lifecycle.enqueue_outbox(
-            cur,
-            step_id=step_id,
-            job_id=str(updated["job_id"]),
-            worker_type=str(updated.get("worker_type") or "qc"),
-        )
-    return updated
+    """Delegate to lifecycle (outbox writes stay on lifecycle.enqueue_outbox)."""
+    return task_lifecycle.mark_deliverable_on_cursor(cur, step_id)
 
 
 def mark_deliverable(step_id: str) -> dict[str, Any]:
@@ -310,6 +252,8 @@ def skip_pending_step(step_id: str, reason: str) -> None:
 
 def resume_reset_interrupted_step(cur, step_id: str) -> dict[str, Any] | None:
     """断点续跑: running → queued and refund one attempt (not a failure)."""
+    from web.task_cancel import job_row_is_cancelling
+
     cur.execute(
         """
         SELECT s.*, j.status AS job_status, j.cancel_requested
@@ -323,7 +267,9 @@ def resume_reset_interrupted_step(cur, step_id: str) -> dict[str, Any] | None:
     step = cur.fetchone()
     if step is None or step["status"] != "running":
         return None
-    if step["job_status"] in {"cancelling", "cancelled"} or step["cancel_requested"]:
+    if job_row_is_cancelling(
+        {"status": step["job_status"], "cancel_requested": step["cancel_requested"]}
+    ):
         return None
     updated = task_lifecycle.transition_step(
         cur,

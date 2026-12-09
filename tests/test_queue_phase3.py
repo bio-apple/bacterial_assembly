@@ -33,19 +33,26 @@ class InfraErrorTests(unittest.TestCase):
 class QueueRoutingTests(unittest.TestCase):
     def setUp(self):
         self._outbox_patch = mock.patch(
-            "web.queueing.task_lifecycle.mark_outbox_delivered"
+            "web.work_item_delivery.task_lifecycle.mark_outbox_delivered"
         )
+        self._conn_patch = mock.patch("web.work_item_delivery.connection")
         self._outbox_patch.start()
+        conn = self._conn_patch.start()
+        cur = mock.MagicMock()
+        conn.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = (
+            cur
+        )
 
     def tearDown(self):
         self._outbox_patch.stop()
+        self._conn_patch.stop()
 
     def test_enqueue_routes_qc_and_assembly(self):
         from web import queueing, rq_adapter
         import web.rq_jobs as rq_jobs
 
         with mock.patch(
-            "web.queueing.mark_deliverable",
+            "web.work_item_delivery.mark_deliverable",
             return_value={"attempt": 2, "step_name": "noop", "status": "queued"},
         ):
             with mock.patch.object(rq_adapter, "queue") as queue_factory:
@@ -76,7 +83,7 @@ class QueueRoutingTests(unittest.TestCase):
         finished = mock.Mock()
         finished.get_status.return_value = SimpleNamespace(value="finished")
         with mock.patch(
-            "web.queueing.mark_deliverable",
+            "web.work_item_delivery.mark_deliverable",
             return_value={"attempt": 1, "step_name": "fastp", "status": "queued"},
         ):
             with mock.patch.object(rq_adapter, "queue") as queue_factory:
@@ -97,7 +104,7 @@ class QueueRoutingTests(unittest.TestCase):
         started.worker_name = "assembly-1"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.queueing.mark_deliverable",
+            "web.work_item_delivery.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(
@@ -120,7 +127,7 @@ class QueueRoutingTests(unittest.TestCase):
         started.worker_name = "assembly-999"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.queueing.mark_deliverable",
+            "web.work_item_delivery.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(

@@ -241,6 +241,9 @@ def transition_step(
     clear_runtime: bool = False,
     lease_owner: str | None = None,
     lease_ttl_seconds: int = LEASE_TTL_SECONDS,
+    container_id: str | None = None,
+    image_ref: str | None = None,
+    log_path: str | None = None,
 ) -> dict[str, Any] | None:
     cur.execute("SELECT * FROM job_steps WHERE id = %s FOR UPDATE", (step_id,))
     step = cur.fetchone()
@@ -285,6 +288,15 @@ def transition_step(
     if exit_code is not None:
         assignments.append("exit_code = %s")
         params.append(exit_code)
+    if container_id is not None:
+        assignments.append("container_id = %s")
+        params.append(container_id)
+    if image_ref is not None:
+        assignments.append("image_ref = %s")
+        params.append(image_ref)
+    if log_path is not None:
+        assignments.append("log_path = %s")
+        params.append(log_path)
     params.append(step_id)
     cur.execute(
         "UPDATE job_steps SET {} WHERE id = %s RETURNING *".format(
@@ -304,6 +316,48 @@ def transition_step(
         reason=reason,
     )
     return updated
+
+
+def mark_deliverable_on_cursor(cur, step_id: str) -> dict[str, Any] | None:
+    """Mark pending/failed → queued and write 待投递记录 on the caller's cursor."""
+    cur.execute("SELECT * FROM job_steps WHERE id = %s FOR UPDATE", (step_id,))
+    step = cur.fetchone()
+    if step is None:
+        return None
+    if step["status"] not in {"pending", "failed"}:
+        if step["status"] == "queued":
+            return step
+        return None
+    updated = transition_step(
+        cur,
+        step_id,
+        to_status="queued",
+        actor="system:scheduler",
+        reason="mark deliverable",
+    )
+    if updated is not None:
+        enqueue_outbox(
+            cur,
+            step_id=step_id,
+            job_id=str(updated["job_id"]),
+            worker_type=str(updated.get("worker_type") or "qc"),
+        )
+    return updated
+
+
+def touch_job_heartbeat(cur, job_id: str, worker_id: str) -> None:
+    """Side-channel job heartbeat while a work item is claimed (same cursor)."""
+    now = utc_now()
+    cur.execute(
+        """
+        UPDATE jobs
+        SET updated_at = %s,
+            heartbeat_at = %s,
+            worker_id = %s
+        WHERE id = %s AND status = 'running'
+        """,
+        (now, now, worker_id, job_id),
+    )
 
 
 def renew_step_lease(
@@ -417,6 +471,8 @@ def store_idempotency_key(
 
 def list_expired_leases(cur) -> list[dict[str, Any]]:
     """Running steps past lease; skip cancelling jobs (取消中不进入续跑)."""
+    # Status ``running`` plus cancel_requested false is the SQL stand-in for
+    # ``not task_cancel.job_row_is_cancelling`` (keep flag reads centralized in Python paths).
     cur.execute(
         """
         SELECT s.*

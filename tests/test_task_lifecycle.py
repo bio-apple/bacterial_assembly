@@ -33,10 +33,10 @@ class TransitionRulesTests(unittest.TestCase):
 
 class CompensateKeepsRecoverableTests(unittest.TestCase):
     def test_compensate_failed_enqueue_does_not_finish_failed(self):
-        from web import task_scheduler
+        from web import task_scheduler, work_item_delivery
 
         with mock.patch.object(task_scheduler, "finish_job") as finish:
-            with mock.patch("web.task_scheduler.connection") as conn_factory:
+            with mock.patch.object(work_item_delivery, "connection") as conn_factory:
                 conn = mock.MagicMock()
                 cur = mock.MagicMock()
                 conn_factory.return_value.__enter__.return_value = conn
@@ -45,9 +45,11 @@ class CompensateKeepsRecoverableTests(unittest.TestCase):
                     {"status": "queued"},
                     {"id": "step-1", "worker_type": "qc", "status": "pending"},
                 ]
-                with mock.patch("web.task_scheduler.mark_deliverable_on_cursor"):
-                    with mock.patch("web.task_scheduler.task_lifecycle.enqueue_outbox"):
-                        task_scheduler.compensate_failed_enqueue("job-1")
+                with mock.patch.object(work_item_delivery, "mark_deliverable_on_cursor"):
+                    with mock.patch.object(
+                        work_item_delivery.task_lifecycle, "enqueue_outbox"
+                    ):
+                        work_item_delivery.compensate_failed_enqueue("job-1")
         finish.assert_not_called()
 
 

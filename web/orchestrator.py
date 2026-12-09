@@ -11,7 +11,7 @@ from web.job_paths import work_dir_for_job
 from web.job_publish import archive_results_dir, publish_work_to_output
 from web.pg import connection
 from web.queueing import enqueue_step
-from web.step_store import utc_now
+from web.task_lifecycle import utc_now
 from web import task_scheduler
 
 logger = logging.getLogger(__name__)

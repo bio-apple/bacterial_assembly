@@ -6,64 +6,43 @@ import json
 import re
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from web.modules import GENOME_ASSEMBLY_MODULE_ID
 from web.notices import note_job
 from web.pg import execute
+from web.task_acceptance import (
+    MSG_ADMISSION_DEFERRED,
+    MSG_DELIVERY_PENDING,
+    AnalysisAcceptResult,
+    accept_result_for_existing,
+    build_accept_result,
+)
 
-MSG_DELIVERY_PENDING = "任务已受理；工作项投递稍后自动重试。"
-MSG_ADMISSION_DEFERRED = "任务已受理；当前延后准入，已在排队中。"
-
-
-@dataclass(frozen=True)
-class AnalysisAcceptResult:
-    """HTTP-facing outcome after 分析任务目录已提交（任务受理）."""
-
-    job_id: str
-    status: str
-    admission: str  # admitted | deferred
-    delivery: str  # delivered | pending
-    message: str | None = None
-
-    def as_api_dict(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "job": {"id": self.job_id, "status": self.status},
-            "admission": self.admission,
-            "delivery": self.delivery,
-        }
-        if self.message:
-            payload["message"] = self.message
-        return payload
-
-
-def accept_result_for_existing(job: Mapping) -> AnalysisAcceptResult:
-    """Map an already-catalogued job to admission/delivery fields (idempotent replay)."""
-    job_id = str(job["id"])
-    status = str(job.get("status") or "queued")
-    if status == "running":
-        return AnalysisAcceptResult(
-            job_id=job_id,
-            status=status,
-            admission="admitted",
-            delivery="delivered",
-        )
-    if status == "queued":
-        return AnalysisAcceptResult(
-            job_id=job_id,
-            status=status,
-            admission="deferred",
-            delivery="pending",
-            message=MSG_ADMISSION_DEFERRED,
-        )
-    return AnalysisAcceptResult(
-        job_id=job_id,
-        status=status,
-        admission="deferred",
-        delivery="pending",
-    )
+# Re-exports for callers/tests that still import from this module.
+__all__ = [
+    "AnalysisAcceptResult",
+    "MSG_ADMISSION_DEFERRED",
+    "MSG_DELIVERY_PENDING",
+    "accept_result_for_existing",
+    "build_accept_result",
+    "AnalysisIntakeError",
+    "apply_sample_profile",
+    "checksum_or_none",
+    "commit_rerun_analysis",
+    "create_analysis_task",
+    "discard_stored_files",
+    "enqueue_analysis_task",
+    "finalize_pair_logs",
+    "insert_new_job_catalog",
+    "insert_rerun_job_catalog",
+    "parse_assembler_order",
+    "parse_sample_name",
+    "parse_spades_options",
+    "prepare_job_directories",
+    "reuse_or_create_sample",
+]
 
 
 def discard_stored_files(files: list[Path], directories: list[Path]) -> None:
@@ -287,9 +266,20 @@ def insert_rerun_job_catalog(
     if not isinstance(assemblers, list) or not all(isinstance(item, str) for item in assemblers):
         raise ValueError("analysis task has an invalid assembler plan")
     from web.job_plan import attach_job_plan
+    from web import task_lifecycle
 
     with db.cursor() as cur:
         attach_job_plan(cur, new_id, assemblers)
+        task_lifecycle.record_transition(
+            cur,
+            subject_type="job",
+            subject_id=new_id,
+            job_id=new_id,
+            from_status=None,
+            to_status="queued",
+            actor="user:{}".format(owner),
+            reason="rerun",
+        )
 
 
 def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
@@ -297,35 +287,16 @@ def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
 
     Catalog is already committed. Redis/RQ delivery failure compensates in
     PostgreSQL and still returns 任务受理 success (delivery=pending).
+    Outcome fields come from ``task_acceptance.build_accept_result``.
     """
     from web import task_scheduler
 
     try:
-        admitted_id = task_scheduler.start_job(job_id)
+        task_scheduler.start_job(job_id)
     except Exception:
         # ADR-0005: leave job recoverable in PostgreSQL; do not mark failed.
         task_scheduler.compensate_failed_enqueue(job_id)
-        return AnalysisAcceptResult(
-            job_id=job_id,
-            status="queued",
-            admission="deferred",
-            delivery="pending",
-            message=MSG_DELIVERY_PENDING,
-        )
-    if admitted_id == job_id:
-        return AnalysisAcceptResult(
-            job_id=job_id,
-            status="running",
-            admission="admitted",
-            delivery="delivered",
-        )
-    return AnalysisAcceptResult(
-        job_id=job_id,
-        status="queued",
-        admission="deferred",
-        delivery="pending",
-        message=MSG_ADMISSION_DEFERRED,
-    )
+    return build_accept_result(job_id)
 
 
 class AnalysisIntakeError(Exception):

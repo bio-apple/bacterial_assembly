@@ -20,6 +20,10 @@ set +a
 DATA_ROOT="${ASSEMBLY_DATA_ROOT:-$ROOT/data/local_dev}"
 mkdir -p "$DATA_ROOT" "$DATA_ROOT/logs"
 
+info() { echo "==> $*"; }
+info "Applying database migrations (if any)"
+"$PY" -m web.migrate_pg
+
 if ! curl -sf --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping >/dev/null 2>&1 \
   && ! docker info >/dev/null 2>&1; then
   echo "error: Docker Engine unreachable (workers require TOOL_RUNTIME=docker)" >&2
@@ -27,7 +31,8 @@ if ! curl -sf --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping >/de
 fi
 
 lsof -nP -iTCP:8000 -sTCP:LISTEN -t 2>/dev/null | xargs kill 2>/dev/null || true
-pkill -f 'web.rq_worker (qc|assembly)' 2>/dev/null || true
+pkill -f 'web.rq_worker qc' 2>/dev/null || true
+pkill -f 'web.rq_worker assembly' 2>/dev/null || true
 sleep 0.3
 
 nohup "$GUNICORN" --workers 2 --timeout 3600 --bind 127.0.0.1:8000 \

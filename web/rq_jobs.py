@@ -17,8 +17,8 @@ from web.step_store import (
     heartbeat_job,
     heartbeat_step_lease,
     is_infra_error,
-    job_cancel_requested,
 )
+from web.task_cancel import job_is_cancelling as job_cancel_requested
 from web.task_lifecycle import LEASE_TTL_SECONDS
 
 logger = logging.getLogger(__name__)

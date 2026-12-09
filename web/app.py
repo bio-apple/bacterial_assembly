@@ -240,10 +240,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         if not expected or not hmac.compare_digest(supplied, expected):
             abort(400, description="Invalid CSRF token")
 
-    _MUST_CHANGE_ALLOWED_ENDPOINTS = frozenset(
-        {"change_password", "change_password_post", "logout"}
-    )
-
     def session_account_active() -> bool:
         username = session.get("username")
         if not username:
@@ -255,12 +251,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         return username in app.config.get("USERS", {})
 
     def session_must_change_password() -> bool:
-        username = session.get("username")
-        if not username or not os.environ.get("DATABASE_URL", "").strip():
-            return False
-        from web.users_store import user_must_change_password
+        from web.password_gate import session_must_change
 
-        return user_must_change_password(username)
+        return session_must_change(session.get("username"))
 
     def post_login_redirect():
         if session_must_change_password():
@@ -279,16 +272,16 @@ def create_app(test_config: dict | None = None) -> Flask:
                 if request.path.startswith("/api/"):
                     return fail("authentication_required", "需要登录。", 401)
                 return redirect(url_for("login"))
-            if (
-                session_must_change_password()
-                and request.endpoint not in _MUST_CHANGE_ALLOWED_ENDPOINTS
-            ):
-                if request.path.startswith("/api/"):
-                    return fail(
-                        "must_change_password",
-                        "须先修改密码。",
-                        403,
-                    )
+            from web.password_gate import gate
+
+            decision = gate(
+                request.endpoint,
+                request.path.startswith("/api/"),
+                username=session.get("username"),
+            )
+            if decision == "api_forbid":
+                return fail("must_change_password", "须先修改密码。", 403)
+            if decision == "redirect":
                 return redirect(url_for("change_password"))
             return view(*args, **kwargs)
 

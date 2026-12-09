@@ -11,14 +11,17 @@
 | 模块 | 作用 |
 | --- | --- |
 | `web/task_lifecycle.py` | 任务/工作项合法状态转移、状态转换记录、租约、待投递 outbox、提交幂等键（[ADR-0005](adr/0005-task-lifecycle-consistency.md)） |
-| `web/task_scheduler.py` | 全局任务排队：准入、步骤计划、终态放槽；另有投递补偿与 outbox 泵送 |
+| `web/task_acceptance.py` | 任务受理出口：`AnalysisAcceptResult` / `build_accept_result`（PG 真源） |
+| `web/task_scheduler.py` | 全局任务排队：准入、终态放槽（投递交给 `work_item_delivery`） |
+| `web/work_item_delivery.py` | 工作项投递：`deliver_step` / `pump` / `compensate_failed_enqueue` / `ensure_active_deliveries` |
 | `web/job_recovery.py` | 断点续跑编排：取消收尾 → PG 整项重置 → `ensure_active_deliveries` / 准入（单进程抢锁） |
-| `web/step_store.py` | 工作项状态机：领取、可投递、续跑重置、超时遗弃 |
-| `web/queueing.py` | 工作项投递门面 |
+| `web/step_store.py` | 工作项薄封装：领取、可投递、续跑重置、超时遗弃（状态转移走 lifecycle） |
+| `web/queueing.py` | 工作项投递 facade（`enqueue_step` → `work_item_delivery.deliver_step`） |
 | `web/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_plan.py` | 分析任务步骤计划（intake 事务内写入） |
-| `web/cancel.py` | `request_cancel`（PostgreSQL 权威；尽力作废 RQ；停容器失败则保持 `cancelling`） |
+| `web/task_cancel.py` | `request_cancel` / `job_is_cancelling`（PostgreSQL 权威；`web/cancel` 兼容出口） |
+| `web/password_gate.py` | 改密门禁：`gate` / `session_must_change` |
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发（后继投递失败不回写已终态步骤） |
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |
 | `web/rq_jobs.py` | RQ 领取、租约心跳、超时遗弃、资源环境变量 |
