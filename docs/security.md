@@ -4,7 +4,7 @@
 
 ## 实验室内网访问与会话
 
-Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`），**不安装 Nginx**。登录使用 HttpOnly、SameSite=Lax 的会话 cookie，并校验 CSRF。
+Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`），**不部署反向代理**。登录使用 HttpOnly、SameSite=Lax 的会话 cookie，并校验 CSRF。
 
 - `ASSEMBLY_SESSION_COOKIE_SECURE=false`（本剖面默认）：允许浏览器在 HTTP 下保存会话 cookie  
 - `ASSEMBLY_TRUST_PROXY=false`（本剖面默认）：**不**启用 Werkzeug `ProxyFix`，不信任客户端传入的 `X-Forwarded-*`  

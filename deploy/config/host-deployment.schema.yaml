@@ -120,10 +120,10 @@ properties:
   security:
     type: object
     additionalProperties: false
-    required: [firewall_management, nginx_enabled, https_enabled]
+    required: [firewall_management, reverse_proxy_enabled, https_enabled]
     properties:
       firewall_management: {type: string, const: manual}
-      nginx_enabled: {type: boolean, const: false}
+      reverse_proxy_enabled: {type: boolean, const: false}
       https_enabled: {type: boolean, const: false}
   systemd:
     type: object

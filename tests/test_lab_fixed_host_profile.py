@@ -53,7 +53,7 @@ class LabFixedHostAppDefaultsTests(unittest.TestCase):
 
 
 class LabFixedHostUnitFilesTests(unittest.TestCase):
-    def test_web_unit_binds_lan_and_skips_nginx(self):
+    def test_web_unit_binds_lan_without_reverse_proxy(self):
         root = Path(__file__).resolve().parents[1]
         web_unit = (root / "deploy/systemd/bacterial-web.service").read_text(
             encoding="utf-8"
@@ -63,7 +63,6 @@ class LabFixedHostUnitFilesTests(unittest.TestCase):
         self.assertIn("--bind 0.0.0.0:8000", web_unit)
         self.assertIn("pg_isready", web_unit)
         self.assertIn("redis-cli ping", web_unit)
-        self.assertNotIn("install_nginx", install)
         self.assertNotIn("firewall-cmd", install)
         self.assertIn("configure_host.py", install)
         self.assertIn("ASSEMBLY_SESSION_COOKIE_SECURE=false", env_example)
@@ -74,8 +73,11 @@ class LabFixedHostUnitFilesTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("profile: lab_fixed_host", defaults)
+        self.assertIn("reverse_proxy_enabled: false", defaults)
+        self.assertNotIn("nginx_enabled", defaults)
         self.assertNotIn("backup_dir", defaults)
         self.assertNotIn("timezone", defaults)
+        self.assertFalse((root / "deploy/nginx").exists())
 
 
 if __name__ == "__main__":

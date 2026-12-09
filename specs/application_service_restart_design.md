@@ -3,7 +3,7 @@
 ## Confirmed Decisions
 
 - Restart only `bacterial-web.service`, `bacterial-worker-qc.service`, and `bacterial-worker-assembly.service`.
-- Do not restart PostgreSQL, Redis, Nginx, Docker, or other host services.
+- Do not restart PostgreSQL, Redis, Docker, reverse proxies, or other host services.
 - Only the platform administrator can request a restart.
 - Require an explicit confirmation dialog.
 - Refuse the request while any task is queued, running, or cancelling.
@@ -42,7 +42,7 @@
 - Restrict the privileged path to one root-owned helper with no arguments; the helper contains a fixed command allowlist and uses no shell expansion or request data.
 - Check all active task states before scheduling and fail closed if the database check fails.
 - Log blocked, failed, and accepted requests without logging secrets or task contents.
-- PostgreSQL, Redis, Nginx, Docker, and unrelated system services are outside the privileged command.
+- PostgreSQL, Redis, Docker, reverse proxies, and unrelated system services are outside the privileged command.
 
 ## Implementation Plan
 

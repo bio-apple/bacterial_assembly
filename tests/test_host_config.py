@@ -62,17 +62,19 @@ class HostConfigMergeTests(unittest.TestCase):
 
 
 class HostConfigEnvAndUnitsTests(unittest.TestCase):
-    def test_write_env_preserves_secrets(self):
+    def test_write_env_syncs_non_secrets_and_preserves_secret(self):
         data = load_merged_config()
         with tempfile.TemporaryDirectory() as tmp:
             env_path = Path(tmp) / "assembly.env"
             env_path.write_text(
                 "ASSEMBLY_WEB_SECRET=secretsecretsecretsecretsecret12\n"
+                "ASSEMBLY_DATA_ROOT=/old/data\n"
+                "ASSEMBLY_SESSION_COOKIE_SECURE=true\n"
                 "DATABASE_URL=postgresql://assembly:realpass@127.0.0.1:5432/assembly\n"
                 "REDIS_URL=redis://127.0.0.1:6379/0\n",
                 encoding="utf-8",
             )
-            write_env_file(env_path, data, create=False)
+            write_env_file(env_path, data)
             parsed = parse_env_file(env_path)
             self.assertEqual(
                 parsed["ASSEMBLY_WEB_SECRET"], "secretsecretsecretsecretsecret12"
@@ -80,6 +82,38 @@ class HostConfigEnvAndUnitsTests(unittest.TestCase):
             self.assertIn("realpass", parsed["DATABASE_URL"])
             self.assertEqual(parsed["ASSEMBLY_SESSION_COOKIE_SECURE"], "false")
             self.assertEqual(parsed["ASSEMBLY_DATA_ROOT"], data["paths"]["data_dir"])
+
+    def test_write_env_rejects_database_url_mismatch(self):
+        data = load_merged_config()
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "assembly.env"
+            env_path.write_text(
+                "ASSEMBLY_WEB_SECRET=secretsecretsecretsecretsecret12\n"
+                "DATABASE_URL=postgresql://assembly:realpass@10.0.0.9:5432/assembly\n"
+                "REDIS_URL=redis://127.0.0.1:6379/0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(HostConfigError) as ctx:
+                write_env_file(env_path, data)
+            self.assertIn("DATABASE_URL", str(ctx.exception))
+
+    def test_write_env_sync_connection_urls_preserves_password(self):
+        data = load_merged_config()
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "assembly.env"
+            env_path.write_text(
+                "ASSEMBLY_WEB_SECRET=secretsecretsecretsecretsecret12\n"
+                "DATABASE_URL=postgresql://assembly:realpass@10.0.0.9:5432/otherdb\n"
+                "REDIS_URL=redis://10.0.0.9:6379/2\n",
+                encoding="utf-8",
+            )
+            write_env_file(env_path, data, sync_connection_urls=True)
+            parsed = parse_env_file(env_path)
+            self.assertEqual(
+                parsed["DATABASE_URL"],
+                "postgresql://assembly:realpass@127.0.0.1:5432/assembly",
+            )
+            self.assertEqual(parsed["REDIS_URL"], "redis://127.0.0.1:6379/0")
 
     def test_site_init_and_upgrade(self):
         data = load_merged_config()
@@ -102,18 +136,30 @@ class HostConfigEnvAndUnitsTests(unittest.TestCase):
         units = render_all_units(data)
         self.assertIn("--bind 0.0.0.0:8000", units["bacterial-web.service"])
         self.assertIn("User=bacterial", units["bacterial-worker-qc.service"])
-        self.assertNotIn("nginx", units["bacterial-web.service"].lower())
+        self.assertEqual(data["security"]["reverse_proxy_enabled"], False)
+
+    def test_legacy_nginx_enabled_renamed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "host-deployment.yaml"
+            site.write_text(
+                "security:\n  nginx_enabled: false\n  firewall_management: manual\n"
+                "  https_enabled: false\n",
+                encoding="utf-8",
+            )
+            data = load_merged_config(site_config=site)
+            self.assertEqual(data["security"]["reverse_proxy_enabled"], False)
+            self.assertNotIn("nginx_enabled", data["security"])
 
 
 class InstallScriptGuardTests(unittest.TestCase):
-    def test_install_host_has_no_firewall_or_nginx_install(self):
+    def test_install_host_has_no_firewall_or_reverse_proxy_install(self):
         text = Path("deploy/install_host.sh").read_text(encoding="utf-8")
-        self.assertNotIn("install_nginx", text)
         self.assertNotIn("firewall-cmd", text)
         self.assertNotIn("\nufw ", text)
         self.assertNotIn("iptables", text)
         self.assertIn("configure_host.py", text)
-        self.assertIn("nginx", text.lower())  # mentioned as not installed
+        self.assertIn("reverse proxy", text.lower())
+        self.assertFalse(Path("deploy/nginx").exists())
 
 
 if __name__ == "__main__":

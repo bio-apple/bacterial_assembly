@@ -6,7 +6,7 @@
 
 ## 核心能力
 
-- Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行。默认 **实验室固定机部署**：系统包 PG/Redis、内网 HTTP 直出、无 Nginx；部署默认值经 **统一配置中心** YAML 管理（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)、[ADR-0003](docs/adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](docs/adr/0004-centralized-host-deployment-config.md)）
+- Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行。默认 **实验室固定机部署**：系统包 PG/Redis、内网 HTTP 直出、无反向代理；部署默认值经 **统一配置中心** YAML 管理（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)、[ADR-0003](docs/adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](docs/adr/0004-centralized-host-deployment-config.md)）
 - Web 用户共享一个全局 FIFO 分析队列：一次只运行一个完整分析任务；完成、失败或确认取消后再启动下一个
 - 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；方法失败互不影响
 - CLI 按所选顺序运行组装方法；Web 将方法作为独立工作项入队，默认单个组装 Worker 逐个执行
@@ -35,10 +35,20 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 ## 安装与快速开始
 
+宿主机部署以**统一配置中心优先**（详见 [docs/host_deployment.md](docs/host_deployment.md)）：
+
+1. 准备工具镜像与系统 PostgreSQL/Redis  
+2. 初始化并编辑现场 `/etc/bacterial-assembly/host-deployment.yaml`  
+3. `install_host.sh` 生成 ENV 与 systemd  
+4. 手工填写 `assembly.env` 中的秘密与数据库凭据  
+5. `python3 deploy/check_host.py` 验证后再启动  
+
 ```bash
 ./docker/build.sh
-# 配置 /etc/bacterial-assembly/assembly.env 后：
 sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
+# 编辑 /etc/bacterial-assembly/host-deployment.yaml 与 assembly.env 后：
+PYTHONPATH=. python3 deploy/check_host.py
+sudo ./deploy/install_host.sh --start
 ```
 
 CLI 示例：

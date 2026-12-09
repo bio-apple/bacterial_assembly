@@ -75,12 +75,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("upgrade-site", help="Fill missing keys into existing site YAML")
 
-    env_p = sub.add_parser("write-env", help="Create or fill assembly.env without clobbering secrets")
+    env_p = sub.add_parser(
+        "write-env",
+        help="Sync non-secret env from YAML; preserve secrets; check DB/Redis URL vs YAML",
+    )
     env_p.add_argument("--env-file", type=Path, default=None)
     env_p.add_argument(
-        "--create-only",
+        "--sync-connection-urls",
         action="store_true",
-        help="Only create when missing; never rewrite an existing file body beyond fill",
+        help=(
+            "When DATABASE_URL/REDIS_URL connection fields disagree with YAML, "
+            "rebuild those URLs from YAML while preserving passwords"
+        ),
     )
 
     units_p = sub.add_parser("render-units", help="Render systemd units into a directory")
@@ -134,11 +140,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "write-env":
             env_path = args.env_file or Path(data["paths"]["env_file"])
-            exists = env_path.is_file()
             status = write_env_file(
                 env_path,
                 data,
-                create=not exists,
+                sync_connection_urls=args.sync_connection_urls,
             )
             print(status)
             return 0

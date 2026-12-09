@@ -17,6 +17,8 @@ if str(ROOT) not in sys.path:
 
 from deploy.lib.host_config import (  # noqa: E402
     HostConfigError,
+    assert_database_url_matches_yaml,
+    assert_redis_url_matches_yaml,
     load_merged_config,
     parse_env_file,
 )
@@ -82,10 +84,28 @@ def run_checks(data: dict, *, env_file: Path | None = None) -> CheckResult:
         env = parse_env_file(env_path)
         if not env.get("ASSEMBLY_WEB_SECRET"):
             result.add("FAIL", "web_secret", "ASSEMBLY_WEB_SECRET empty")
-        elif "CHANGE_ME" in env.get("DATABASE_URL", ""):
+        else:
+            result.add("PASS", "web_secret", "set")
+        db_url = env.get("DATABASE_URL", "")
+        if not db_url:
+            result.add("FAIL", "database_url", "DATABASE_URL empty")
+        elif "CHANGE_ME" in db_url:
             result.add("FAIL", "database_url", "DATABASE_URL still contains CHANGE_ME")
         else:
-            result.add("PASS", "secrets_present", "ASSEMBLY_WEB_SECRET and DATABASE_URL set")
+            try:
+                assert_database_url_matches_yaml(db_url, data)
+                result.add("PASS", "database_url", "credentials present; host/user/db match YAML")
+            except HostConfigError as error:
+                result.add("FAIL", "database_url", str(error).split("\n", 1)[0])
+        redis_url = env.get("REDIS_URL", "")
+        if not redis_url:
+            result.add("FAIL", "redis_url", "REDIS_URL empty")
+        else:
+            try:
+                assert_redis_url_matches_yaml(redis_url, data)
+                result.add("PASS", "redis_url", "connection fields match YAML")
+            except HostConfigError as error:
+                result.add("FAIL", "redis_url", str(error).split("\n", 1)[0])
     else:
         result.add("FAIL", "env_file", "missing {}".format(env_path))
 
@@ -165,10 +185,14 @@ def run_checks(data: dict, *, env_file: Path | None = None) -> CheckResult:
     else:
         result.add("PASS", "firewall_policy", "manual (install scripts must not change firewall)")
 
-    if data["security"]["nginx_enabled"]:
-        result.add("FAIL", "nginx", "nginx_enabled must be false for Lab Fixed-Host")
+    if data["security"]["reverse_proxy_enabled"]:
+        result.add(
+            "FAIL",
+            "reverse_proxy",
+            "reverse_proxy_enabled must be false for Lab Fixed-Host",
+        )
     else:
-        result.add("PASS", "nginx", "disabled")
+        result.add("PASS", "reverse_proxy", "disabled")
 
     return result
 

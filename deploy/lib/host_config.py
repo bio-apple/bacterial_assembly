@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Mapping
+from urllib.parse import quote, unquote, urlparse, urlunparse
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -117,6 +118,13 @@ def load_merged_config(
     if cli_overlay:
         merged = deep_merge(merged, cli_overlay)
 
+    # One-shot rename from retired nginx_enabled → reverse_proxy_enabled.
+    security = merged.get("security")
+    if isinstance(security, dict) and "nginx_enabled" in security:
+        if "reverse_proxy_enabled" not in security:
+            security["reverse_proxy_enabled"] = security["nginx_enabled"]
+        del security["nginx_enabled"]
+
     validate_config(merged)
     return merged
 
@@ -156,7 +164,7 @@ def config_summary(data: Mapping[str, Any]) -> str:
         "workers.qc.concurrency={}".format(data["workers"]["qc"]["concurrency"]),
         "workers.assembly.concurrency={}".format(data["workers"]["assembly"]["concurrency"]),
         "firewall_management={}".format(data["security"]["firewall_management"]),
-        "nginx_enabled={}".format(data["security"]["nginx_enabled"]),
+        "reverse_proxy_enabled={}".format(data["security"]["reverse_proxy_enabled"]),
     ]
     return "\n".join(lines)
 
@@ -233,6 +241,142 @@ def redis_url_placeholder(data: Mapping[str, Any]) -> str:
     return "redis://{}:{}/{}".format(rd["host"], rd["port"], rd["db"])
 
 
+def _split_database_url(url: str) -> dict[str, str]:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"postgresql", "postgres"}:
+        raise HostConfigError(
+            "DATABASE_URL must use postgresql:// scheme (got {!r})".format(parsed.scheme)
+        )
+    if not parsed.hostname:
+        raise HostConfigError("DATABASE_URL is missing host")
+    database = (parsed.path or "").lstrip("/")
+    if not database:
+        raise HostConfigError("DATABASE_URL is missing database name")
+    port = parsed.port if parsed.port is not None else 5432
+    return {
+        "user": unquote(parsed.username or ""),
+        "password": unquote(parsed.password) if parsed.password is not None else "",
+        "host": parsed.hostname,
+        "port": str(port),
+        "database": database,
+    }
+
+
+def _split_redis_url(url: str) -> dict[str, str]:
+    parsed = urlparse(url)
+    if parsed.scheme != "redis":
+        raise HostConfigError(
+            "REDIS_URL must use redis:// scheme (got {!r})".format(parsed.scheme)
+        )
+    if not parsed.hostname:
+        raise HostConfigError("REDIS_URL is missing host")
+    port = parsed.port if parsed.port is not None else 6379
+    db = (parsed.path or "/0").lstrip("/") or "0"
+    return {
+        "password": unquote(parsed.password) if parsed.password is not None else "",
+        "host": parsed.hostname,
+        "port": str(port),
+        "db": db,
+    }
+
+
+def _build_database_url(parts: Mapping[str, str]) -> str:
+    password = quote(parts.get("password", ""), safe="")
+    user = quote(parts["user"], safe="")
+    auth = "{}:{}".format(user, password) if password or user else ""
+    netloc = "{}@{}:{}".format(auth, parts["host"], parts["port"]) if auth else "{}:{}".format(
+        parts["host"], parts["port"]
+    )
+    return urlunparse(("postgresql", netloc, "/" + parts["database"], "", "", ""))
+
+
+def _build_redis_url(parts: Mapping[str, str]) -> str:
+    if parts.get("password"):
+        netloc = ":{}@{}:{}".format(
+            quote(parts["password"], safe=""), parts["host"], parts["port"]
+        )
+    else:
+        netloc = "{}:{}".format(parts["host"], parts["port"])
+    return urlunparse(("redis", netloc, "/" + parts["db"], "", "", ""))
+
+
+def yaml_database_connection(data: Mapping[str, Any]) -> dict[str, str]:
+    pg = data["postgresql"]
+    return {
+        "user": str(pg["user"]),
+        "host": str(pg["host"]),
+        "port": str(pg["port"]),
+        "database": str(pg["database"]),
+    }
+
+
+def yaml_redis_connection(data: Mapping[str, Any]) -> dict[str, str]:
+    rd = data["redis"]
+    return {
+        "host": str(rd["host"]),
+        "port": str(rd["port"]),
+        "db": str(rd["db"]),
+    }
+
+
+def assert_database_url_matches_yaml(url: str, data: Mapping[str, Any]) -> None:
+    """Fail when DATABASE_URL host/user/port/database disagree with YAML (password ignored)."""
+    actual = _split_database_url(url)
+    expected = yaml_database_connection(data)
+    mismatches = []
+    for key in ("user", "host", "port", "database"):
+        if actual[key] != expected[key]:
+            mismatches.append(
+                "DATABASE_URL {0}={1!r} but YAML postgresql.{0}={2!r}".format(
+                    key, actual[key], expected[key]
+                )
+            )
+    if mismatches:
+        raise HostConfigError(
+            "DATABASE_URL connection parameters disagree with YAML:\n- {}\n"
+            "Keep the password in assembly.env; align YAML or DATABASE_URL, "
+            "or pass --sync-connection-urls to rebuild the URL while preserving the password.".format(
+                "\n- ".join(mismatches)
+            )
+        )
+
+
+def assert_redis_url_matches_yaml(url: str, data: Mapping[str, Any]) -> None:
+    """Fail when REDIS_URL host/port/db disagree with YAML (password ignored)."""
+    actual = _split_redis_url(url)
+    expected = yaml_redis_connection(data)
+    mismatches = []
+    for key in ("host", "port", "db"):
+        if actual[key] != expected[key]:
+            mismatches.append(
+                "REDIS_URL {0}={1!r} but YAML redis.{0}={2!r}".format(
+                    key, actual[key], expected[key]
+                )
+            )
+    if mismatches:
+        raise HostConfigError(
+            "REDIS_URL connection parameters disagree with YAML:\n- {}\n"
+            "Align YAML or REDIS_URL, or pass --sync-connection-urls to rebuild "
+            "the URL while preserving any password.".format("\n- ".join(mismatches))
+        )
+
+
+def sync_database_url_with_yaml(url: str, data: Mapping[str, Any]) -> str:
+    """Rebuild DATABASE_URL from YAML connection fields; keep existing password."""
+    actual = _split_database_url(url)
+    expected = yaml_database_connection(data)
+    expected["password"] = actual["password"] or "CHANGE_ME"
+    return _build_database_url(expected)
+
+
+def sync_redis_url_with_yaml(url: str, data: Mapping[str, Any]) -> str:
+    """Rebuild REDIS_URL from YAML connection fields; keep existing password."""
+    actual = _split_redis_url(url)
+    expected = yaml_redis_connection(data)
+    expected["password"] = actual.get("password", "")
+    return _build_redis_url(expected)
+
+
 def parse_env_file(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if not path.is_file():
@@ -251,30 +395,45 @@ def write_env_file(
     data: Mapping[str, Any],
     *,
     existing: Mapping[str, str] | None = None,
-    create: bool,
+    sync_connection_urls: bool = False,
 ) -> str:
-    """Create or fill assembly.env without clobbering secrets."""
-    current = dict(existing or {})
-    if path.is_file() and not create:
+    """Write assembly.env: non-secrets always from YAML; secrets preserved with URL checks.
+
+    - Non-secret keys are always overwritten from YAML (sole source).
+    - ASSEMBLY_WEB_SECRET is never overwritten when already set.
+    - DATABASE_URL / REDIS_URL keep credentials; connection fields must match YAML
+      unless sync_connection_urls=True (rebuild URL, preserve password).
+    """
+    existed = path.is_file()
+    current = dict(existing) if existing is not None else {}
+    if existing is None and existed:
         current = parse_env_file(path)
+
     non_secrets = render_env_non_secrets(data)
-    changed = False
     for key, value in non_secrets.items():
-        if key not in current or current[key] == "":
-            current[key] = value
-            changed = True
+        current[key] = value
+
+    # Never overwrite an existing web secret; only create the key if missing.
     if "ASSEMBLY_WEB_SECRET" not in current:
         current["ASSEMBLY_WEB_SECRET"] = ""
-        changed = True
-    if "DATABASE_URL" not in current or not current["DATABASE_URL"]:
-        current["DATABASE_URL"] = database_url_placeholder(data)
-        changed = True
-    if "REDIS_URL" not in current or not current["REDIS_URL"]:
-        current["REDIS_URL"] = redis_url_placeholder(data)
-        changed = True
 
-    if path.is_file() and not changed and not create:
-        return "unchanged"
+    db_url = (current.get("DATABASE_URL") or "").strip()
+    if not db_url:
+        current["DATABASE_URL"] = database_url_placeholder(data)
+    elif sync_connection_urls:
+        current["DATABASE_URL"] = sync_database_url_with_yaml(db_url, data)
+    else:
+        assert_database_url_matches_yaml(db_url, data)
+        current["DATABASE_URL"] = db_url
+
+    redis_url = (current.get("REDIS_URL") or "").strip()
+    if not redis_url:
+        current["REDIS_URL"] = redis_url_placeholder(data)
+    elif sync_connection_urls:
+        current["REDIS_URL"] = sync_redis_url_with_yaml(redis_url, data)
+    else:
+        assert_redis_url_matches_yaml(redis_url, data)
+        current["REDIS_URL"] = redis_url
 
     order = [
         "ASSEMBLY_REPO",
@@ -292,10 +451,11 @@ def write_env_file(
     ]
     lines = [
         "# Generated/maintained by deploy/configure_host.py (ADR-0004).",
-        "# Do not commit real secrets. ASSEMBLY_WEB_SECRET / DATABASE_URL passwords stay here.",
+        "# Non-secret keys are synced from YAML on every write-env.",
+        "# ASSEMBLY_WEB_SECRET and URL passwords are preserved; URL hosts must match YAML.",
         "",
     ]
-    seen = set()
+    seen: set[str] = set()
     for key in order:
         if key in current:
             lines.append("{}={}".format(key, current[key]))
@@ -303,13 +463,17 @@ def write_env_file(
     for key, value in sorted(current.items()):
         if key not in seen:
             lines.append("{}={}".format(key, value))
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    text = "\n".join(lines) + "\n"
+    if existed and path.read_text(encoding="utf-8") == text:
+        return "unchanged"
+    path.write_text(text, encoding="utf-8")
     try:
         path.chmod(0o600)
     except OSError:
         pass
-    return "created" if create or not path.exists() else "updated"
+    return "created" if not existed else "updated"
 
 
 def render_unit_template(template_text: str, data: Mapping[str, Any]) -> str:

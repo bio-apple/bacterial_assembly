@@ -58,7 +58,7 @@ runtime:
 
 security:
   firewall_management: manual
-  nginx_enabled: false
+  reverse_proxy_enabled: false
   https_enabled: false
 
 systemd:

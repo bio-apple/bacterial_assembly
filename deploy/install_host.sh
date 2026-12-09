@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lab Fixed-Host Profile installer (ADR-0003 / ADR-0004).
 # Non-secret defaults come from deploy/config/*.yaml via configure_host.py.
-# Does not install Nginx or modify firewalld/ufw.
+# Does not install a reverse proxy or modify firewalld/ufw.
 set -Eeuo pipefail
 
 DEPLOY=$(cd "$(dirname "$0")" && pwd)
@@ -23,7 +23,7 @@ usage: $0 [options]
   --data-root PATH      Override paths.data_dir for first-time site config
   --config-dir PATH     Override paths.config_dir for first-time site config
   --service-user NAME   Override service.user/group for first-time site config
-  --install-deps        Attempt apt/dnf install of python3, venv, postgresql, redis (not nginx)
+  --install-deps        Attempt apt/dnf install of python3, venv, postgresql, redis (no reverse proxy)
   --start               Start web + workers after install (boot enable is always applied)
   --skip-migrate        Do not run python -m web.migrate_pg
   -h, --help            Show help
@@ -81,7 +81,7 @@ enable_system_datastores() {
 install_deps() {
   local id
   id=$(os_id)
-  info "Installing OS packages (--install-deps) for ${id} (Lab Fixed-Host: no nginx)"
+  info "Installing OS packages (--install-deps) for ${id} (Lab Fixed-Host: no reverse proxy)"
   case "$id" in
     ubuntu|debian)
       apt-get update -y
