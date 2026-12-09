@@ -12,26 +12,14 @@ from flask import current_app
 from web.pg import json_safe
 from web.storage_paths import contained_path
 
-ASSEMBLERS = ("spades", "unicycler", "shovill", "megahit")
-FINISHED_STATUSES = ("succeeded", "partial_success", "failed", "cancelled")
-JOB_STATUSES = (
-    "queued",
-    "running",
-    "cancelling",
-    "cancelled",
-    "succeeded",
-    "partial_success",
-    "failed",
+from web.api_contract import (  # noqa: F401 — re-export contract constants
+    FINISHED_JOB_STATUSES as FINISHED_STATUSES,
+    JOB_STATUSES,
+    JOB_STATUS_LABELS,
+    job_status_label,
 )
-JOB_STATUS_LABELS = {
-    "queued": "排队中",
-    "running": "分析中",
-    "cancelling": "取消中",
-    "cancelled": "已取消",
-    "succeeded": "已完成",
-    "partial_success": "部分完成",
-    "failed": "失败",
-}
+
+ASSEMBLERS = ("spades", "unicycler", "shovill", "megahit")
 STEP_STATE_LABELS = {
     "queued": "排队中",
     "running": "进行中",
@@ -40,10 +28,6 @@ STEP_STATE_LABELS = {
     "cancelled": "已取消",
     "skipped": "未执行",
 }
-
-
-def job_status_label(status: str) -> str:
-    return JOB_STATUS_LABELS.get(status, status)
 
 
 def step_state_label(status: str) -> str:

@@ -1,0 +1,85 @@
+openapi: 3.0.3
+info:
+  title: bacterial_assembly workbench API (contract excerpt)
+  version: "0.1"
+  description: >
+    Minimal OpenAPI companion to docs/api_contract.md. Success bodies keep
+    resource top-level keys; errors use string code. See ADR-0006.
+paths:
+  /api/jobs:
+    post:
+      summary: Create analysis task (任务受理)
+      parameters:
+        - in: header
+          name: X-Request-Id
+          schema: { type: string }
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      responses:
+        "202":
+          description: Accepted
+          headers:
+            X-Request-Id:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, admission, delivery]
+                properties:
+                  job:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { type: string, format: uuid }
+                      status:
+                        $ref: "#/components/schemas/JobStatus"
+                  admission:
+                    type: string
+                    enum: [admitted, deferred]
+                  delivery:
+                    type: string
+                    enum: [delivered, pending]
+                  message: { type: string }
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+components:
+  schemas:
+    JobStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - cancelling
+        - succeeded
+        - partial_success
+        - failed
+        - cancelled
+    UploadStatus:
+      type: string
+      enum: [pending, uploading, completed, failed, consumed]
+    Meta:
+      type: object
+      properties:
+        request_id: { type: string }
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        error: { type: string }
+        meta:
+          $ref: "#/components/schemas/Meta"
+  responses:
+    Error:
+      description: JSON error on /api/*
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"

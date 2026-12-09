@@ -235,7 +235,9 @@
       errorNode.textContent = job.error || "";
     }
     if (cancelButton) {
-      cancelButton.hidden = !(job.status === "queued" || job.status === "running");
+      const queued = (window.JOB_STATUS && window.JOB_STATUS.QUEUED) || "queued";
+      const running = (window.JOB_STATUS && window.JOB_STATUS.RUNNING) || "running";
+      cancelButton.hidden = !(job.status === queued || job.status === running);
       cancelButton.disabled = false;
     }
     renderPhase(job);

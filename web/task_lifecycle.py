@@ -10,21 +10,12 @@ from typing import Any
 
 from psycopg import errors as pg_errors
 
+from web.api_contract import FINISHED_JOB_STATUSES, JOB_STATUSES as _JOB_STATUS_VALUES
 from web.pg import connection
 
 logger = logging.getLogger(__name__)
 
-JOB_STATUSES = frozenset(
-    {
-        "queued",
-        "running",
-        "cancelling",
-        "cancelled",
-        "succeeded",
-        "partial_success",
-        "failed",
-    }
-)
+JOB_STATUSES = frozenset(_JOB_STATUS_VALUES)
 STEP_STATUSES = frozenset(
     {
         "pending",
@@ -36,7 +27,7 @@ STEP_STATUSES = frozenset(
         "skipped",
     }
 )
-JOB_TERMINAL = frozenset({"cancelled", "succeeded", "partial_success", "failed"})
+JOB_TERMINAL = frozenset(FINISHED_JOB_STATUSES)
 STEP_TERMINAL = frozenset({"succeeded", "failed", "cancelled", "skipped"})
 
 # Legal directed edges (from → to). None means insert/create.

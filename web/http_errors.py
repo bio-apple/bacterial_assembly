@@ -5,8 +5,9 @@ from __future__ import annotations
 import errno
 import logging
 
-from flask import jsonify, session
+from flask import g, has_request_context, jsonify, session
 
+from web.api_contract import attach_meta
 from web.errors import DISK_FULL, FASTQ_EMPTY, UPLOAD_FAILED
 from web.notices import note_disk
 from web.pg import DatabaseError, connection
@@ -15,7 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def fail(code: str, message: str, status: int):
-    return jsonify(code=code, message=message, error=message), status
+    payload = {"code": code, "message": message, "error": message}
+    if has_request_context():
+        payload = attach_meta(payload, getattr(g, "request_id", None))
+    return jsonify(payload), status
 
 
 def storage_error(error: OSError, log_message: str):

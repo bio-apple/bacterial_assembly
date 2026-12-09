@@ -49,12 +49,14 @@
   syncBatchRerun();
 
   if (batchRerun) {
-    const terminalStatuses = new Set([
-      "succeeded",
-      "partial_success",
-      "failed",
-      "cancelled",
-    ]);
+    const terminalStatuses = new Set(
+      window.FINISHED_JOB_STATUSES || [
+        "succeeded",
+        "partial_success",
+        "failed",
+        "cancelled",
+      ]
+    );
     const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
     async function waitJobTerminal(jobId, onTick) {

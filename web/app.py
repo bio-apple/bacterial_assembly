@@ -16,6 +16,7 @@ from flask import (
     abort,
     current_app,
     flash,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -174,11 +175,21 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Only when a trusted reverse proxy strips/sets X-Forwarded-*.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
+    @app.before_request
+    def bind_request_id():
+        from web.api_contract import new_request_id, normalize_request_id
+
+        incoming = normalize_request_id(request.headers.get("X-Request-Id"))
+        g.request_id = incoming or new_request_id()
+
     @app.after_request
     def security_headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "same-origin"
+        request_id = getattr(g, "request_id", None)
+        if request_id:
+            response.headers["X-Request-Id"] = request_id
         if app.config.get("SESSION_COOKIE_SECURE"):
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if response.headers.pop("X-Fastp-Report", None) == "1":
@@ -193,6 +204,25 @@ def create_app(test_config: dict | None = None) -> Flask:
                 "base-uri 'self'; form-action 'self'; object-src 'none'"
             )
         response.headers["Cache-Control"] = "no-store"
+        if (
+            request_id
+            and request.path.startswith("/api/")
+            and response.mimetype == "application/json"
+            and not response.direct_passthrough
+        ):
+            try:
+                payload = response.get_json(silent=True)
+            except Exception:
+                payload = None
+            if isinstance(payload, dict) and (
+                not isinstance(payload.get("meta"), dict)
+                or "request_id" not in payload["meta"]
+            ):
+                from web.api_contract import attach_meta
+
+                response.set_data(
+                    jsonify(attach_meta(payload, request_id)).get_data()
+                )
         return response
 
     @app.context_processor
@@ -421,6 +451,22 @@ def create_app(test_config: dict | None = None) -> Flask:
     def request_too_large(_error):
         return fail("upload_failed", "文件上传错误。上传超过了服务器允许的大小。", 413)
 
+    @app.errorhandler(HTTPException)
+    def http_exception(error: HTTPException):
+        if request.path.startswith("/api/"):
+            code = {
+                400: "parameter_invalid",
+                401: "authentication_required",
+                403: "authentication_required",
+                404: "not_found",
+                409: "conflict",
+                413: "upload_failed",
+                503: "resource_unavailable",
+            }.get(error.code or 500, "internal_error")
+            message = error.description or error.name or "请求失败。"
+            return fail(code, str(message), int(error.code or 500))
+        return error
+
     @app.errorhandler(500)
     def internal_server_error(error):
         original = getattr(error, "original_exception", None)
@@ -430,7 +476,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.errorhandler(Exception)
     def unhandled_error(error):
         if isinstance(error, HTTPException):
-            return error
+            return http_exception(error)
         app.logger.exception("Unhandled request error")
         return public_server_error()
 

@@ -8,6 +8,7 @@
   <title>{{ job.sample }} · 任务 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% from "components/status_pill.html" import status_pill with context %}
+  <script src="{{ url_for('static', filename='job_status.js') }}" defer></script>
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
   <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
