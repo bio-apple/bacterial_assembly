@@ -137,3 +137,33 @@ def deliver(
         if should_keep_existing_job(existing, step_status=step_status):
             return existing
         raise
+
+
+def invalidate_step_deliveries(step_id: str, *, attempts: range | None = None) -> int:
+    """Best-effort delete RQ jobs for a work item (cancel path; DB remains authoritative)."""
+    removed = 0
+    attempt_range = attempts if attempts is not None else range(0, 8)
+    for attempt in attempt_range:
+        rq_job_id = "step-{}-{}".format(step_id, attempt)
+        for queue_name in (ASSEMBLY_QUEUE, QC_QUEUE):
+            try:
+                existing = queue(queue_name).fetch_job(rq_job_id)
+            except Exception:
+                logger.exception(
+                    "Could not fetch RQ job %s on %s during invalidate",
+                    rq_job_id,
+                    queue_name,
+                )
+                continue
+            if existing is None:
+                continue
+            try:
+                existing.delete(remove_from_queue=True)
+                removed += 1
+            except Exception:
+                logger.exception(
+                    "Could not delete RQ job %s on %s during invalidate",
+                    rq_job_id,
+                    queue_name,
+                )
+    return removed

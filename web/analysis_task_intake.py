@@ -173,9 +173,20 @@ def insert_new_job_catalog(
                 raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     note_job(db, owner, sample, job_id, "submitted")
     from web.job_plan import attach_job_plan
+    from web import task_lifecycle
 
     with db.cursor() as cur:
         attach_job_plan(cur, job_id, assembler_list)
+        task_lifecycle.record_transition(
+            cur,
+            subject_type="job",
+            subject_id=job_id,
+            job_id=job_id,
+            from_status=None,
+            to_status="queued",
+            actor="user:{}".format(owner),
+            reason="submitted",
+        )
 
 
 def insert_rerun_job_catalog(
@@ -236,6 +247,7 @@ def enqueue_analysis_task(*, job_id: str) -> None:
     try:
         task_scheduler.start_job(job_id)
     except Exception:
+        # ADR-0005: leave job recoverable in PostgreSQL; do not mark failed.
         task_scheduler.compensate_failed_enqueue(job_id)
         raise
 
@@ -368,6 +380,7 @@ def create_analysis_task(
     claimed: Sequence[Mapping] | None,
     upload_files: tuple[Any, Any] | None,
     config: Mapping,
+    idempotency_key: str | None = None,
 ) -> str:
     """Dirs, stage reads, require analyzable reads, catalog, enqueue. Returns job id."""
     from web.errors import FASTQ_INVALID
@@ -376,6 +389,20 @@ def create_analysis_task(
     from web.storage_paths import contained_path, relocate_file
     from web.upload_io import fastq_extension, session_directory, valid_fastq_filename
     from werkzeug.utils import secure_filename
+    from web import task_lifecycle
+
+    try:
+        idem_key = task_lifecycle.validate_idempotency_key(idempotency_key)
+    except task_lifecycle.LifecycleError as error:
+        raise AnalysisIntakeError("parameter_invalid", str(error), 400) from error
+    if idem_key:
+        with connection() as db:
+            with db.cursor() as cur:
+                existing = task_lifecycle.find_fresh_idempotent_job(
+                    cur, owner=owner, idempotency_key=idem_key
+                )
+                if existing is not None:
+                    return str(existing["id"])
 
     if claimed:
         read_names = tuple(
@@ -500,6 +527,11 @@ def create_analysis_task(
                 batch_label=batch_label,
                 platform=platform,
             )
+            if idem_key:
+                with db.cursor() as cur:
+                    task_lifecycle.store_idempotency_key(
+                        cur, owner=owner, idempotency_key=idem_key, job_id=job_id
+                    )
     except OSError as error:
         restore_staged_reads()
         discard_stored_files(stored_files, stored_dirs)

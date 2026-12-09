@@ -379,13 +379,13 @@ class CatalogIntakeTests(PgCatalogBase):
             ).fetchone()["total"]
             self.assertEqual(filtered, 2)
 
-    def test_compensate_failed_enqueue_marks_postgres_failed(self):
+    def test_compensate_failed_enqueue_keeps_job_recoverable(self):
         job_id = self.new_job()
         compensate_failed_enqueue(job_id, "queue down")
         row = self.job_row(job_id)
-        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["status"], "queued")
         self.assertEqual(row["error"], "queue down")
-        self.assertEqual(set(self.step_statuses(job_id).values()), {"skipped"})
+        self.assertNotIn("skipped", set(self.step_statuses(job_id).values()))
 
 
 class CancelPostgresTests(PgCatalogBase):

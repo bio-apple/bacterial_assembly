@@ -215,6 +215,9 @@ class CancelRequestTests(unittest.TestCase):
             def fetchone(self):
                 return rows.pop(0) if rows else None
 
+            def fetchall(self):
+                return []
+
             def __enter__(self):
                 return self
 
@@ -243,12 +246,15 @@ class CancelRequestTests(unittest.TestCase):
         ]
         with mock.patch.object(cancel, "connection", self._fake_connection(order, rows)):
             with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
-                with mock.patch.object(
-                    cancel,
-                    "_stop_containers",
-                    side_effect=lambda j: order.append("stop") or (True, None),
-                ):
-                    outcome = cancel.request_cancel("j1")
+                with mock.patch.object(cancel.task_lifecycle, "transition_job"):
+                    with mock.patch.object(cancel.task_lifecycle, "transition_step"):
+                        with mock.patch.object(cancel.task_lifecycle, "record_transition"):
+                            with mock.patch.object(
+                                cancel,
+                                "_stop_containers",
+                                side_effect=lambda j: order.append("stop") or (True, None),
+                            ):
+                                outcome = cancel.request_cancel("j1")
         schedule_next.assert_called_once_with()
         self.assertIn("stop", order)
         terminal = [i for i, item in enumerate(order) if item.startswith("sql:UPDATE jobs")]
@@ -268,8 +274,13 @@ class CancelRequestTests(unittest.TestCase):
         factory = self._fake_connection(order, rows)
         with mock.patch.object(cancel, "connection", factory):
             with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
-                with mock.patch.object(cancel, "_stop_containers", return_value=(False, "boom")):
-                    outcome = cancel.request_cancel("j1")
+                with mock.patch.object(cancel.task_lifecycle, "transition_job"):
+                    with mock.patch.object(cancel.task_lifecycle, "transition_step"):
+                        with mock.patch.object(cancel.task_lifecycle, "record_transition"):
+                            with mock.patch.object(
+                                cancel, "_stop_containers", return_value=(False, "boom")
+                            ):
+                                outcome = cancel.request_cancel("j1")
         schedule_next.assert_not_called()
         self.assertFalse(outcome.stopped)
         self.assertEqual(outcome.status, "cancelling")

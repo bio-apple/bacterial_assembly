@@ -25,12 +25,17 @@ from web.service_restart import (
     ServiceRestartError,
     request_service_restart,
 )
-from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
+from web.account_validation import (
+    MIN_PASSWORD_LENGTH,
+    normalize_username,
+    require_password_policy,
+)
 from web.users_store import (
     create_account,
     list_user_accounts,
     set_account_disabled,
     set_account_password,
+    user_must_change_password,
     verify_credentials,
 )
 
@@ -51,16 +56,27 @@ def register_routes(bp: Blueprint, hooks) -> None:
 
         return wrapped
 
+    def _change_password_page(*, error: str | None = None, status: int = 200):
+        username = session["username"]
+        must_change = user_must_change_password(username)
+        return (
+            render_template(
+                "change_password.html",
+                username=username,
+                csrf_token=csrf_token(),
+                error=error,
+                min_length=MIN_PASSWORD_LENGTH,
+                must_change_password=must_change,
+                require_old_password=not must_change,
+            ),
+            status,
+        )
+
     @bp.get("/account/password")
     @login_required
     def change_password():
-        return render_template(
-            "change_password.html",
-            username=session["username"],
-            csrf_token=csrf_token(),
-            error=None,
-            min_length=MIN_PASSWORD_LENGTH,
-        )
+        body, _status = _change_password_page()
+        return body
 
     @bp.post("/account/password")
     @login_required
@@ -70,42 +86,23 @@ def register_routes(bp: Blueprint, hooks) -> None:
         new_password = request.form.get("new_password", "")
         confirm = request.form.get("confirm_password", "")
         username = session["username"]
-        if not verify_credentials(username, old_password):
-            return (
-                render_template(
-                    "change_password.html",
-                    username=username,
-                    csrf_token=csrf_token(),
-                    error="当前密码不正确。",
-                    min_length=MIN_PASSWORD_LENGTH,
-                ),
-                400,
+        must_change = user_must_change_password(username)
+        if not must_change and not verify_credentials(username, old_password):
+            body, status = _change_password_page(
+                error="当前密码不正确。", status=400
             )
+            return body, status
         if new_password != confirm:
-            return (
-                render_template(
-                    "change_password.html",
-                    username=username,
-                    csrf_token=csrf_token(),
-                    error="两次输入的新密码不一致。",
-                    min_length=MIN_PASSWORD_LENGTH,
-                ),
-                400,
+            body, status = _change_password_page(
+                error="两次输入的新密码不一致。", status=400
             )
+            return body, status
         try:
-            require_password_length(new_password)
-            set_account_password(username, new_password)
+            require_password_policy(new_password, username=username)
+            set_account_password(username, new_password, must_change=False)
         except ValueError as error:
-            return (
-                render_template(
-                    "change_password.html",
-                    username=username,
-                    csrf_token=csrf_token(),
-                    error=str(error),
-                    min_length=MIN_PASSWORD_LENGTH,
-                ),
-                400,
-            )
+            body, status = _change_password_page(error=str(error), status=400)
+            return body, status
         flash("密码已更新，下次登录请使用新密码。")
         return redirect(url_for("overview"))
 
@@ -132,7 +129,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         password = request.form.get("password", "")
         try:
             normalize_username(username_raw)
-            require_password_length(password)
+            require_password_policy(password, username=username_raw)
             create_account(username_raw, password)
         except ValueError as error:
             flash(str(error))
@@ -156,8 +153,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
         target = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         try:
-            require_password_length(password)
-            set_account_password(target, password)
+            require_password_policy(password, username=target)
+            set_account_password(target, password, must_change=True)
         except ValueError as error:
             flash(str(error))
             return redirect(url_for("admin_accounts"))
@@ -167,7 +164,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         except RuntimeError:
             flash("账号名无效。")
             return redirect(url_for("admin_accounts"))
-        flash(f"已重置 {target} 的密码。")
+        flash(f"已重置 {target} 的密码；对方下次登录须修改密码。")
         return redirect(url_for("admin_accounts"))
 
     @bp.post("/admin/accounts/set-disabled")

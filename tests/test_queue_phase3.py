@@ -2,8 +2,13 @@ import os
 import unittest
 from unittest import mock
 
-from web.migrate_pg import split_sql
+from web.migrate_pg import apply_migrations, split_sql
 from web.step_store import is_infra_error
+
+
+def setUpModule():
+    if os.environ.get("DATABASE_URL", "").strip():
+        apply_migrations()
 
 
 class MigrateSqlTests(unittest.TestCase):
@@ -26,6 +31,15 @@ class InfraErrorTests(unittest.TestCase):
 
 
 class QueueRoutingTests(unittest.TestCase):
+    def setUp(self):
+        self._outbox_patch = mock.patch(
+            "web.queueing.task_lifecycle.mark_outbox_delivered"
+        )
+        self._outbox_patch.start()
+
+    def tearDown(self):
+        self._outbox_patch.stop()
+
     def test_enqueue_routes_qc_and_assembly(self):
         from web import queueing, rq_adapter
         import web.rq_jobs as rq_jobs
@@ -146,18 +160,19 @@ class NoopJobTests(unittest.TestCase):
         with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
                 with mock.patch.object(rq_jobs, "heartbeat_job"):
-                    with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
-                        with mock.patch.object(rq_jobs, "_apply_resource_env"):
-                            with mock.patch.object(
-                                rq_jobs.step_runners,
-                                "load_job",
-                                return_value={"id": "j1", "threads": 1},
-                            ):
-                                with mock.patch.object(rq_jobs, "finish_step") as finish:
-                                    with mock.patch.object(
-                                        rq_jobs, "on_step_finished"
-                                    ) as nxt:
-                                        result = rq_jobs.run_qc_step("s1")
+                    with mock.patch.object(rq_jobs, "heartbeat_step_lease"):
+                        with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
+                            with mock.patch.object(rq_jobs, "_apply_resource_env"):
+                                with mock.patch.object(
+                                    rq_jobs.step_runners,
+                                    "load_job",
+                                    return_value={"id": "j1", "threads": 1},
+                                ):
+                                    with mock.patch.object(rq_jobs, "finish_step") as finish:
+                                        with mock.patch.object(
+                                            rq_jobs, "on_step_finished"
+                                        ) as nxt:
+                                            result = rq_jobs.run_qc_step("s1")
         self.assertEqual(result, "succeeded")
         finish.assert_called_once()
         self.assertEqual(finish.call_args.kwargs["status"], "succeeded")
@@ -176,20 +191,21 @@ class NoopJobTests(unittest.TestCase):
         with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
                 with mock.patch.object(rq_jobs, "heartbeat_job"):
-                    with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
-                        with mock.patch.object(rq_jobs, "_apply_resource_env"):
-                            with mock.patch.object(
-                                rq_jobs.step_runners,
-                                "load_job",
-                                return_value={"id": "j1", "threads": 1},
-                            ):
-                                with mock.patch.object(rq_jobs, "finish_step") as finish:
-                                    with mock.patch.object(
-                                        rq_jobs,
-                                        "on_step_finished",
-                                        side_effect=RuntimeError("redis down"),
-                                    ):
-                                        result = rq_jobs.run_qc_step("s1")
+                    with mock.patch.object(rq_jobs, "heartbeat_step_lease"):
+                        with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
+                            with mock.patch.object(rq_jobs, "_apply_resource_env"):
+                                with mock.patch.object(
+                                    rq_jobs.step_runners,
+                                    "load_job",
+                                    return_value={"id": "j1", "threads": 1},
+                                ):
+                                    with mock.patch.object(rq_jobs, "finish_step") as finish:
+                                        with mock.patch.object(
+                                            rq_jobs,
+                                            "on_step_finished",
+                                            side_effect=RuntimeError("redis down"),
+                                        ):
+                                            result = rq_jobs.run_qc_step("s1")
         self.assertEqual(result, "succeeded")
         finish.assert_called_once()
         self.assertEqual(finish.call_args.kwargs["status"], "succeeded")

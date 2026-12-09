@@ -1,6 +1,7 @@
 """Account management and auth helpers (unit + optional PostgreSQL integration)."""
 
 import os
+import re
 import tempfile
 import unittest
 import uuid
@@ -11,8 +12,17 @@ os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 
 from werkzeug.security import generate_password_hash
 
-from web.account_validation import MIN_PASSWORD_LENGTH, normalize_username, require_password_length
-from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
+from web.account_validation import (
+    MIN_PASSWORD_LENGTH,
+    normalize_username,
+    require_password_length,
+    require_password_policy,
+)
+from web.platform_admin import (
+    PLATFORM_ADMIN_INITIAL_PASSWORD,
+    PLATFORM_ADMIN_USERNAME,
+    is_platform_admin,
+)
 
 
 class PlatformAdminTests(unittest.TestCase):
@@ -30,6 +40,14 @@ class PasswordPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             require_password_length("short")
         require_password_length("a" * MIN_PASSWORD_LENGTH)
+
+    def test_password_rejects_initial_and_username(self):
+        with self.assertRaises(ValueError):
+            require_password_policy(PLATFORM_ADMIN_INITIAL_PASSWORD)
+        long_name = "u" * MIN_PASSWORD_LENGTH
+        with self.assertRaises(ValueError):
+            require_password_policy(long_name, username=long_name)
+        require_password_policy("y" * MIN_PASSWORD_LENGTH + "!", username="lab_user")
 
     def test_normalize_username_rejects_invalid(self):
         with self.assertRaises(RuntimeError):
@@ -50,6 +68,9 @@ if PG_SUITE:
         ensure_platform_admin,
         fetch_user,
         set_account_disabled,
+        set_account_password,
+        upsert_users,
+        user_must_change_password,
         verify_credentials,
     )
 
@@ -65,6 +86,14 @@ if PG_SUITE:
             self.root = Path(self.tmp.name)
             ensure_platform_admin()
             create_account(self.user, password)
+            # Existing tests assume a usable session after create.
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET must_change_password = false "
+                        "WHERE username = %s",
+                        (self.user,),
+                    )
             self.app = create_app(
                 {
                     "SECRET_KEY": "x" * 40,
@@ -91,6 +120,15 @@ if PG_SUITE:
             with self.client.session_transaction() as sess:
                 sess["username"] = username
                 sess["csrf_token"] = "test-csrf"
+
+        def _clear_must_change(self, username: str) -> None:
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET must_change_password = false "
+                        "WHERE username = %s",
+                        (username,),
+                    )
 
         def test_disabled_user_rejected_by_credential_check(self):
             set_account_disabled(self.user, True)
@@ -133,6 +171,7 @@ if PG_SUITE:
             )
             self.assertEqual(created_response.status_code, 302)
             self.assertTrue(verify_credentials(created, self.password))
+            self.assertTrue(user_must_change_password(created))
             short = self.client.post(
                 "/admin/accounts/create",
                 data={
@@ -182,11 +221,119 @@ if PG_SUITE:
                 with connection() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
-                            "UPDATE users SET password_hash = %s, disabled = %s WHERE username = %s",
+                            "UPDATE users SET password_hash = %s, disabled = %s, "
+                            "must_change_password = %s WHERE username = %s",
                             (
                                 original["password_hash"],
                                 original["disabled"],
+                                original["must_change_password"],
                                 PLATFORM_ADMIN_USERNAME,
+                            ),
+                        )
+
+        def test_create_and_reset_set_must_change_password(self):
+            created = "mch_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, created)
+            create_account(created, self.password)
+            self.assertTrue(user_must_change_password(created))
+            self._clear_must_change(created)
+            self.assertFalse(user_must_change_password(created))
+            set_account_password(created, self.password + "a", must_change=True)
+            self.assertTrue(user_must_change_password(created))
+            set_account_password(created, self.password + "b", must_change=False)
+            self.assertFalse(user_must_change_password(created))
+
+        def test_must_change_gate_html_and_api(self):
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET must_change_password = true "
+                        "WHERE username = %s",
+                        (self.user,),
+                    )
+            self.login(self.user)
+            blocked = self.client.get("/overview", follow_redirects=False)
+            self.assertIn(blocked.status_code, {302, 303})
+            self.assertIn("/account/password", blocked.headers.get("Location", ""))
+            api = self.client.get("/api/host")
+            self.assertEqual(api.status_code, 403)
+            self.assertEqual(api.get_json().get("code"), "must_change_password")
+            allowed = self.client.get("/account/password")
+            self.assertEqual(allowed.status_code, 200)
+            self.assertIn("须修改密码", allowed.get_data(as_text=True))
+            self.assertNotIn('name="old_password"', allowed.get_data(as_text=True))
+
+        def test_must_change_password_change_skips_old_and_clears_flag(self):
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET must_change_password = true "
+                        "WHERE username = %s",
+                        (self.user,),
+                    )
+            self.login(self.user)
+            new_password = "n" * MIN_PASSWORD_LENGTH + "!"
+            response = self.client.post(
+                "/account/password",
+                data={
+                    "csrf_token": "test-csrf",
+                    "new_password": new_password,
+                    "confirm_password": new_password,
+                },
+                follow_redirects=False,
+            )
+            self.assertIn(response.status_code, {302, 303})
+            self.assertIn("/overview", response.headers.get("Location", ""))
+            self.assertFalse(user_must_change_password(self.user))
+            self.assertTrue(verify_credentials(self.user, new_password))
+            self.password = new_password
+
+        def test_upsert_users_leaves_must_change_false(self):
+            imported = "imp_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, imported)
+            password_hash = generate_password_hash(self.password, method="scrypt")
+            upsert_users({imported: password_hash})
+            row = fetch_user(imported)
+            self.assertIsNotNone(row)
+            self.assertFalse(row["must_change_password"])
+
+        def test_ensure_platform_admin_create_sets_must_change(self):
+            original = fetch_user(PLATFORM_ADMIN_USERNAME)
+            self.assertIsNotNone(original)
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "DELETE FROM users WHERE username = %s",
+                        (PLATFORM_ADMIN_USERNAME,),
+                    )
+            try:
+                ensure_platform_admin()
+                row = fetch_user(PLATFORM_ADMIN_USERNAME)
+                self.assertIsNotNone(row)
+                self.assertTrue(row["must_change_password"])
+                self.assertTrue(
+                    verify_credentials(
+                        PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_INITIAL_PASSWORD
+                    )
+                )
+            finally:
+                with connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "DELETE FROM users WHERE username = %s",
+                            (PLATFORM_ADMIN_USERNAME,),
+                        )
+                        cur.execute(
+                            """
+                            INSERT INTO users (
+                                username, password_hash, disabled, must_change_password
+                            ) VALUES (%s, %s, %s, %s)
+                            """,
+                            (
+                                original["username"],
+                                original["password_hash"],
+                                original["disabled"],
+                                original["must_change_password"],
                             ),
                         )
 
@@ -301,10 +448,13 @@ if PG_SUITE:
             self.assertEqual(page.status_code, 200)
             body = page.get_data(as_text=True)
             self.assertIn("删除账号", body)
-            self.assertNotIn(
-                f'name="username" value="{PLATFORM_ADMIN_USERNAME}"',
-                body[body.find('action="/admin/accounts/delete"') :],
+            delete_targets = re.findall(
+                r'action="/admin/accounts/delete"[^>]*>.*?'
+                r'name="username" value="([^"]+)"',
+                body,
+                flags=re.S,
             )
+            self.assertNotIn(PLATFORM_ADMIN_USERNAME, delete_targets)
             kept = self.client.post(
                 "/admin/accounts/delete",
                 data={"csrf_token": "test-csrf", "username": PLATFORM_ADMIN_USERNAME},

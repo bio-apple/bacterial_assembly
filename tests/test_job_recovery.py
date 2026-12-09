@@ -146,16 +146,32 @@ class RecoveryFlowTests(unittest.TestCase):
         self.assertEqual(summary["resumed_jobs"], ["job-1"])
 
     def test_reset_sql_decrements_attempt_without_marking_failed(self):
+        from web import task_lifecycle
         from web.step_store import resume_reset_interrupted_step
 
         cur = mock.MagicMock()
-        cur.fetchone.return_value = {"id": "step-1", "attempt": 1, "status": "queued"}
-        row = resume_reset_interrupted_step(cur, "step-1")
+        running = {
+            "id": "step-1",
+            "job_id": "job-1",
+            "attempt": 1,
+            "status": "running",
+            "job_status": "running",
+            "cancel_requested": False,
+            "worker_type": "qc",
+        }
+        cur.fetchone.return_value = running
+        reset_row = {**running, "status": "queued", "attempt": 0}
+        with mock.patch.object(
+            task_lifecycle,
+            "transition_step",
+            return_value=reset_row,
+        ) as transition:
+            with mock.patch.object(task_lifecycle, "enqueue_outbox"):
+                row = resume_reset_interrupted_step(cur, "step-1")
         self.assertEqual(row["status"], "queued")
-        sql = cur.execute.call_args.args[0]
-        self.assertIn("GREATEST(attempt - 1, 0)", sql)
-        self.assertIn("status = 'queued'", sql)
-        self.assertNotIn("'failed'", sql)
+        transition.assert_called_once()
+        self.assertTrue(transition.call_args.kwargs.get("refund_attempt"))
+        self.assertEqual(transition.call_args.kwargs.get("to_status"), "queued")
 
 
 class ServiceRestartAllowsActiveJobsTests(unittest.TestCase):

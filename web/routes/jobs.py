@@ -139,6 +139,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
         else:
             upload_files = (request.files.get("r1"), request.files.get("r2"))
 
+        idempotency_key = (
+            request.headers.get("Idempotency-Key")
+            or request.form.get("idempotency_key")
+            or ""
+        ).strip() or None
         try:
             job_id = create_analysis_task(
                 connection=connection,
@@ -154,6 +159,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
                 claimed=claimed,
                 upload_files=upload_files,
                 config=current_app.config,
+                idempotency_key=idempotency_key,
             )
         except AnalysisIntakeError as error:
             if error.code == "storage_error":

@@ -10,12 +10,15 @@ from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from web.account_validation import require_password_length
+from web.account_validation import require_password_policy
 from web.pg import connection
 
 logger = logging.getLogger(__name__)
 
 _USERNAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_USER_COLUMNS = (
+    "username, password_hash, created_at, updated_at, disabled, must_change_password"
+)
 
 
 def validate_user_entry(username: object, password_hash: object) -> tuple[str, str]:
@@ -29,8 +32,8 @@ def validate_user_entry(username: object, password_hash: object) -> tuple[str, s
     return username, password_hash
 
 
-def hash_password(password: str) -> str:
-    require_password_length(password)
+def hash_password(password: str, *, username: str | None = None) -> str:
+    require_password_policy(password, username=username)
     return generate_password_hash(password, method="scrypt")
 
 
@@ -53,8 +56,10 @@ def ensure_platform_admin() -> None:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO users (username, password_hash, disabled)
-                VALUES (%s, %s, false)
+                INSERT INTO users (
+                    username, password_hash, disabled, must_change_password
+                )
+                VALUES (%s, %s, false, true)
                 ON CONFLICT (username) DO NOTHING
                 """,
                 (username, password_hash),
@@ -65,8 +70,7 @@ def fetch_user(username: str) -> dict[str, Any] | None:
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT username, password_hash, created_at, updated_at, disabled "
-                "FROM users WHERE username = %s",
+                f"SELECT {_USER_COLUMNS} FROM users WHERE username = %s",
                 (username,),
             )
             row = cur.fetchone()
@@ -91,41 +95,54 @@ def is_user_enabled(username: str) -> bool:
     return row is not None and not bool(row.get("disabled"))
 
 
+def user_must_change_password(username: str) -> bool:
+    row = fetch_user(username)
+    return bool(row and row.get("must_change_password"))
+
+
 def list_user_accounts() -> list[dict[str, Any]]:
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT username, created_at, updated_at, disabled "
-                "FROM users ORDER BY username"
+                "SELECT username, created_at, updated_at, disabled, "
+                "must_change_password FROM users ORDER BY username"
             )
             return [dict(row) for row in cur.fetchall()]
 
 
 def create_account(username: str, password: str) -> None:
-    password_hash = hash_password(password)
+    password_hash = hash_password(password, username=username)
     username, password_hash = validate_user_entry(username, password_hash)
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO users (username, password_hash, disabled)
-                VALUES (%s, %s, false)
+                INSERT INTO users (
+                    username, password_hash, disabled, must_change_password
+                )
+                VALUES (%s, %s, false, true)
                 """,
                 (username, password_hash),
             )
 
 
-def set_account_password(username: str, password: str) -> None:
-    username, password_hash = validate_user_entry(username, hash_password(password))
+def set_account_password(
+    username: str, password: str, *, must_change: bool = True
+) -> None:
+    username, password_hash = validate_user_entry(
+        username, hash_password(password, username=username)
+    )
     with connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 UPDATE users
-                SET password_hash = %s, updated_at = now()
+                SET password_hash = %s,
+                    must_change_password = %s,
+                    updated_at = now()
                 WHERE username = %s
                 """,
-                (password_hash, username),
+                (password_hash, must_change, username),
             )
             if cur.rowcount < 1:
                 raise LookupError(username)

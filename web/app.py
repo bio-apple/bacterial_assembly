@@ -240,6 +240,10 @@ def create_app(test_config: dict | None = None) -> Flask:
         if not expected or not hmac.compare_digest(supplied, expected):
             abort(400, description="Invalid CSRF token")
 
+    _MUST_CHANGE_ALLOWED_ENDPOINTS = frozenset(
+        {"change_password", "change_password_post", "logout"}
+    )
+
     def session_account_active() -> bool:
         username = session.get("username")
         if not username:
@@ -249,6 +253,19 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             return is_user_enabled(username)
         return username in app.config.get("USERS", {})
+
+    def session_must_change_password() -> bool:
+        username = session.get("username")
+        if not username or not os.environ.get("DATABASE_URL", "").strip():
+            return False
+        from web.users_store import user_must_change_password
+
+        return user_must_change_password(username)
+
+    def post_login_redirect():
+        if session_must_change_password():
+            return redirect(url_for("change_password"))
+        return redirect(url_for("overview"))
 
     def login_required(view):
         @wraps(view)
@@ -262,6 +279,17 @@ def create_app(test_config: dict | None = None) -> Flask:
                 if request.path.startswith("/api/"):
                     return fail("authentication_required", "需要登录。", 401)
                 return redirect(url_for("login"))
+            if (
+                session_must_change_password()
+                and request.endpoint not in _MUST_CHANGE_ALLOWED_ENDPOINTS
+            ):
+                if request.path.startswith("/api/"):
+                    return fail(
+                        "must_change_password",
+                        "须先修改密码。",
+                        403,
+                    )
+                return redirect(url_for("change_password"))
             return view(*args, **kwargs)
 
         return wrapped
@@ -269,7 +297,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/login")
     def login():
         if session.get("username"):
-            return redirect(url_for("overview"))
+            if not session_account_active():
+                session.clear()
+            else:
+                return post_login_redirect()
         return render_template("login.html", csrf_token=csrf_token(), error=None)
 
     @app.post("/login")
@@ -303,7 +334,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         session["username"] = username
         session["csrf_token"] = secrets.token_urlsafe(32)
         session.permanent = True
-        return redirect(url_for("overview"))
+        return post_login_redirect()
 
     @app.post("/logout")
     @login_required

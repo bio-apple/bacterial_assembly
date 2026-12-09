@@ -9,8 +9,10 @@ Callers import ``enqueue_step`` from here only. Redis/RQ primitives live in
 from __future__ import annotations
 
 from web import rq_adapter
+from web.pg import connection
 from web.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE
 from web.step_store import mark_deliverable
+from web import task_lifecycle
 
 
 def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
@@ -20,6 +22,9 @@ def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
     step = mark_deliverable(step_id)
     step_status = str(step.get("status") or "")
     if step_status in {"running", "succeeded", "cancelled", "skipped"}:
+        with connection() as conn:
+            with conn.cursor() as cur:
+                task_lifecycle.mark_outbox_delivered(cur, step_id)
         return None
     if worker_type == "assembly":
         qname = ASSEMBLY_QUEUE
@@ -30,7 +35,7 @@ def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
     else:
         raise ValueError("worker_type must be assembly or qc")
     rq_job_id = "step-{}-{}".format(step_id, step.get("attempt") or 0)
-    return rq_adapter.deliver(
+    result = rq_adapter.deliver(
         queue_name=qname,
         func=func,
         step_id=step_id,
@@ -39,3 +44,7 @@ def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
         step_name=step.get("step_name"),
         job_timeout=job_timeout,
     )
+    with connection() as conn:
+        with conn.cursor() as cur:
+            task_lifecycle.mark_outbox_delivered(cur, step_id)
+    return result

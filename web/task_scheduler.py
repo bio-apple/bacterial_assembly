@@ -7,6 +7,7 @@ import logging
 from web.pg import connection
 from web.queueing import enqueue_step
 from web.step_store import mark_deliverable_on_cursor, utc_now
+from web import task_lifecycle
 
 logger = logging.getLogger(__name__)
 
@@ -21,47 +22,110 @@ def finish_job(
     status: str,
     error: str | None = None,
     skip_open_steps: bool = False,
+    actor: str = "system:scheduler",
 ) -> None:
     """Write a terminal analysis-task status, then release the run slot."""
-    now = utc_now()
     with connection() as conn:
         with conn.cursor() as cur:
-            if error is None:
-                cur.execute(
-                    """
-                    UPDATE jobs
-                    SET status = %s, completed_at = %s, updated_at = %s, error = NULL
-                    WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
-                    """,
-                    (status, now, now, job_id),
-                )
-            else:
-                cur.execute(
-                    """
-                    UPDATE jobs
-                    SET status = %s, error = %s, completed_at = %s, updated_at = %s
-                    WHERE id = %s AND status NOT IN ('cancelling', 'cancelled')
-                    """,
-                    (status, error, now, now, job_id),
-                )
+            cur.execute(
+                "SELECT status FROM jobs WHERE id = %s FOR UPDATE",
+                (job_id,),
+            )
+            job = cur.fetchone()
+            if job is None:
+                release_run_slot()
+                return
+            if job["status"] in {"cancelling", "cancelled"}:
+                release_run_slot()
+                return
             if skip_open_steps:
                 cur.execute(
                     """
-                    UPDATE job_steps
-                    SET status = 'skipped', error = %s, completed_at = %s, updated_at = %s
+                    SELECT id, status FROM job_steps
                     WHERE job_id = %s AND status IN ('pending', 'queued')
+                    FOR UPDATE
                     """,
-                    (error or status, now, now, job_id),
+                    (job_id,),
                 )
+                for row in cur.fetchall():
+                    task_lifecycle.transition_step(
+                        cur,
+                        str(row["id"]),
+                        to_status="skipped",
+                        actor=actor,
+                        reason=error or status,
+                        error=error or status,
+                    )
+            task_lifecycle.transition_job(
+                cur,
+                job_id,
+                to_status=status,
+                actor=actor,
+                reason=error or status,
+                error=error,
+                clear_error=error is None,
+                set_completed=True,
+            )
     release_run_slot()
 
 
 def compensate_failed_enqueue(
     job_id: str, error: str = "Could not start analysis queue"
 ) -> None:
-    """Mark the PostgreSQL job failed when enqueue fails after the catalog insert."""
+    """Keep the job recoverable in PostgreSQL when Redis delivery fails (ADR-0005).
+
+    No longer marks the analysis task failed as the primary path. Relies on
+    queued status + ensure_active_deliveries / outbox pump.
+    """
     try:
-        finish_job(job_id, status="failed", error=error, skip_open_steps=True)
+        with connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT status FROM jobs WHERE id = %s FOR UPDATE",
+                    (job_id,),
+                )
+                job = cur.fetchone()
+                if job is None:
+                    return
+                if job["status"] == "running":
+                    task_lifecycle.transition_job(
+                        cur,
+                        job_id,
+                        to_status="queued",
+                        actor="system:enqueue-compensate",
+                        reason=error,
+                        clear_started=True,
+                    )
+                elif job["status"] == "queued":
+                    cur.execute(
+                        "UPDATE jobs SET error = %s, updated_at = %s WHERE id = %s",
+                        (error, utc_now(), job_id),
+                    )
+                cur.execute(
+                    """
+                    SELECT id, worker_type, status FROM job_steps
+                    WHERE job_id = %s AND step_name IN ('validatefastq', 'noop')
+                    ORDER BY CASE step_name WHEN 'validatefastq' THEN 0 ELSE 1 END
+                    LIMIT 1
+                    """,
+                    (job_id,),
+                )
+                first = cur.fetchone()
+                if first is not None and first["status"] in {"pending", "queued", "failed"}:
+                    if first["status"] == "pending":
+                        mark_deliverable_on_cursor(cur, str(first["id"]))
+                    else:
+                        task_lifecycle.enqueue_outbox(
+                            cur,
+                            step_id=str(first["id"]),
+                            job_id=job_id,
+                            worker_type=str(first["worker_type"] or "qc"),
+                        )
+        logger.warning(
+            "Enqueue failed for job %s; left recoverable in PostgreSQL (%s)",
+            job_id,
+            error,
+        )
     except Exception:
         logger.exception("Could not compensate Postgres job %s", job_id)
 
@@ -106,18 +170,16 @@ def _admit_oldest_queued(cur) -> tuple[str | None, list[dict]]:
     first_step = cur.fetchone()
     if first_step is None or first_step["status"] not in {"pending", "queued"}:
         return None, []
-    now = utc_now()
     if first_step["status"] == "pending":
         mark_deliverable_on_cursor(cur, str(first_step["id"]))
-    cur.execute(
-        """
-        UPDATE jobs
-        SET status = 'running',
-            started_at = COALESCE(started_at, %s),
-            updated_at = %s
-        WHERE id = %s AND status = 'queued'
-        """,
-        (now, now, queued["id"]),
+    task_lifecycle.transition_job(
+        cur,
+        str(queued["id"]),
+        to_status="running",
+        actor="system:scheduler",
+        reason="admit",
+        set_started=True,
+        require_from={"queued"},
     )
     return str(queued["id"]), [first_step]
 
@@ -137,15 +199,34 @@ def _enqueue_steps(
                     with conn.cursor() as cur:
                         cur.execute(
                             """
-                            UPDATE jobs
-                            SET status = 'queued', started_at = NULL, updated_at = %s
-                            WHERE id = %s AND status = 'running'
-                              AND NOT EXISTS (
+                            SELECT status FROM jobs WHERE id = %s FOR UPDATE
+                            """,
+                            (admitted_job_id,),
+                        )
+                        job = cur.fetchone()
+                        if job and job["status"] == "running":
+                            cur.execute(
+                                """
                                 SELECT 1 FROM job_steps
                                 WHERE job_id = %s AND status = 'running'
-                              )
-                            """,
-                            (utc_now(), admitted_job_id, admitted_job_id),
+                                LIMIT 1
+                                """,
+                                (admitted_job_id,),
+                            )
+                            if cur.fetchone() is None:
+                                task_lifecycle.transition_job(
+                                    cur,
+                                    admitted_job_id,
+                                    to_status="queued",
+                                    actor="system:enqueue-compensate",
+                                    reason="redis delivery failed after admit",
+                                    clear_started=True,
+                                )
+                        task_lifecycle.enqueue_outbox(
+                            cur,
+                            step_id=str(step["id"]),
+                            job_id=admitted_job_id,
+                            worker_type=str(step["worker_type"]),
                         )
             if admitted_job_id is not None and admitted_job_id == raise_for_job_id:
                 raise
@@ -153,8 +234,42 @@ def _enqueue_steps(
             return
 
 
+def pump_delivery_outbox() -> int:
+    """Pump undelivered 待投递记录 into Redis (best-effort)."""
+    with connection() as conn:
+        with conn.cursor() as cur:
+            acquire_scheduler_lock(cur)
+            cur.execute("SELECT id FROM jobs WHERE status = 'cancelling' LIMIT 1")
+            if cur.fetchone() is not None:
+                return 0
+            rows = task_lifecycle.list_undelivered_outbox(cur)
+    delivered = 0
+    for row in rows:
+        step_id = row.get("step_id")
+        if not step_id:
+            continue
+        if row.get("job_status") in {"cancelling", "cancelled"}:
+            continue
+        if row.get("step_status") not in {"queued", "pending", "failed"}:
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    task_lifecycle.mark_outbox_delivered(cur, str(step_id))
+            continue
+        try:
+            enqueue_step(str(step_id), str(row.get("worker_type") or "qc"))
+            delivered += 1
+        except Exception:
+            logger.exception("Outbox pump failed for step %s", step_id)
+    return delivered
+
+
 def ensure_active_deliveries() -> None:
     """工作项投递补偿: redeliver queued steps for running analysis tasks."""
+    try:
+        task_lifecycle.reclaim_expired_leases()
+    except Exception:
+        logger.exception("Lease reclaim failed during delivery compensation")
+    pump_delivery_outbox()
     steps_to_enqueue: list[dict] = []
     with connection() as conn:
         with conn.cursor() as cur:
@@ -196,5 +311,3 @@ def release_run_slot(*, raise_for_job_id: str | None = None) -> str | None:
     """Compensate active deliveries, then admit the next queued analysis task."""
     ensure_active_deliveries()
     return admit_next_queued_job(raise_for_job_id=raise_for_job_id)
-
-

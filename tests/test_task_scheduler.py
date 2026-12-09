@@ -19,7 +19,8 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
                 with mock.patch.object(task_scheduler, "mark_deliverable_on_cursor"):
-                    active = task_scheduler.admit_next_queued_job()
+                    with mock.patch.object(task_scheduler.task_lifecycle, "transition_job"):
+                        active = task_scheduler.admit_next_queued_job()
 
         self.assertEqual(active, "job-oldest")
         enqueue.assert_called_once_with("step-first", "qc")
@@ -33,16 +34,22 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
     def test_redelivers_queued_steps_for_active_task(self):
         from web import task_scheduler
 
-        with mock.patch.object(task_scheduler, "connection") as connection:
-            cur = mock.MagicMock()
-            cur.fetchone.return_value = None
-            cur.fetchall.side_effect = [
-                [{"id": "active-job"}],
-                [{"id": "step-queued", "worker_type": "assembly"}],
-            ]
-            connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
-            with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
-                task_scheduler.ensure_active_deliveries()
+        with mock.patch.object(
+            task_scheduler.task_lifecycle, "reclaim_expired_leases", return_value=[]
+        ):
+            with mock.patch.object(
+                task_scheduler.task_lifecycle, "list_undelivered_outbox", return_value=[]
+            ):
+                with mock.patch.object(task_scheduler, "connection") as connection:
+                    cur = mock.MagicMock()
+                    cur.fetchone.return_value = None
+                    cur.fetchall.side_effect = [
+                        [{"id": "active-job"}],
+                        [{"id": "step-queued", "worker_type": "assembly"}],
+                    ]
+                    connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
+                    with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
+                        task_scheduler.ensure_active_deliveries()
 
         enqueue.assert_called_once_with("step-queued", "assembly")
 
@@ -89,15 +96,23 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
+            cur.fetchone.return_value = {"status": "running"}
+            cur.fetchall.return_value = [{"id": "open-step", "status": "queued"}]
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
             with mock.patch.object(task_scheduler, "release_run_slot") as release:
-                task_scheduler.finish_job(
-                    "job-1", status="failed", error="boom", skip_open_steps=True
-                )
+                with mock.patch.object(
+                    task_scheduler.task_lifecycle, "transition_step"
+                ) as skip_step:
+                    with mock.patch.object(
+                        task_scheduler.task_lifecycle, "transition_job"
+                    ) as term_job:
+                        task_scheduler.finish_job(
+                            "job-1", status="failed", error="boom", skip_open_steps=True
+                        )
         release.assert_called_once_with()
-        sql = " ".join(call.args[0] for call in cur.execute.call_args_list)
-        self.assertIn("status = %s", sql)
-        self.assertIn("status = 'skipped'", sql)
+        skip_step.assert_called()
+        term_job.assert_called_once()
+        self.assertEqual(term_job.call_args.kwargs.get("to_status"), "failed")
 
 
 class QueuedStepClaimTests(unittest.TestCase):
@@ -142,18 +157,20 @@ class QueuedStepClaimTests(unittest.TestCase):
             "max_attempts": 3,
             "error": None,
         }
+        claimed_row = {**step, "status": "running", "attempt": 1}
         with mock.patch("web.step_store.connection") as connection:
             cur = mock.MagicMock()
             cur.fetchone.side_effect = [
                 step,
                 {"status": "running", "cancel_requested": False},
                 step,
+                claimed_row,
             ]
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
 
             claimed = claim_step("step-oldest", "worker")
 
-        self.assertEqual(claimed, step)
+        self.assertEqual(claimed, claimed_row)
 
     def test_terminal_task_cannot_claim_a_late_retry(self):
         from web.step_store import claim_step

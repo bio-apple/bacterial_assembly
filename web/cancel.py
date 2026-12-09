@@ -14,11 +14,27 @@ from dataclasses import dataclass
 
 from web.pg import connection
 from web.step_store import utc_now
-from web import task_scheduler
+from web import rq_adapter, task_lifecycle, task_scheduler
 
 logger = logging.getLogger(__name__)
 
 CANCELLABLE_STATUSES = ("queued", "running", "cancelling")
+
+
+def _cursor_rows(cur) -> list:
+    """Rows from fetchall, or repeated fetchone (minimal test cursors)."""
+    fetchall = getattr(cur, "fetchall", None)
+    if callable(fetchall):
+        return list(fetchall())
+    rows = []
+    while True:
+        row = cur.fetchone()
+        if row is None:
+            break
+        rows.append(row)
+    return rows
+
+
 STOP_FAILED_PREFIX = "取消未完成："
 
 
@@ -64,11 +80,31 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
                     previous, previous, False, True, None, job_owner, sample, None
                 )
             now = utc_now()
+            actor = "user:{}".format(owner) if owner else "system:cancel"
+            if previous != "cancelling":
+                task_lifecycle.transition_job(
+                    cur,
+                    job_id,
+                    to_status="cancelling",
+                    actor=actor,
+                    reason="cancel requested",
+                    require_from={"queued", "running"},
+                )
+            else:
+                task_lifecycle.record_transition(
+                    cur,
+                    subject_type="job",
+                    subject_id=job_id,
+                    job_id=job_id,
+                    from_status="cancelling",
+                    to_status="cancelling",
+                    actor=actor,
+                    reason="cancel retry",
+                )
             cur.execute(
                 """
                 UPDATE jobs
-                SET status = 'cancelling',
-                    cancel_requested = TRUE,
+                SET cancel_requested = TRUE,
                     cancel_requested_at = COALESCE(cancel_requested_at, %s),
                     updated_at = %s
                 WHERE id = %s
@@ -77,16 +113,34 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
             )
             cur.execute(
                 """
-                UPDATE job_steps
-                SET status = 'cancelled',
-                    completed_at = COALESCE(completed_at, %s),
-                    updated_at = %s,
-                    error = COALESCE(error, 'job cancelled')
+                SELECT id, status FROM job_steps
                 WHERE job_id = %s AND status IN ('pending', 'queued')
+                FOR UPDATE
                 """,
-                (now, now, job_id),
+                (job_id,),
             )
+            open_steps = _cursor_rows(cur)
+            for step in open_steps:
+                task_lifecycle.transition_step(
+                    cur,
+                    str(step["id"]),
+                    to_status="cancelled",
+                    actor=actor,
+                    reason="job cancelled",
+                    error="job cancelled",
+                )
+            cur.execute(
+                "SELECT id FROM job_steps WHERE job_id = %s",
+                (job_id,),
+            )
+            all_step_ids = [str(row["id"]) for row in _cursor_rows(cur)]
     logger.info("cancel requested job=%s previous_status=%s", job_id, previous)
+
+    for step_id in all_step_ids:
+        try:
+            rq_adapter.invalidate_step_deliveries(step_id)
+        except Exception:
+            logger.exception("Could not invalidate RQ deliveries for step %s", step_id)
 
     # Stop tool containers while the job is still ``cancelling`` (not yet terminal).
     stopped, stop_error = _stop_containers(job_id)
@@ -109,25 +163,38 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
                 )
             cur.execute(
                 """
-                UPDATE job_steps
-                SET status = 'cancelled',
-                    completed_at = COALESCE(completed_at, %s),
-                    updated_at = %s,
-                    error = COALESCE(error, 'job cancelled')
+                SELECT id, status FROM job_steps
                 WHERE job_id = %s AND status IN ('pending', 'queued', 'running')
+                FOR UPDATE
                 """,
-                (now, now, job_id),
+                (job_id,),
+            )
+            for step in _cursor_rows(cur):
+                task_lifecycle.transition_step(
+                    cur,
+                    str(step["id"]),
+                    to_status="cancelled",
+                    actor="system:cancel",
+                    reason="containers stopped",
+                    error="job cancelled",
+                )
+            task_lifecycle.transition_job(
+                cur,
+                job_id,
+                to_status="cancelled",
+                actor="system:cancel",
+                reason="containers stopped",
+                clear_error=True,
+                require_from={"cancelling"},
+                set_completed=True,
             )
             cur.execute(
                 """
                 UPDATE jobs
-                SET status = 'cancelled',
-                    completed_at = COALESCE(completed_at, %s),
-                    updated_at = %s,
-                    error = CASE WHEN error LIKE %s THEN NULL ELSE error END
-                WHERE id = %s AND status = 'cancelling'
+                SET error = CASE WHEN error LIKE %s THEN NULL ELSE error END
+                WHERE id = %s AND status = 'cancelled'
                 """,
-                (now, now, STOP_FAILED_PREFIX + "%", job_id),
+                (STOP_FAILED_PREFIX + "%", job_id),
             )
             cur.execute("SELECT status FROM jobs WHERE id = %s", (job_id,))
             final = cur.fetchone()

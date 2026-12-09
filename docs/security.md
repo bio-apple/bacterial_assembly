@@ -12,7 +12,7 @@ Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`），*
 
 不要把 Web 端口、PostgreSQL、Redis 或 Docker socket 暴露到公网或未授权网段。生产密码：用强随机 `ASSEMBLY_WEB_SECRET`，数据库密码只放在 `DATABASE_URL`，安装/升级不得覆盖已有秘密。
 
-账号开通、禁用、删除与恢复出厂设置见 [web_deployment.md](web_deployment.md)。
+账号开通、须修改密码与改密门禁、禁用、删除与恢复出厂设置见 [web_deployment.md](web_deployment.md)。
 
 ## 双层网络隔离
 
