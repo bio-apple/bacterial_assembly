@@ -1,6 +1,6 @@
 # Web
 
-系统名称是「微生物 NGS 数据分析系统」。用户登录后进入首页 `/overview`。侧栏还有分析模块 `/modules`、任务列表 `/history`、用户管理 `/admin/accounts`、硬件信息 `/device`。基因组 de novo 组装在 `/`。物种鉴定、耐药基因分析、毒力基因分析、分子分型在侧栏标为规划中，不能进入。安装与进程配置见 [host_deployment.md](host_deployment.md)。
+系统名称是「微生物 NGS 数据分析系统」。用户登录后进入首页 `/overview`。侧栏还有分析模块 `/modules`、任务列表 `/history`、用户管理 `/admin/accounts`、硬件信息 `/device`。当前可进入的分析入口为基因组 de novo 组装（`/`）；侧栏其他分析模块入口不可进入。安装与进程配置见 [host_deployment.md](host_deployment.md)。会话 cookie / 代理信任默认见 [security.md](security.md)。
 
 ## 样本
 
@@ -8,13 +8,23 @@
 
 ## 账号与密钥
 
-账号与密码哈希在 PostgreSQL `users` 表。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。`ASSEMBLY_WEB_SECRET` 等在 `assembly.env`。**实验室固定机部署**下浏览器经局域网 HTTP 访问 Gunicorn（`0.0.0.0:8000`）：`ASSEMBLY_SESSION_COOKIE_SECURE=false`，且 `ASSEMBLY_TRUST_PROXY=false`。生成密码哈希：
+账号与密码哈希保存在 PostgreSQL `users` 表（scrypt/pbkdf2）。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供公开注册或自助删号。
+
+生成密码哈希：
 
 ```bash
 /opt/bacterial-assembly/.venv/bin/python /opt/bacterial-assembly/web/password_hash.py
 ```
 
-平台管理员是账号 `admin`。应用启动时若还没有这个账号，写入初始密码 `123456` 的哈希；已存在则不改密码。只有 `admin` 可以开通账号、重置他人密码、禁用、启用或删除其他账号，且不能删除 `admin`。不提供公开注册。
+平台管理员是用户名 `admin` 的账号。应用启动时若还没有这个账号，写入初始密码 `123456` 的哈希；账号已存在则不改密码。只有 `admin` 可以开通预配置账号、重置他人密码、禁用、启用或删除其他账号，且不能禁用或删除 `admin`。`admin` 开通的账号密码至少 12 个字符。登录与改密每次校验 PostgreSQL 中的哈希；已禁用账号无法登录，已登录会话在后续请求中会被强制退出。
+
+删除账号会去掉该账号名下的样本、测序数据、上传、分析任务、通知和数据目录中的对应文件；有分析任务停不下来时账号保持原样。`users.json` 不因单账号删除或恢复出厂设置而改写。
+
+硬件信息页提供仅 `admin` 可用的「恢复出厂设置」：清除所有非管理员账号及所有账号的数据、分析记录和数据根下的上传/任务/报告/临时文件；执行前要求输入确认文字，并先停止活动任务。操作保留 `admin` 账号及其密码、数据库结构、**部署配置**和 `users.json`；若任务无法停止则不删除。
+
+硬件信息页还提供仅 `admin` 可用的 **应用服务重启**：可在有活动任务时重启 Web 与两个 Worker，启动后按断点续跑恢复；不重启 PostgreSQL、Redis 或 Docker；此操作需由部署脚本安装的受限 helper 执行。
+
+其他登录用户也能看见「用户管理」，但只能前往修改自己的密码。任务、日志和结果只对提交该任务的账号开放（跨账号活动任务可见性见 CONTEXT）。
 
 ## 上传与校验
 
@@ -39,7 +49,7 @@
 | `cancelling` | 取消中 |
 | `cancelled` | 已取消 |
 
-所有账号共享全局 FIFO 队列，一次只运行一个完整分析任务。任务按提交顺序启动；成功、失败或确认取消后再启动下一项。若取消时未能确认停止容器，任务保持 `cancelling`，不会提前释放运行槽。启用该调度策略时已有运行任务会先完成，不会被强制终止。
+所有账号共享全局 FIFO 队列，一次只运行一个完整分析任务。任务按提交顺序启动；成功、失败或确认取消后再启动下一项。若取消时未能确认停止容器，任务保持 `cancelling`，不会提前释放运行槽。
 
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
@@ -47,4 +57,4 @@
 
 ## 模块扩展
 
-`/modules` 由 `web/modules.py` 中的 `ANALYSIS_MODULES` 驱动。安全与数据清理见 [security.md](security.md)。术语见 [CONTEXT.md](../CONTEXT.md)。
+`/modules` 由 `web/modules.py` 中的 `ANALYSIS_MODULES` 驱动。网络与会话安全见 [security.md](security.md)。术语见 [CONTEXT.md](../CONTEXT.md)。

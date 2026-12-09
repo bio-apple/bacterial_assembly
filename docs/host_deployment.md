@@ -5,9 +5,8 @@
 - Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机
 - PostgreSQL、Redis 使用**系统包**服务
 - 生信工具仅在 Docker 镜像中运行（默认 `bacterial:latest`；容器无网络）
-- **实验室内网访问**：Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`），**不安装 Nginx**
 - **统一配置中心**：非敏感默认值在 YAML；秘密只在 `assembly.env`
-- 防火墙由运维手动配置；`install_host.sh` **不**修改 firewalld / ufw
+- **实验室内网访问**、无 Nginx、会话 cookie / 代理信任与防火墙规则：见 [security.md](security.md)；`install_host.sh` **不**修改 firewalld / ufw
 
 ## 统一配置文件
 
@@ -76,7 +75,7 @@ sudo ./deploy/install_host.sh --start
 4. 重新 `render-units` / 运行 `install_host.sh`（不会冲掉秘密）  
 5. `systemctl daemon-reload && ./deploy/restart.sh`
 
-第一期 `workers.qc.concurrency` / `workers.assembly.concurrency` **必须为 1**；`>1` 校验失败。
+`workers.qc.concurrency` / `workers.assembly.concurrency` **必须为 1**；`>1` 校验失败。
 
 ## 部署检查
 

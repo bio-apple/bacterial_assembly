@@ -4,13 +4,15 @@
 
 ## 实验室内网访问与会话
 
-Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`）。登录使用 HttpOnly、SameSite=Lax 的会话 cookie，并校验 CSRF。
+Gunicorn 监听配置中的 `web.host`/`web.port`（默认 `0.0.0.0:8000`），**不安装 Nginx**。登录使用 HttpOnly、SameSite=Lax 的会话 cookie，并校验 CSRF。
 
 - `ASSEMBLY_SESSION_COOKIE_SECURE=false`（本剖面默认）：允许浏览器在 HTTP 下保存会话 cookie  
 - `ASSEMBLY_TRUST_PROXY=false`（本剖面默认）：**不**启用 Werkzeug `ProxyFix`，不信任客户端传入的 `X-Forwarded-*`  
 - 仅当确有可信反向代理时才设 `ASSEMBLY_TRUST_PROXY=true`，并由代理覆盖转发头  
 
 不要把 Web 端口、PostgreSQL、Redis 或 Docker socket 暴露到公网或未授权网段。生产密码：用强随机 `ASSEMBLY_WEB_SECRET`，数据库密码只放在 `DATABASE_URL`，安装/升级不得覆盖已有秘密。
+
+账号开通、禁用、删除与恢复出厂设置见 [web_deployment.md](web_deployment.md)。
 
 ## 双层网络隔离
 
@@ -60,10 +62,6 @@ sudo ufw enable
 ## 生信工具容器
 
 工具只在 `bacterial:latest` 中运行，使用 `network_mode=none`，不把 Web、PostgreSQL 或 Redis 端口映射到容器网络。Docker Engine socket 仅宿主机上的应用服务用户可访问。
-
-## 账号
-
-账号与密码哈希保存在 PostgreSQL `users` 表（scrypt/pbkdf2）。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。密钥在 `assembly.env` 的 `ASSEMBLY_WEB_SECRET`。不提供公开注册或自助删号。平台管理员是用户名 `admin` 的账号。应用启动时若还没有这个账号，写入初始密码 `123456` 的哈希；账号已存在则不改密码。只有 `admin` 可以开通预配置账号、重置他人密码、禁用、启用或删除其他账号，且不能禁用或删除 `admin`。删除账号会去掉该账号名下的样本、测序数据、上传、分析任务、通知和数据目录中的对应文件；有分析任务停不下来时账号保持原样。硬件信息页还提供仅 `admin` 可用的「恢复出厂设置」：清除所有非管理员账号及所有账号的数据、分析记录和数据根下的上传/任务/报告/临时文件；执行前要求输入确认文字，并先停止活动任务。操作保留 `admin` 账号及其密码、数据库结构、**部署配置**和 `users.json`；若任务无法停止则不删除。`users.json` 不因单账号删除或恢复出厂设置而改写。硬件信息页还提供仅 `admin` 可用的 **应用服务重启**：可在有活动任务时重启 Web 与两个 Worker，启动后按断点续跑恢复；不重启 PostgreSQL、Redis 或 Docker；此操作需由部署脚本安装的受限 helper 执行。其他登录用户也能看见「用户管理」，但只能前往修改自己的密码。`admin` 开通的账号密码至少 12 个字符。登录与改密每次校验 PostgreSQL 中的哈希；已禁用账号无法登录，已登录会话在后续请求中会被强制退出。任务、日志和结果只对提交该任务的账号开放。
 
 ## Docker 组
 

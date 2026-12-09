@@ -25,7 +25,7 @@ Flask / API
 
 - API 不执行生信软件，不等待容器结束。
 - 组装 Worker 与 QC Worker 独立进程，共享同一数据根。
-- Flask / Worker 在宿主机运行；生信软件仅在白名单工具镜像中运行（见 [docker_tools.md](docker_tools.md)）。默认部署剖面为 **实验室固定机部署**（[ADR-0003](adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](adr/0004-centralized-host-deployment-config.md)）：系统包 PostgreSQL/Redis，Gunicorn 内网 HTTP 直出，无反向代理；工具容器无网络发布。宿主机 **统一配置中心**（`deploy/config/*.yaml`）定义非敏感部署参数；`assembly.env` 提供运行时环境与秘密；systemd 由模板渲染；安装脚本经 Python 读取配置，不解析 YAML。
+- Flask / Worker 在宿主机运行；生信软件仅在白名单工具镜像中运行（见 [docker_tools.md](docker_tools.md)）。默认部署剖面为 **实验室固定机部署**（[ADR-0003](adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](adr/0004-centralized-host-deployment-config.md)）：系统包 PostgreSQL/Redis；工具容器无网络发布。安装步骤与配置中心见 [host_deployment.md](host_deployment.md)；内网 HTTP、无 Nginx、会话与防火墙见 [security.md](security.md)。
 - 工具镜像构建平台由宿主机判定，可被 `--platform` / `PLATFORM` 覆盖；支持 `linux/amd64` 与 `linux/arm64`。
 - PostgreSQL 是唯一业务数据源：Web 与两个 Worker 都从 PostgreSQL 读写账号、样本、上传、任务、步骤和通知；任务列表、上传状态等读模型也直接查询 PostgreSQL。
 - Redis 只承担 RQ 队列和短期协调；文件型分析产物存放在共享数据根，不作为业务记录的第二份真源。
