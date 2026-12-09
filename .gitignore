@@ -1,4 +1,6 @@
 .venv/
+.pydeps/
+data/
 __pycache__/
 *.py[cod]
 .DS_Store

@@ -172,8 +172,10 @@ def insert_new_job_catalog(
             if cursor.rowcount != 1:
                 raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     note_job(db, owner, sample, job_id, "submitted")
+    from web.job_plan import attach_job_plan
+
     with db.cursor() as cur:
-        task_scheduler.attach_job_plan(cur, job_id, assembler_list)
+        attach_job_plan(cur, job_id, assembler_list)
 
 
 def insert_rerun_job_catalog(
@@ -221,8 +223,10 @@ def insert_rerun_job_catalog(
     assemblers = json.loads(source_row["assemblers"])
     if not isinstance(assemblers, list) or not all(isinstance(item, str) for item in assemblers):
         raise ValueError("analysis task has an invalid assembler plan")
+    from web.job_plan import attach_job_plan
+
     with db.cursor() as cur:
-        task_scheduler.attach_job_plan(cur, new_id, assemblers)
+        attach_job_plan(cur, new_id, assemblers)
 
 
 def enqueue_analysis_task(*, job_id: str) -> None:

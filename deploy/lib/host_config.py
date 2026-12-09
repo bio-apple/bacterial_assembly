@@ -226,6 +226,8 @@ def render_env_non_secrets(data: Mapping[str, Any]) -> dict[str, str]:
         "TASK_BACKEND": str(data["runtime"]["task_backend"]),
         "TOOL_RUNTIME": str(data["runtime"]["tool_runtime"]),
         "DOCKER_HOST": str(data["docker"]["socket"]),
+        # Projected so software_registry / docker_executor honor 统一配置中心.
+        "ASSEMBLY_TOOL_IMAGE": str(data["docker"]["tool_image"]),
     }
 
 
@@ -446,6 +448,7 @@ def write_env_file(
         "TASK_BACKEND",
         "TOOL_RUNTIME",
         "DOCKER_HOST",
+        "ASSEMBLY_TOOL_IMAGE",
         "DATABASE_URL",
         "REDIS_URL",
     ]

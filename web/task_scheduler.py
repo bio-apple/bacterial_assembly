@@ -6,75 +6,13 @@ import logging
 
 from web.pg import connection
 from web.queueing import enqueue_step
-from web.step_store import mark_deliverable_on_cursor, new_id, utc_now
+from web.step_store import mark_deliverable_on_cursor, utc_now
 
 logger = logging.getLogger(__name__)
 
 
 def acquire_scheduler_lock(cur) -> None:
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('analysis-task-fifo', 0))")
-
-
-def insert_job_steps(cur, job_id: str, assemblers: list[str]) -> list[str]:
-    """Insert pending steps for a catalog row using the caller's transaction."""
-    step_ids: list[str] = []
-    validatefastq_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'validatefastq', 'validatefastq', 'ValidateFastq', 'pending', 'qc')
-        """,
-        (validatefastq_id, job_id),
-    )
-    step_ids.append(validatefastq_id)
-    fastp_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'fastp', 'fastp', 'fastp', 'pending', 'qc')
-        """,
-        (fastp_id, job_id),
-    )
-    step_ids.append(fastp_id)
-    for method in assemblers:
-        sid = new_id()
-        cur.execute(
-            """
-            INSERT INTO job_steps (
-                id, job_id, step_name, step_type, software, status, worker_type
-            ) VALUES (%s, %s, %s, 'assembly', %s, 'pending', 'assembly')
-            """,
-            (sid, job_id, method, method),
-        )
-        step_ids.append(sid)
-        qid = new_id()
-        cur.execute(
-            """
-            INSERT INTO job_steps (
-                id, job_id, step_name, step_type, software, status, worker_type
-            ) VALUES (%s, %s, %s, 'quast', %s, 'pending', 'qc')
-            """,
-            (qid, job_id, "quast:{}".format(method), method),
-        )
-        step_ids.append(qid)
-    summary_id = new_id()
-    cur.execute(
-        """
-        INSERT INTO job_steps (
-            id, job_id, step_name, step_type, software, status, worker_type
-        ) VALUES (%s, %s, 'summary', 'summary', 'summary', 'pending', 'qc')
-        """,
-        (summary_id, job_id),
-    )
-    step_ids.append(summary_id)
-    return step_ids
-
-
-def attach_job_plan(cur, job_id: str, assemblers: list[str]) -> list[str]:
-    """Attach the step plan after the jobs row is written under the queue-order lock."""
-    return insert_job_steps(cur, job_id, assemblers)
 
 
 def finish_job(
@@ -260,6 +198,3 @@ def release_run_slot(*, raise_for_job_id: str | None = None) -> str | None:
     return admit_next_queued_job(raise_for_job_id=raise_for_job_id)
 
 
-def start_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
-    """Alias for ``release_run_slot`` (admit + delivery compensate)."""
-    return release_run_slot(raise_for_job_id=raise_for_job_id)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Sequence
@@ -45,8 +47,8 @@ def _parse_yaml_tools(text: str) -> dict[str, dict]:
 
 
 @lru_cache(maxsize=4)
-def load_registry(path: str | None = None) -> dict[str, dict]:
-    registry_path = Path(path) if path else DEFAULT_REGISTRY
+def _load_registry_file(path: str) -> dict[str, dict]:
+    registry_path = Path(path)
     text = registry_path.read_text(encoding="utf-8")
     tools = _parse_yaml_tools(text)
     if not tools:
@@ -57,8 +59,19 @@ def load_registry(path: str | None = None) -> dict[str, dict]:
     return tools
 
 
+def load_registry(path: str | None = None) -> dict[str, dict]:
+    registry_path = str(Path(path) if path else DEFAULT_REGISTRY)
+    tools = copy.deepcopy(_load_registry_file(registry_path))
+    # 统一配置中心 projection: ASSEMBLY_TOOL_IMAGE overrides registry image tags.
+    override = os.environ.get("ASSEMBLY_TOOL_IMAGE", "").strip()
+    if override:
+        for entry in tools.values():
+            entry["image"] = override
+    return tools
+
+
 def clear_registry_cache() -> None:
-    load_registry.cache_clear()
+    _load_registry_file.cache_clear()
 
 
 def executable_name(command: Sequence[str]) -> str | None:

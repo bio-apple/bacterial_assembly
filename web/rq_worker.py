@@ -9,7 +9,7 @@ import os
 
 from rq import SimpleWorker, Worker
 
-from web.queueing import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection
+from web.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection
 from web.runtime_config import validate_worker_runtime, wire_tool_runtime_hooks
 
 

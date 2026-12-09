@@ -223,11 +223,6 @@ def abandon_timeout_running_steps(max_age_seconds: int = 7200) -> list[str]:
         return []
 
 
-def reclaim_stale_running_steps(max_age_seconds: int = 7200) -> list[str]:
-    """Alias for ``abandon_timeout_running_steps``."""
-    return abandon_timeout_running_steps(max_age_seconds=max_age_seconds)
-
-
 def heartbeat_job(job_id: str, worker_id: str) -> None:
     with connection() as conn:
         with conn.cursor() as cur:
@@ -269,9 +264,19 @@ def mark_deliverable(step_id: str) -> dict[str, Any]:
             return step
 
 
-def enqueue_ready(step_id: str) -> dict[str, Any]:
-    """Alias for ``mark_deliverable``."""
-    return mark_deliverable(step_id)
+def skip_pending_step(step_id: str, reason: str) -> None:
+    """Mark a pending/queued work item skipped (DAG side-path; not a failure)."""
+    now = utc_now()
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE job_steps
+                SET status = 'skipped', error = %s, completed_at = %s, updated_at = %s
+                WHERE id = %s AND status IN ('pending', 'queued')
+                """,
+                (reason, now, now, step_id),
+            )
 
 
 def resume_reset_interrupted_step(cur, step_id: str) -> dict[str, Any] | None:
@@ -293,40 +298,3 @@ def resume_reset_interrupted_step(cur, step_id: str) -> dict[str, Any] | None:
     )
     return cur.fetchone()
 
-
-def create_demo_job_with_noop(*, owner: str = "demo") -> tuple[str, str]:
-    """Insert a minimal job + noop step for Phase 3 smoke."""
-    job_id = new_id()
-    step_id = new_id()
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO jobs (
-                    id, owner, status, assemblers, threads, sample,
-                    spades_careful, input_r1, input_r2, output_dir, log_path
-                ) VALUES (
-                    %s, %s, 'queued', %s, 1, 'demo',
-                    FALSE, '/data/demo/r1.fq', '/data/demo/r2.fq',
-                    %s, %s
-                )
-                """,
-                (
-                    job_id,
-                    owner,
-                    '["noop"]',
-                    "/data/jobs/{}/work".format(job_id),
-                    "/data/jobs/{}/logs/job.log".format(job_id),
-                ),
-            )
-            cur.execute(
-                """
-                INSERT INTO job_steps (
-                    id, job_id, step_name, step_type, software, status, worker_type
-                ) VALUES (
-                    %s, %s, 'noop', 'noop', 'noop', 'pending', 'qc'
-                )
-                """,
-                (step_id, job_id),
-            )
-    return job_id, step_id

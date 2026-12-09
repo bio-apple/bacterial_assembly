@@ -82,6 +82,9 @@ class HostConfigEnvAndUnitsTests(unittest.TestCase):
             self.assertIn("realpass", parsed["DATABASE_URL"])
             self.assertEqual(parsed["ASSEMBLY_SESSION_COOKIE_SECURE"], "false")
             self.assertEqual(parsed["ASSEMBLY_DATA_ROOT"], data["paths"]["data_dir"])
+            self.assertEqual(
+                parsed["ASSEMBLY_TOOL_IMAGE"], data["docker"]["tool_image"]
+            )
 
     def test_write_env_rejects_database_url_mismatch(self):
         data = load_merged_config()
@@ -157,6 +160,9 @@ class InstallScriptGuardTests(unittest.TestCase):
         self.assertNotIn("firewall-cmd", text)
         self.assertNotIn("\nufw ", text)
         self.assertNotIn("iptables", text)
+        self.assertNotIn("apt-get install", text)
+        self.assertNotIn("dnf install", text)
+        self.assertNotIn("--install-deps", text)
         self.assertIn("configure_host.py", text)
         self.assertIn("reverse proxy", text.lower())
         self.assertFalse(Path("deploy/nginx").exists())

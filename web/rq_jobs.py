@@ -45,21 +45,6 @@ def _abandon_timeout_into_task_flow() -> None:
         on_step_finished(stale_id, "failed")
 
 
-def _reclaim_stale_into_task_flow() -> None:
-    """Alias for ``_abandon_timeout_into_task_flow``."""
-    _abandon_timeout_into_task_flow()
-
-
-def _ensure_active_deliveries() -> None:
-    """工作项投递补偿 on the claim seam (alongside timeout abandon)."""
-    from web.task_scheduler import ensure_active_deliveries
-
-    try:
-        ensure_active_deliveries()
-    except Exception:
-        logger.exception("Could not compensate active work-item deliveries")
-
-
 def _advance_after_terminal(step_id: str, terminal_status: str) -> None:
     """Advance successors; never rewrite an already-recorded terminal step."""
     try:
@@ -74,7 +59,6 @@ def _advance_after_terminal(step_id: str, terminal_status: str) -> None:
 
 def _run_claimed(step_id: str, expected_worker_type: str) -> str:
     _abandon_timeout_into_task_flow()
-    _ensure_active_deliveries()
     claimed = claim_step(step_id, worker_id())
     if claimed is None:
         return "skipped"

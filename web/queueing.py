@@ -1,13 +1,16 @@
-"""工作项投递: mark deliverable in PostgreSQL, then deliver via the RQ adapter."""
+"""工作项投递: mark deliverable in PostgreSQL, then deliver via the RQ adapter.
+
+Callers import ``enqueue_step`` from here only. Redis/RQ primitives live in
+``web.rq_adapter`` (ADR-0002). Delivery compensation lives in
+``web.task_scheduler.ensure_active_deliveries`` and is invoked from
+``release_run_slot`` / ``job_recovery`` — not from every Worker claim.
+"""
 
 from __future__ import annotations
 
 from web import rq_adapter
-from web.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection, redis_url, queue
+from web.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE
 from web.step_store import mark_deliverable
-
-# Re-export adapter helpers tests and callers may still import from queueing.
-started_delivery_holder_alive = rq_adapter.started_delivery_holder_alive
 
 
 def enqueue_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):

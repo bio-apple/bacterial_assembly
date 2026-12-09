@@ -137,16 +137,9 @@ def _quasts_terminal(job_id: str) -> bool:
 
 
 def _skip_step(step_id: str, reason: str) -> None:
-    with connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE job_steps
-                SET status = 'skipped', error = %s, completed_at = %s, updated_at = %s
-                WHERE id = %s AND status IN ('pending', 'queued')
-                """,
-                (reason, utc_now(), utc_now(), step_id),
-            )
+    from web.step_store import skip_pending_step
+
+    skip_pending_step(step_id, reason)
 
 
 def _fail_job(job_id: str, error: str) -> None:

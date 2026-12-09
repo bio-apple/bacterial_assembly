@@ -5,9 +5,47 @@ from __future__ import annotations
 import argparse
 import sys
 
-from web.queueing import enqueue_step
-from web.step_store import create_demo_job_with_noop, get_step
 from web.pg import connection
+from web.queueing import enqueue_step
+from web.step_store import get_step, new_id
+
+
+def create_demo_job_with_noop(*, owner: str = "demo") -> tuple[str, str]:
+    """Insert a minimal job + noop step for local smoke only."""
+    job_id = new_id()
+    step_id = new_id()
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO jobs (
+                    id, owner, status, assemblers, threads, sample,
+                    spades_careful, input_r1, input_r2, output_dir, log_path
+                ) VALUES (
+                    %s, %s, 'queued', %s, 1, 'demo',
+                    FALSE, '/data/demo/r1.fq', '/data/demo/r2.fq',
+                    %s, %s
+                )
+                """,
+                (
+                    job_id,
+                    owner,
+                    '["noop"]',
+                    "/data/jobs/{}/work".format(job_id),
+                    "/data/jobs/{}/logs/job.log".format(job_id),
+                ),
+            )
+            cur.execute(
+                """
+                INSERT INTO job_steps (
+                    id, job_id, step_name, step_type, software, status, worker_type
+                ) VALUES (
+                    %s, %s, 'noop', 'noop', 'noop', 'pending', 'qc'
+                )
+                """,
+                (step_id, job_id),
+            )
+    return job_id, step_id
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,4 +87,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

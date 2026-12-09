@@ -38,7 +38,7 @@ from web.analysis_task_intake import (
 )
 from web.pg import IntegrityError, connection, execute
 from web.job_serialize import serialize_job
-from web.job_submit import compensate_failed_enqueue
+from web.task_scheduler import compensate_failed_enqueue
 from web.migrate_pg import apply_migrations
 
 
@@ -263,7 +263,7 @@ class CatalogIntakeTests(PgCatalogBase):
         job_id = str(uuid.uuid4())
         job_dir = self.root / job_id
         with mock.patch(
-            "web.task_scheduler.attach_job_plan",
+            "web.job_plan.attach_job_plan",
             side_effect=RuntimeError("step plan failed"),
         ):
             with self.assertRaisesRegex(RuntimeError, "step plan failed"):

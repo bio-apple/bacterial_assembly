@@ -37,13 +37,15 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 宿主机部署以**统一配置中心优先**（详见 [docs/host_deployment.md](docs/host_deployment.md)）：
 
-1. 准备工具镜像与系统 PostgreSQL/Redis  
-2. 初始化并编辑现场 `/etc/bacterial-assembly/host-deployment.yaml`  
-3. `install_host.sh` 生成 ENV 与 systemd  
-4. 手工填写 `assembly.env` 中的秘密与数据库凭据  
-5. `python3 deploy/check_host.py` 验证后再启动  
+1. 用系统命令安装 Python / PostgreSQL / Redis / Docker（Ubuntu、Oracle Linux 示例见部署文档；**不**由 `install_host.sh` 装包）  
+2. `./docker/build.sh` 构建生信工具镜像  
+3. 初始化并编辑现场 `/etc/bacterial-assembly/host-deployment.yaml`  
+4. `install_host.sh` 生成 ENV 与 systemd  
+5. 手工填写 `assembly.env` 中的秘密与数据库凭据  
+6. `python3 deploy/check_host.py` 验证后再启动  
 
 ```bash
+# 先按 docs/host_deployment.md 用 apt/dnf 装好系统依赖，再：
 ./docker/build.sh
 sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
 # 编辑 /etc/bacterial-assembly/host-deployment.yaml 与 assembly.env 后：

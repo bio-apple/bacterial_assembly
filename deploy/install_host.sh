@@ -11,7 +11,6 @@ CLI_INSTALL_DIR=""
 CLI_DATA_DIR=""
 CLI_CONFIG_DIR=""
 CLI_SERVICE_USER=""
-INSTALL_DEPS=0
 START_SERVICES=0
 SKIP_MIGRATE=0
 
@@ -19,11 +18,12 @@ usage() {
   cat <<EOF
 usage: $0 [options]
   Lab Fixed-Host Profile — configuration center: deploy/config/ (ADR-0004)
+  Install OS packages (Python, PostgreSQL, Redis, Docker Engine) with distro
+  commands first — see docs/host_deployment.md. This script does not apt/dnf install.
   --repo PATH           Override paths.install_dir for first-time site config
   --data-root PATH      Override paths.data_dir for first-time site config
   --config-dir PATH     Override paths.config_dir for first-time site config
   --service-user NAME   Override service.user/group for first-time site config
-  --install-deps        Attempt apt/dnf install of python3, venv, postgresql, redis (no reverse proxy)
   --start               Start web + workers after install (boot enable is always applied)
   --skip-migrate        Do not run python -m web.migrate_pg
   -h, --help            Show help
@@ -39,7 +39,6 @@ while [[ $# -gt 0 ]]; do
     --data-root) CLI_DATA_DIR=$2; shift 2 ;;
     --config-dir) CLI_CONFIG_DIR=$2; shift 2 ;;
     --service-user) CLI_SERVICE_USER=$2; shift 2 ;;
-    --install-deps) INSTALL_DEPS=1; shift ;;
     --start) START_SERVICES=1; shift ;;
     --skip-migrate) SKIP_MIGRATE=1; shift ;;
     -h|--help) usage ;;
@@ -52,58 +51,6 @@ info() { echo "==> $*"; }
 
 require_root() {
   [[ "$(id -u)" -eq 0 ]] || die "run as root (needed for user, /etc, systemd)"
-}
-
-os_id() {
-  if [[ -r /etc/os-release ]]; then
-    # shellcheck disable=SC1091
-    . /etc/os-release
-    echo "${ID:-unknown}"
-  else
-    echo unknown
-  fi
-}
-
-enable_system_datastores() {
-  info "Enabling system PostgreSQL and Redis (no firewall changes)"
-  if systemctl list-unit-files postgresql.service >/dev/null 2>&1; then
-    systemctl enable --now postgresql.service || true
-  elif systemctl list-unit-files postgresql@.service >/dev/null 2>&1; then
-    echo "warn: enable the appropriate postgresql@ cluster unit for this distro" >&2
-  fi
-  if systemctl list-unit-files redis-server.service >/dev/null 2>&1; then
-    systemctl enable --now redis-server.service || true
-  elif systemctl list-unit-files redis.service >/dev/null 2>&1; then
-    systemctl enable --now redis.service || true
-  fi
-}
-
-install_deps() {
-  local id
-  id=$(os_id)
-  info "Installing OS packages (--install-deps) for ${id} (Lab Fixed-Host: no reverse proxy)"
-  case "$id" in
-    ubuntu|debian)
-      apt-get update -y
-      DEBIAN_FRONTEND=noninteractive apt-get install -y \
-        python3 python3-venv python3-pip \
-        postgresql postgresql-contrib redis-server curl ca-certificates
-      ;;
-    rhel|centos|rocky|almalinux|fedora)
-      if command -v dnf >/dev/null 2>&1; then
-        dnf install -y python3 python3-pip postgresql-server redis curl
-      else
-        yum install -y python3 python3-pip postgresql-server redis curl
-      fi
-      if command -v postgresql-setup >/dev/null 2>&1; then
-        postgresql-setup --initdb 2>/dev/null || postgresql-setup initdb 2>/dev/null || true
-      fi
-      ;;
-    *)
-      die "unsupported OS for --install-deps (${id}); install Python 3.10+, PostgreSQL, Redis, Docker manually"
-      ;;
-  esac
-  enable_system_datastores
 }
 
 check_linux() {
@@ -166,33 +113,13 @@ load_config_vars() {
   WEB_PORT=$(cfg get web.port)
 }
 
-check_docker() {
-  command -v docker >/dev/null 2>&1 || die "docker CLI not found; install Docker Engine"
-  docker info >/dev/null 2>&1 || die "cannot talk to Docker Engine (docker info failed)"
-  info "Docker Engine OK"
-}
-
-check_tool_images() {
-  if ! docker image inspect "$TOOL_IMAGE" >/dev/null 2>&1; then
-    die "missing image: $TOOL_IMAGE — build first: cd ${ROOT} && ./docker/build.sh"
-  fi
-  info "Tool image OK ($TOOL_IMAGE)"
-}
-
-check_postgres() {
-  if command -v pg_isready >/dev/null 2>&1; then
-    pg_isready >/dev/null 2>&1 || echo "warn: pg_isready failed (ensure PostgreSQL is running and DATABASE_URL is correct)" >&2
-  else
-    echo "warn: pg_isready not found; ensure PostgreSQL is installed" >&2
-  fi
-}
-
-check_redis() {
-  if command -v redis-cli >/dev/null 2>&1; then
-    redis-cli ping >/dev/null 2>&1 || echo "warn: redis-cli ping failed (ensure Redis is running and REDIS_URL is correct)" >&2
-  else
-    echo "warn: redis-cli not found; ensure Redis is installed" >&2
-  fi
+run_host_check() {
+  local phase=$1
+  info "Running readiness checks (phase=${phase}) via check_host.py"
+  PYTHONPATH="${CFG_REPO}" "${CFG_PYTHON}" "${DEPLOY}/check_host.py" \
+    --site-config "$SITE_YAML" \
+    --env-file "$ENV_FILE" \
+    --phase "$phase" || die "check_host.py --phase ${phase} failed"
 }
 
 ensure_user() {
@@ -373,22 +300,15 @@ maybe_start() {
 main() {
   require_root
   check_linux
-  if [[ "$INSTALL_DEPS" -eq 1 ]]; then
-    install_deps
-  else
-    enable_system_datastores
-  fi
   check_python
   bootstrap_venv
   load_config_vars
-  check_docker
-  check_tool_images
-  check_postgres
-  check_redis
+  run_host_check infra
   ensure_user
   ensure_repo
   ensure_data_dirs
   ensure_site_and_env
+  run_host_check env
   ensure_users_file
   run_migrate
   install_units
