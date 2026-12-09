@@ -20,28 +20,14 @@ from web.task_acceptance import (
     build_accept_result,
 )
 
-# Re-exports for callers/tests that still import from this module.
+# Public intake interface: create / rerun (+ error). Helpers stay module-private
+# for tests and internal use; HTTP adapters should not reach past this surface.
 __all__ = [
-    "AnalysisAcceptResult",
-    "MSG_ADMISSION_DEFERRED",
-    "MSG_DELIVERY_PENDING",
-    "accept_result_for_existing",
-    "build_accept_result",
     "AnalysisIntakeError",
-    "apply_sample_profile",
-    "checksum_or_none",
     "commit_rerun_analysis",
     "create_analysis_task",
-    "discard_stored_files",
+    "create_analysis_task_from_form",
     "enqueue_analysis_task",
-    "finalize_pair_logs",
-    "insert_new_job_catalog",
-    "insert_rerun_job_catalog",
-    "parse_assembler_order",
-    "parse_sample_name",
-    "parse_spades_options",
-    "prepare_job_directories",
-    "reuse_or_create_sample",
 ]
 
 
@@ -410,6 +396,57 @@ def finalize_pair_logs(pair_log: Path, logs_dir: Path) -> None:
         source = pair_log / name
         if source.is_file():
             relocate_file(source, logs_dir / name)
+
+
+def create_analysis_task_from_form(
+    *,
+    connection,
+    owner: str,
+    form: Mapping,
+    claimed: Sequence[Mapping] | None,
+    upload_files: tuple[Any, Any] | None,
+    config: Mapping,
+    allowed_assemblers: Sequence[str],
+    threads: int,
+    idempotency_key: str | None = None,
+) -> AnalysisAcceptResult:
+    """Parse submission fields then create; HTTP routes should call only this / rerun."""
+    from web.sample_profile import parse_batch_note, parse_sample_profile
+
+    if hasattr(form, "getlist"):
+        selected = form.getlist("assembler")
+    else:
+        raw = form.get("assembler", [])
+        selected = list(raw) if isinstance(raw, (list, tuple)) else [raw]
+    assembler_list = parse_assembler_order(
+        selected,
+        form.get("assembler_order", "[]") or "[]",
+        allowed=allowed_assemblers,
+    )
+    sample = parse_sample_name(form.get("sample", "sample") or "sample")
+    sample_profile = parse_sample_profile(form)
+    batch_note = parse_batch_note(form)
+    kmers_text, spades_careful = parse_spades_options(
+        assembler_list,
+        form.get("spades_kmers", "") or "",
+        bool(form.get("spades_careful")),
+    )
+    return create_analysis_task(
+        connection=connection,
+        owner=owner,
+        sample=sample,
+        assembler_list=assembler_list,
+        threads=threads,
+        kmers_text=kmers_text,
+        spades_careful=spades_careful,
+        sample_profile=sample_profile,
+        batch_label=batch_note["batch_label"],
+        platform=batch_note["platform"],
+        claimed=claimed,
+        upload_files=upload_files,
+        config=config,
+        idempotency_key=idempotency_key,
+    )
 
 
 def create_analysis_task(

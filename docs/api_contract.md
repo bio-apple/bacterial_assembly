@@ -1,6 +1,6 @@
 # API 契约（P0-03）
 
-权威实现：`web/api_contract.py`、`web/static/job_status.js`。最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)。决策见 [ADR-0006](adr/0006-api-contract-shape.md)。
+权威实现：`web/api_contract.py`（唯一真源）。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。决策见 [ADR-0006](adr/0006-api-contract-shape.md)。
 
 ## 原则
 

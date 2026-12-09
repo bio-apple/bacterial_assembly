@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='job_status.js') }}" defer></script>
   <script src="{{ url_for('static', filename='fastq_pairing.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='batch_rows.js') }}" defer></script>
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
@@ -34,7 +35,7 @@
           </span>
         </nav>
         <h1 id="page-title">从 reads 到 contigs</h1>
-        <p class="intro-copy">上传一对 Illumina FASTQ，选择组装方法。fastp 与 QUAST 会自动运行。</p>
+        <p class="intro-copy">拖入多个双端 FASTQ，经配对推断后按行受理分析任务。fastp 与 QUAST 会自动运行。</p>
       </div>
       <figure class="workflow-map" aria-label="分析流程：双端 FASTQ、fastp 过滤、所选组装器、QUAST 评估">
         <div class="workflow-stage workflow-input">
@@ -76,7 +77,7 @@
 
         <div class="wizard-tabs" role="tablist" aria-label="提交流程">
           <button type="button" class="wizard-tab is-active" data-wizard-tab="1" role="tab" aria-selected="true">
-            <b>01</b><span><strong>上传 FASTQ</strong><small>多样本配对</small></span>
+            <b>01</b><span><strong>上传 FASTQ</strong><small>配对推断</small></span>
           </button>
           <button type="button" class="wizard-tab" data-wizard-tab="2" role="tab" aria-selected="false">
             <b>02</b><span><strong>样本信息</strong><small>共享选填</small></span>

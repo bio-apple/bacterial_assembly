@@ -65,6 +65,25 @@ class FastqPairingTests(unittest.TestCase):
         self.assertFalse(sample_id_valid(""))
         self.assertFalse(sample_id_valid("bad id"))
 
+    def test_js_parity_golden_cases(self):
+        """Golden cases for infer_pairs (browser uses POST /api/pairing/infer)."""
+        cases = [
+            (
+                [
+                    "Sample_S1_L001_R1_001.fastq.gz",
+                    "Sample_S1_L001_R2_001.fastq.gz",
+                    "Sample_R1.fq.gz",
+                    "Sample_R2.fq.gz",
+                    "SRR1_1.fastq.gz",
+                    "SRR1_2.fastq.gz",
+                ],
+                ["Sample", "Sample_S1_L001", "SRR1"],
+            ),
+        ]
+        for names, expected_ids in cases:
+            result = infer_pairs(names)
+            self.assertEqual([p.sample_id for p in result.pairs], expected_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,13 @@
   const form = document.querySelector("#job-form");
   if (!form) return;
   const pairing = window.FastqPairing;
-  if (!pairing) {
-    console.error("fastq_pairing.js failed to load");
+  const batchRows = window.BatchRows;
+  if (!pairing || !batchRows) {
+    console.error("fastq_pairing.js or batch_rows.js failed to load");
+    return;
+  }
+  if (!window.JOB_STATUS_LABELS || !window.FINISHED_JOB_STATUSES) {
+    console.error("job_status.js failed to load");
     return;
   }
 
@@ -168,14 +173,42 @@
     return `genome-assembly-upload:${role}:${file.name}:${file.size}:${file.lastModified}`;
   }
 
+  function newIdempotencyKey(seed) {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+    return `idem-${Date.now()}-${seed}`;
+  }
+
   function validPairs() {
     return pairRows.filter((row) => pairing.sampleIdValid(row.sampleId) && row.r1File && row.r2File);
   }
 
+  function submittablePairs() {
+    return batchRows.submittable(pairRows, pairing.sampleIdValid);
+  }
+
+  function sortPairRowsBySampleId() {
+    batchRows.sortBySampleId(pairRows);
+  }
+
   function updateReady() {
     const ready = validPairs().length > 0 && assemblerOrder.length > 0;
-    start.disabled = submitting || !ready;
-    start.title = ready ? "" : (validPairs().length ? needAssemblerMessage : needPairsMessage);
+    const pending = submittablePairs().length;
+    start.disabled = submitting || !ready || pending === 0;
+    if (!ready) {
+      start.title = validPairs().length ? needAssemblerMessage : needPairsMessage;
+    } else if (pending === 0) {
+      start.title = "本批行均已受理；失败行可直接重试提交（不更换幂等键）。";
+    } else {
+      start.title = "";
+    }
+  }
+
+  async function postJson(url, body) {
+    return api(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
   async function api(url, options = {}) {
@@ -306,6 +339,13 @@
         updateReady();
         updateReviewSummary();
       });
+      input.addEventListener("change", () => {
+        row.sampleId = input.value.trim();
+        sortPairRowsBySampleId();
+        renderPairTable();
+        updateReviewSummary();
+      });
+      input.disabled = Boolean(row.jobId);
       input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
       sampleCell.append(input);
       const r1 = document.createElement("td");
@@ -325,8 +365,8 @@
 
   function renderUnpaired(unpaired, ambiguous) {
     const items = [
-      ...unpaired.map((name) => ({ name, reason: "未配对" })),
-      ...ambiguous.map((name) => ({ name, reason: "歧义" })),
+      ...unpaired.map((name) => ({ name, reason: "未能推断成对" })),
+      ...ambiguous.map((name) => ({ name, reason: "文件名歧义" })),
     ];
     unpairedList.replaceChildren();
     unpairedPanel.hidden = items.length === 0;
@@ -337,7 +377,7 @@
     }
   }
 
-  function ingestFiles(fileList) {
+  async function ingestFiles(fileList) {
     const files = [...fileList].filter((file) => pairing.isFastqFilename(file.name) && file.size > 0);
     if (![...fileList].length) return;
     if (!files.length) {
@@ -346,8 +386,15 @@
     }
     const byName = new Map();
     for (const file of files) byName.set(file.name, file);
-    const inferred = pairing.inferPairs([...byName.keys()]);
-    pairRows = inferred.pairs.map((pair, index) => ({
+    showMessage("正在做配对推断…", false);
+    let inferred;
+    try {
+      inferred = await pairing.inferPairs([...byName.keys()], postJson);
+    } catch (error) {
+      showMessage(error.message || "配对推断失败。");
+      return;
+    }
+    const nextRows = inferred.pairs.map((pair, index) => ({
       key: `${pair.stem}::${index}`,
       sampleId: pair.sampleId,
       stem: pair.stem,
@@ -358,13 +405,16 @@
       status: "pending",
       message: "待提交",
       jobId: null,
+      idempotencyKey: newIdempotencyKey(`${pair.stem}-${index}`),
     })).filter((row) => row.r1File && row.r2File);
+    pairRows = batchRows.mergePreservingAdmitted(pairRows, nextRows);
+    sortPairRowsBySampleId();
     renderPairTable();
     renderUnpaired(inferred.unpaired, inferred.ambiguous);
     const skipped = [...fileList].length - files.length;
     batchHint.textContent = pairRows.length
-      ? `已配对 ${pairRows.length} 行（按样本编号字典序）。请核对后继续。`
-      : "没有可提交的配对；请检查文件名是否符合配对推断规则。";
+      ? `配对推断得到 ${pairRows.length} 行（按样本编号字典序）。请核对后继续。`
+      : "没有可提交的行；请检查文件名是否符合配对推断规则。";
     if (skipped) showMessage(`已忽略 ${skipped} 个非 FASTQ 或空文件。`);
     else showMessage("", false);
     if (batchResult) {
@@ -424,7 +474,8 @@
       title.textContent = `${job.sample} · ${job.id.slice(0, 8)}`;
       const state = document.createElement("span");
       state.className = `status-pill status-${job.status}`;
-      state.textContent = job.status_label || job.status;
+      const labels = window.JOB_STATUS_LABELS || {};
+      state.textContent = job.status_label || labels[job.status] || job.status;
       top.append(title, state);
       const bottom = document.createElement("span");
       bottom.className = "job-subline";
@@ -473,14 +524,17 @@
 
   function renderDetail(job) {
     status.className = `status-pill status-${job.status}`;
-    status.textContent = job.status_label || job.status;
+    const labels = window.JOB_STATUS_LABELS;
+    status.textContent = job.status_label || labels[job.status] || job.status;
     detail.textContent = `${job.assemblers.join(" / ")} · 每种方法 ${job.threads} 线程`;
     if (job.error) detail.textContent += ` · ${job.error}`;
     download.hidden = !job.archive_available;
-    download.textContent = job.status === "failed" || job.status === "cancelled"
+    const failed = window.JOB_STATUS.FAILED;
+    const cancelled = window.JOB_STATUS.CANCELLED;
+    download.textContent = job.status === failed || job.status === cancelled
       ? "下载部分结果 ↓"
       : "下载分析结果 ↓";
-    if (job.status === "cancelled" && !job.archive_available) {
+    if (job.status === cancelled && !job.archive_available) {
       detail.textContent += " · 运行日志已保留，结果不完整。";
     }
     download.href = `/api/jobs/${encodeURIComponent(job.id)}/download`;
@@ -583,7 +637,7 @@
     const rows = validPairs();
     samplesNode.textContent = rows.length
       ? rows.map((row) => row.sampleId).join(" → ")
-      : "尚未配对";
+      : "尚无通过配对推断的行";
     assemblersNode.textContent = assemblerOrder.length
       ? assemblerOrder.join(" → ")
       : "尚未选择";
@@ -621,9 +675,21 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const rows = validPairs();
-    if (!rows.length) {
+    if (wizardStep !== 4) {
+      showMessage("请先完成审查步骤，再提交。");
+      showWizardStep(4);
+      return;
+    }
+    sortPairRowsBySampleId();
+    renderPairTable();
+    const rows = submittablePairs();
+    if (!validPairs().length) {
       showMessage(needPairsMessage);
+      return;
+    }
+    if (!rows.length) {
+      showMessage("没有待受理的行（已受理行不会重复提交）。", false);
+      renderBatchResult();
       return;
     }
     if (!assemblerOrder.length) {
@@ -646,22 +712,23 @@
     uploadGeneration += 1;
     updateReady();
     showMessage("正在按行上传并受理分析任务…", false);
-    let admitted = 0;
-    let failed = 0;
+    let skipped = 0;
+    for (const row of validPairs()) {
+      if (row.jobId) skipped += 1;
+    }
 
-    for (const row of rows) {
-      setRowStatus(row, "uploading", "上传中…");
-      try {
-        const r1Id = await uploadFile("r1", row.r1File, () => {});
-        setRowStatus(row, "uploading", "R1 完成，上传 R2…");
-        const r2Id = await uploadFile("r2", row.r2File, () => {});
-        setRowStatus(row, "uploading", "正在受理…");
+    const profileFields = [
+      "display_name", "species_name", "strain_code", "sample_type",
+      "submitter", "collected_on", "batch_label", "platform", "notes",
+    ];
+    const result = await batchRows.admitOrderedRows(rows, {
+      ensureIdempotencyKey: (row) => newIdempotencyKey(row.key),
+      setRowStatus,
+      uploadFile: (role, file) => uploadFile(role, file, () => {}),
+      buildBody: (row, r1Id, r2Id) => {
         const body = new URLSearchParams();
         body.set("sample", row.sampleId);
-        for (const name of [
-          "display_name", "species_name", "strain_code", "sample_type",
-          "submitter", "collected_on", "batch_label", "platform", "notes",
-        ]) {
+        for (const name of profileFields) {
           const field = form.elements[name];
           if (field && field.value.trim()) body.set(name, field.value.trim());
         }
@@ -674,37 +741,31 @@
           if (kmers) body.set("spades_kmers", kmers);
           if (form.spades_careful.checked) body.set("spades_careful", "on");
         }
-        const idem = (typeof crypto !== "undefined" && crypto.randomUUID)
-          ? crypto.randomUUID()
-          : `idem-${Date.now()}-${row.key}`;
+        return body;
+      },
+      postJob: async (row, body) => {
         const data = await api("/api/jobs", {
           method: "POST",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
-            "Idempotency-Key": idem,
+            "Idempotency-Key": row.idempotencyKey,
           },
           body,
         });
-        row.jobId = data.job.id;
-        const note = data.admission === "deferred" ? "已受理（延后准入）" : "已受理";
-        setRowStatus(row, "admitted", note);
         sessionStorage.removeItem(storageKey("r1", row.r1File));
         sessionStorage.removeItem(storageKey("r2", row.r2File));
-        admitted += 1;
-      } catch (error) {
-        if (error.aborted) break;
-        failed += 1;
-        setRowStatus(row, "failed", error.message || "失败");
-      }
-    }
+        return data;
+      },
+    });
 
     renderBatchResult();
     await refreshJobs();
+    const skipNote = skipped ? `，跳过 ${skipped} 个已受理行` : "";
     showMessage(
-      failed
-        ? `完成：${admitted} 个已受理，${failed} 个失败（已受理任务保留在队列中）。`
-        : `全部 ${admitted} 个样本已受理，按行序进入全局排队。`,
-      Boolean(failed)
+      result.failed
+        ? `完成：${result.admitted} 个已受理，${result.failed} 个失败${skipNote}（已受理任务保留在队列中）。`
+        : `全部 ${result.admitted} 个样本已受理${skipNote}，按样本编号字典序进入全局排队。`,
+      Boolean(result.failed)
     );
     submitting = false;
     updateReady();

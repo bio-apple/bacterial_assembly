@@ -237,3 +237,33 @@ def register_routes(bp: Blueprint, hooks) -> None:
             pass
         updated = load_owned_upload(row["id"])
         return jsonify(upload=serialize_upload(updated, []))
+
+    @bp.post("/api/pairing/infer", endpoint="infer_pairing")
+    @login_required
+    def infer_pairing():
+        """Filename 配对推断 seam — rules live in web.fastq_pairing."""
+        require_csrf()
+        from web.fastq_pairing import infer_pairs
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return fail("parameter_invalid", parameter_message("上传参数不正确。"), 400)
+        names = payload.get("filenames")
+        if not isinstance(names, list) or not all(isinstance(item, str) for item in names):
+            return fail("parameter_invalid", parameter_message("文件名列表不正确。"), 400)
+        if len(names) > 500:
+            return fail("parameter_invalid", parameter_message("一次拖入的文件过多。"), 400)
+        result = infer_pairs(names)
+        return jsonify(
+            pairs=[
+                {
+                    "sample_id": pair.sample_id,
+                    "stem": pair.stem,
+                    "r1_name": pair.r1_name,
+                    "r2_name": pair.r2_name,
+                }
+                for pair in result.pairs
+            ],
+            unpaired=list(result.unpaired),
+            ambiguous=list(result.ambiguous),
+        )

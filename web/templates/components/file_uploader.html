@@ -2,12 +2,12 @@
   <label class="batch-drop" id="batch-drop">
     <span class="lane-content">
       <b>拖入多个 FASTQ（*）</b>
-      <small>系统按文件名做配对推断；支持 _R1/_R2、_R1_001/_R2_001、_1/_2；.fq / .fastq（可 .gz）</small>
+      <small>系统按文件名做配对推断；提交前请在核对表确认成对行与样本编号</small>
     </span>
     <span class="file-pick">选择文件</span>
     <input id="batch-files" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" multiple>
   </label>
-  <p id="batch-upload-hint" class="transfer-ready">成对行可编辑样本编号；未配对与歧义文件不会进入提交。</p>
+  <p id="batch-upload-hint" class="transfer-ready">核对表可编辑样本编号；未能推断成对或文件名歧义的文件不会进入提交。</p>
   <div class="pair-table-wrap">
     <table class="pair-table" id="pair-table" hidden>
       <thead>

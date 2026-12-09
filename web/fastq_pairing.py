@@ -18,7 +18,9 @@ _SAMPLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 @dataclass(frozen=True)
-class PairedReads:
+class PairedFastqFiles:
+    """One inferred R1/R2 filename pair (not content-level 配对检查)."""
+
     sample_id: str
     stem: str
     r1_name: str
@@ -27,7 +29,7 @@ class PairedReads:
 
 @dataclass(frozen=True)
 class PairingResult:
-    pairs: tuple[PairedReads, ...]
+    pairs: tuple[PairedFastqFiles, ...]
     unpaired: tuple[str, ...]
     ambiguous: tuple[str, ...]
 
@@ -86,14 +88,14 @@ def infer_pairs(filenames: list[str]) -> PairingResult:
         slots = buckets.setdefault(key, {"R1": [], "R2": []})
         slots[mate].append(name)
 
-    pairs: list[PairedReads] = []
+    pairs: list[PairedFastqFiles] = []
     ambiguous: list[str] = []
     for key, slots in buckets.items():
         r1s = slots["R1"]
         r2s = slots["R2"]
         if len(r1s) == 1 and len(r2s) == 1:
             pairs.append(
-                PairedReads(
+                PairedFastqFiles(
                     sample_id=default_sample_id(key),
                     stem=key,
                     r1_name=r1s[0],

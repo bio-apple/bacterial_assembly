@@ -62,14 +62,19 @@ components:
         - cancelled
     UploadStatus:
       type: string
-      enum: [pending, uploading, completed, failed, consumed]
+      enum:
+        - pending
+        - uploading
+        - completed
+        - failed
+        - consumed
     Meta:
       type: object
       properties:
         request_id: { type: string }
     ErrorBody:
       type: object
-      required: [code, message]
+      required: [code, message, error]
       properties:
         code: { type: string }
         message: { type: string }

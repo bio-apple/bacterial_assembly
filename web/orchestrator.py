@@ -10,7 +10,7 @@ from scripts.assembly_outcome import finished_status, read_outcome
 from web.job_paths import work_dir_for_job
 from web.job_publish import archive_results_dir, publish_work_to_output
 from web.pg import connection
-from web.queueing import enqueue_step
+from web.work_item_delivery import deliver_step as enqueue_step
 from web.task_lifecycle import utc_now
 from web import task_scheduler
 

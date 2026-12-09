@@ -235,9 +235,12 @@
       errorNode.textContent = job.error || "";
     }
     if (cancelButton) {
-      const queued = (window.JOB_STATUS && window.JOB_STATUS.QUEUED) || "queued";
-      const running = (window.JOB_STATUS && window.JOB_STATUS.RUNNING) || "running";
-      cancelButton.hidden = !(job.status === queued || job.status === running);
+      if (!window.JOB_STATUS) {
+        throw new Error("job_status.js 未加载：缺少 JOB_STATUS。");
+      }
+      cancelButton.hidden = !(
+        job.status === window.JOB_STATUS.QUEUED || job.status === window.JOB_STATUS.RUNNING
+      );
       cancelButton.disabled = false;
     }
     renderPhase(job);

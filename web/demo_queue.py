@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from web.pg import connection
-from web.queueing import enqueue_step
+from web.work_item_delivery import deliver_step as enqueue_step
 from web.step_store import get_step, new_id
 
 

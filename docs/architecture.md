@@ -56,7 +56,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽（`admit_next_queued_job` / `release_run_slot`）；活动任务上的**工作项投递**由 `web/work_item_delivery`（`deliver_step` / `pump` / `ensure_active_deliveries`，在放槽与断点续跑路径触发，不绑在每次 Worker claim）。`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖由 `web/orchestrator` 推进；步骤计划写入由 `web/job_plan.attach_job_plan`（intake 事务内调用）；`web/queueing.enqueue_step` 为投递 facade（指向 `work_item_delivery.deliver_step`；RQ 经 `web/rq_adapter`）。**任务受理**机读字段由 `web/task_acceptance.build_accept_result` 从 PostgreSQL（任务状态 + 首工作项 + 待投递记录）生成。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽（`admit_next_queued_job` / `release_run_slot`）；活动任务上的**工作项投递**由 `web/work_item_delivery`（`deliver_step` / `pump` / `ensure_active_deliveries`，在放槽与断点续跑路径触发，不绑在每次 Worker claim；RQ 经 `web/rq_adapter`）。`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖由 `web/orchestrator` 推进；步骤计划写入由 `web/job_plan.attach_job_plan`（intake 事务内调用）。**任务受理**机读字段由 `web/task_acceptance.build_accept_result` 从 PostgreSQL（任务状态 + 首工作项 + 待投递记录）生成。
 
 ## 工作项
 
@@ -70,7 +70,7 @@ Flask / API
 
 | 职责 | 路径 |
 | --- | --- |
-| 原子创建任务与目录 | `web/analysis_task_intake.py` |
+| 原子创建任务与目录（对外 create/rerun） | `web/analysis_task_intake.py` |
 | 任务受理出口（admission/delivery 真源） | `web/task_acceptance.py` |
 | 全局任务排队（准入、终态放槽） | `web/task_scheduler.py` |
 | 分析任务步骤计划 | `web/job_plan.py` |
@@ -79,7 +79,6 @@ Flask / API
 | 任务生命周期（合法转移、转换记录、租约、待投递、幂等键） | `web/task_lifecycle.py` |
 | 工作项薄封装（领取、可投递、续跑重置、超时遗弃、skip） | `web/step_store.py` |
 | 工作项磁盘布局 | `web/work_item_layout.py` |
-| 工作项投递 facade | `web/queueing.enqueue_step` |
 | RQ adapter（无主 STARTED 作废，见 ADR-0002） | `web/rq_adapter.py` |
 | 任务内步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |

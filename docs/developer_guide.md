@@ -16,7 +16,6 @@
 | `web/work_item_delivery.py` | 工作项投递：`deliver_step` / `pump` / `compensate_failed_enqueue` / `ensure_active_deliveries` |
 | `web/job_recovery.py` | 断点续跑编排：取消收尾 → PG 整项重置 → `ensure_active_deliveries` / 准入（单进程抢锁） |
 | `web/step_store.py` | 工作项薄封装：领取、可投递、续跑重置、超时遗弃（状态转移走 lifecycle） |
-| `web/queueing.py` | 工作项投递 facade（`enqueue_step` → `work_item_delivery.deliver_step`） |
 | `web/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_plan.py` | 分析任务步骤计划（intake 事务内写入） |
@@ -32,7 +31,9 @@
 | `web/users_store.py` | 账号读写 PostgreSQL |
 | `web/ownership.py` | 任务归属与可分析上传校验 |
 | `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[ADR-0006](adr/0006-api-contract-shape.md)；[api_contract.md](api_contract.md)） |
-| `web/fastq_pairing.py` | 文件名 **配对推断**（与 `web/static/fastq_pairing.js` 对齐） |
+| `web/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
+| `scripts/generate_frontend_assets.py` | 从 `api_contract.py` 生成 `job_status.js`、同步 OpenAPI 状态枚举，并生成薄 `fastq_pairing.js` 客户端 |
+| `web/static/batch_rows.js` | 多样本有序任务受理客户端 module（合并已受理行、字典序、`admitOrderedRows`） |
 | `web/http_errors.py` | JSON 错误助手（`fail` + `meta`） |
 | `web/runtime_config.py` | 启动期环境校验与 Docker 钩子 |
 | `web/job_publish.py` | work→output 发布与 tar 归档 |

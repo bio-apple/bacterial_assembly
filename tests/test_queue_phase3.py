@@ -48,7 +48,7 @@ class QueueRoutingTests(unittest.TestCase):
         self._conn_patch.stop()
 
     def test_enqueue_routes_qc_and_assembly(self):
-        from web import queueing, rq_adapter
+        from web import work_item_delivery, rq_adapter
         import web.rq_jobs as rq_jobs
 
         with mock.patch(
@@ -59,7 +59,7 @@ class QueueRoutingTests(unittest.TestCase):
                 fake_q = mock.Mock()
                 fake_q.fetch_job.return_value = None
                 queue_factory.return_value = fake_q
-                queueing.enqueue_step("step-1", "qc")
+                work_item_delivery.deliver_step("step-1", "qc")
                 queue_factory.assert_called_with("qc")
                 args, kwargs = fake_q.enqueue.call_args
                 self.assertIs(args[0], rq_jobs.run_qc_step)
@@ -69,7 +69,7 @@ class QueueRoutingTests(unittest.TestCase):
                 queue_factory.reset_mock()
                 fake_q.reset_mock()
                 fake_q.fetch_job.return_value = None
-                queueing.enqueue_step("step-2", "assembly")
+                work_item_delivery.deliver_step("step-2", "assembly")
                 queue_factory.assert_called_with("assembly")
                 self.assertIs(
                     fake_q.enqueue.call_args.args[0], rq_jobs.run_assembly_step
@@ -78,7 +78,7 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_replaces_finished_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import queueing, rq_adapter
+        from web import work_item_delivery, rq_adapter
 
         finished = mock.Mock()
         finished.get_status.return_value = SimpleNamespace(value="finished")
@@ -90,14 +90,14 @@ class QueueRoutingTests(unittest.TestCase):
                 fake_q = mock.Mock()
                 fake_q.fetch_job.return_value = finished
                 queue_factory.return_value = fake_q
-                queueing.enqueue_step("step-1", "qc")
+                work_item_delivery.deliver_step("step-1", "qc")
         finished.delete.assert_called_once_with(remove_from_queue=True)
         fake_q.enqueue.assert_called_once()
 
     def test_enqueue_replaces_orphan_started_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import queueing, rq_adapter
+        from web import work_item_delivery, rq_adapter
 
         started = mock.Mock()
         started.id = "step-step-1-0"
@@ -114,14 +114,14 @@ class QueueRoutingTests(unittest.TestCase):
                     fake_q = mock.Mock()
                     fake_q.fetch_job.return_value = started
                     queue_factory.return_value = fake_q
-                    queueing.enqueue_step("step-1", "assembly")
+                    work_item_delivery.deliver_step("step-1", "assembly")
         started.delete.assert_called_once_with(remove_from_queue=True)
         fake_q.enqueue.assert_called_once()
 
     def test_enqueue_keeps_started_when_holder_alive(self):
         from types import SimpleNamespace
 
-        from web import queueing, rq_adapter
+        from web import work_item_delivery, rq_adapter
 
         started = mock.Mock()
         started.worker_name = "assembly-999"
@@ -137,7 +137,7 @@ class QueueRoutingTests(unittest.TestCase):
                     fake_q = mock.Mock()
                     fake_q.fetch_job.return_value = started
                     queue_factory.return_value = fake_q
-                    result = queueing.enqueue_step("step-1", "assembly")
+                    result = work_item_delivery.deliver_step("step-1", "assembly")
         self.assertIs(result, started)
         started.delete.assert_not_called()
         fake_q.enqueue.assert_not_called()

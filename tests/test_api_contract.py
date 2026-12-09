@@ -72,6 +72,27 @@ class ApiJsonErrorTests(unittest.TestCase):
         self.assertEqual(response.headers.get("X-Request-Id"), "client-trace-abc123")
         self.assertEqual(response.get_json()["meta"]["request_id"], "client-trace-abc123")
 
+    def test_pairing_infer_endpoint(self):
+        with self.client.session_transaction() as sess:
+            sess["username"] = "u"
+            sess["csrf_token"] = "test-csrf"
+        response = self.client.post(
+            "/api/pairing/infer",
+            json={
+                "filenames": [
+                    "A_S1_L001_R1_001.fastq.gz",
+                    "A_S1_L001_R2_001.fastq.gz",
+                    "lonely_R1.fq.gz",
+                ]
+            },
+            headers={"X-CSRF-Token": "test-csrf"},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(len(payload["pairs"]), 1)
+        self.assertEqual(payload["pairs"][0]["sample_id"], "A_S1_L001")
+        self.assertIn("lonely_R1.fq.gz", payload["unpaired"])
+
 
 if __name__ == "__main__":
     unittest.main()

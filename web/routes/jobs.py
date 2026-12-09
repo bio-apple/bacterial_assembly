@@ -26,10 +26,7 @@ from web.cancel import CANCELLABLE_STATUSES
 from web.analysis_task_intake import (
     AnalysisIntakeError,
     commit_rerun_analysis,
-    create_analysis_task,
-    parse_assembler_order,
-    parse_sample_name,
-    parse_spades_options,
+    create_analysis_task_from_form,
 )
 from web.errors import (
     PARAMETER_THREADS,
@@ -84,26 +81,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         if path_fields.intersection(request.form) or path_fields.intersection(request.args):
             return fail("path_rejected", "不能通过请求指定服务器路径。", 400)
         try:
-            assembler_list = parse_assembler_order(
-                request.form.getlist("assembler"),
-                request.form.get("assembler_order", "[]"),
-                allowed=ASSEMBLERS,
-            )
             threads = read_runtime_limits()["method_threads"]
-            sample = parse_sample_name(request.form.get("sample", "sample"))
-            from web.sample_profile import parse_batch_note, parse_sample_profile
-
-            sample_profile = parse_sample_profile(request.form)
-            batch_note = parse_batch_note(request.form)
-            kmers_text, spades_careful = parse_spades_options(
-                assembler_list,
-                request.form.get("spades_kmers", ""),
-                bool(request.form.get("spades_careful")),
-            )
-        except AnalysisIntakeError as error:
-            return fail(error.code, error.message, error.status)
-        except ValueError as error:
-            return fail("parameter_invalid", parameter_message(str(error)), 400)
         except (OSError, RuntimeError):
             current_app.logger.exception("Could not read CPU allocation")
             return fail("resource_unavailable", RESOURCE_START, 503)
@@ -145,20 +123,15 @@ def register_routes(bp: Blueprint, hooks) -> None:
             or ""
         ).strip() or None
         try:
-            accepted = create_analysis_task(
+            accepted = create_analysis_task_from_form(
                 connection=connection,
                 owner=session["username"],
-                sample=sample,
-                assembler_list=assembler_list,
-                threads=threads,
-                kmers_text=kmers_text,
-                spades_careful=spades_careful,
-                sample_profile=sample_profile,
-                batch_label=batch_note["batch_label"],
-                platform=batch_note["platform"],
+                form=request.form,
                 claimed=claimed,
                 upload_files=upload_files,
                 config=current_app.config,
+                allowed_assemblers=ASSEMBLERS,
+                threads=threads,
                 idempotency_key=idempotency_key,
             )
         except AnalysisIntakeError as error:
@@ -167,6 +140,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
             if error.code == "upload_value":
                 return upload_value_error(ValueError(error.message))
             return fail(error.code, error.message, error.status)
+        except ValueError as error:
+            return fail("parameter_invalid", parameter_message(str(error)), 400)
         except DatabaseError:
             raise
         return jsonify(accepted.as_api_dict()), 202

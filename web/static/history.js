@@ -49,14 +49,10 @@
   syncBatchRerun();
 
   if (batchRerun) {
-    const terminalStatuses = new Set(
-      window.FINISHED_JOB_STATUSES || [
-        "succeeded",
-        "partial_success",
-        "failed",
-        "cancelled",
-      ]
-    );
+    if (!window.FINISHED_JOB_STATUSES || !window.FINISHED_JOB_STATUSES.length) {
+      throw new Error("job_status.js 未加载：缺少 FINISHED_JOB_STATUSES。");
+    }
+    const terminalStatuses = new Set(window.FINISHED_JOB_STATUSES);
     const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
     async function waitJobTerminal(jobId, onTick) {
