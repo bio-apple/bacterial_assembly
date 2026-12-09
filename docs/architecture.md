@@ -40,6 +40,7 @@ Flask / API
 - 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做（仅 PostgreSQL 重置）→ 投递补偿 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
 - **断点续跑**（`resume_reset_interrupted_step` + `web/job_recovery` 编排）、**工作项租约**（领取后心跳续约；过期按断点续跑回收；取消中禁止回收）与 **超时遗弃**（`abandon_timeout_running_steps`，最终保底）分工见 [ADR-0005](adr/0005-task-lifecycle-consistency.md)。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可 `ensure_active_deliveries` / `admit_next_queued_job`。Worker 领取前也会跑超时遗弃与投递补偿；步骤已成功记账后，后继投递失败不得把该步骤改写成失败。
 - 任务/工作项合法状态转移与**状态转换记录**由 `web/task_lifecycle.py` 约束；**待投递记录**与关键状态变更同事务写入，泵送与 `ensure_active_deliveries` 共同保证 Redis 丢失后可从 PostgreSQL 恢复。首次投递失败不得作为主路径把分析任务标为失败。
+- **任务受理**后 `POST /api/jobs` 返回 **202**，并带机读字段 `admission`（`admitted` | `deferred`）与 `delivery`（`delivered` | `pending`）。目录已提交而 Redis 投递失败或取消门闩/槽位占用导致未准入时仍为 202（任务保持可恢复的排队中），不以「无法启动分析队列」类 503 否认已受理任务。提交向导在打开时生成一次 `Idempotency-Key`，重试复用同一键。
 - 创建分析任务支持账号命名空间下的**提交幂等键**（`Idempotency-Key` / `idempotency_key`，默认 24h）。取消时尽力作废 RQ 投递，但仍以 DB `cancelling` + 停容器为权威；容器未停前不释放全局执行槽。
 - 工作项磁盘路径由 `web/work_item_layout.py` 拥有；断点续跑只消费「可删路径」。续跑时停容器失败只记日志，仍继续整项重做（与取消路径「停不掉则保持取消中」不同）。
 - QC 与组装仍由各自 Worker 负责。任务之间不并行；同一任务内部的组装方法并行度仍由组装 Worker 数量决定，默认一个 Worker 时按所选顺序执行。

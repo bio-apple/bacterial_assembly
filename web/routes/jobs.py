@@ -145,7 +145,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             or ""
         ).strip() or None
         try:
-            job_id = create_analysis_task(
+            accepted = create_analysis_task(
                 connection=connection,
                 owner=session["username"],
                 sample=sample,
@@ -169,7 +169,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return fail(error.code, error.message, error.status)
         except DatabaseError:
             raise
-        return jsonify(job={"id": job_id, "status": "queued"}), 202
+        return jsonify(accepted.as_api_dict()), 202
 
     @bp.post("/api/jobs/<job_id>/cancel", endpoint="cancel_job")
     @login_required
@@ -443,7 +443,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             current_app.logger.exception("Could not read CPU allocation")
             return rerun_response({"error": RESOURCE_START}, 503)
         try:
-            new_id = commit_rerun_analysis(
+            accepted = commit_rerun_analysis(
                 connection=connection,
                 source_row=row,
                 owner=session["username"],
@@ -455,7 +455,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return rerun_response({"error": error.message}, error.status)
         except DatabaseError:
             raise
-        return rerun_response(
-            {"job": {"id": new_id, "status": "queued", "rerun_of": row["id"]}},
-            202,
-        )
+        payload = accepted.as_api_dict()
+        payload["job"]["rerun_of"] = row["id"]
+        return rerun_response(payload, 202)

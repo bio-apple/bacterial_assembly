@@ -130,8 +130,9 @@ def compensate_failed_enqueue(
         logger.exception("Could not compensate Postgres job %s", job_id)
 
 
-def start_job(job_id: str) -> None:
-    release_run_slot(raise_for_job_id=job_id)
+def start_job(job_id: str) -> str | None:
+    """Admit next queued task (raising Redis failures for ``job_id``). Returns admitted id."""
+    return release_run_slot(raise_for_job_id=job_id)
 
 
 def _queued_steps_awaiting_delivery(cur, job_id: str) -> list[dict]:

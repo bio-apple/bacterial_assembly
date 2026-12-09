@@ -6,12 +6,64 @@ import json
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from web.modules import GENOME_ASSEMBLY_MODULE_ID
 from web.notices import note_job
 from web.pg import execute
+
+MSG_DELIVERY_PENDING = "任务已受理；工作项投递稍后自动重试。"
+MSG_ADMISSION_DEFERRED = "任务已受理；当前延后准入，已在排队中。"
+
+
+@dataclass(frozen=True)
+class AnalysisAcceptResult:
+    """HTTP-facing outcome after 分析任务目录已提交（任务受理）."""
+
+    job_id: str
+    status: str
+    admission: str  # admitted | deferred
+    delivery: str  # delivered | pending
+    message: str | None = None
+
+    def as_api_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "job": {"id": self.job_id, "status": self.status},
+            "admission": self.admission,
+            "delivery": self.delivery,
+        }
+        if self.message:
+            payload["message"] = self.message
+        return payload
+
+
+def accept_result_for_existing(job: Mapping) -> AnalysisAcceptResult:
+    """Map an already-catalogued job to admission/delivery fields (idempotent replay)."""
+    job_id = str(job["id"])
+    status = str(job.get("status") or "queued")
+    if status == "running":
+        return AnalysisAcceptResult(
+            job_id=job_id,
+            status=status,
+            admission="admitted",
+            delivery="delivered",
+        )
+    if status == "queued":
+        return AnalysisAcceptResult(
+            job_id=job_id,
+            status=status,
+            admission="deferred",
+            delivery="pending",
+            message=MSG_ADMISSION_DEFERRED,
+        )
+    return AnalysisAcceptResult(
+        job_id=job_id,
+        status=status,
+        admission="deferred",
+        delivery="pending",
+    )
 
 
 def discard_stored_files(files: list[Path], directories: list[Path]) -> None:
@@ -240,16 +292,40 @@ def insert_rerun_job_catalog(
         attach_job_plan(cur, new_id, assemblers)
 
 
-def enqueue_analysis_task(*, job_id: str) -> None:
-    """Ask the global FIFO scheduler to admit a prepared analysis task."""
+def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
+    """Ask the global FIFO scheduler to admit a prepared analysis task.
+
+    Catalog is already committed. Redis/RQ delivery failure compensates in
+    PostgreSQL and still returns 任务受理 success (delivery=pending).
+    """
     from web import task_scheduler
 
     try:
-        task_scheduler.start_job(job_id)
+        admitted_id = task_scheduler.start_job(job_id)
     except Exception:
         # ADR-0005: leave job recoverable in PostgreSQL; do not mark failed.
         task_scheduler.compensate_failed_enqueue(job_id)
-        raise
+        return AnalysisAcceptResult(
+            job_id=job_id,
+            status="queued",
+            admission="deferred",
+            delivery="pending",
+            message=MSG_DELIVERY_PENDING,
+        )
+    if admitted_id == job_id:
+        return AnalysisAcceptResult(
+            job_id=job_id,
+            status="running",
+            admission="admitted",
+            delivery="delivered",
+        )
+    return AnalysisAcceptResult(
+        job_id=job_id,
+        status="queued",
+        admission="deferred",
+        delivery="pending",
+        message=MSG_ADMISSION_DEFERRED,
+    )
 
 
 class AnalysisIntakeError(Exception):
@@ -381,8 +457,8 @@ def create_analysis_task(
     upload_files: tuple[Any, Any] | None,
     config: Mapping,
     idempotency_key: str | None = None,
-) -> str:
-    """Dirs, stage reads, require analyzable reads, catalog, enqueue. Returns job id."""
+) -> AnalysisAcceptResult:
+    """Dirs, stage reads, require analyzable reads, catalog, enqueue. Returns accept result."""
     from web.errors import FASTQ_INVALID
     from web.ingest import require_analyzable_reads
     from web.modules import GENOME_ASSEMBLY_MODULE_ID
@@ -402,7 +478,7 @@ def create_analysis_task(
                     cur, owner=owner, idempotency_key=idem_key
                 )
                 if existing is not None:
-                    return str(existing["id"])
+                    return accept_result_for_existing(existing)
 
     if claimed:
         read_names = tuple(
@@ -555,15 +631,7 @@ def create_analysis_task(
                 session_directory(Path(config["STAGING_ROOT"]), upload["id"]).rmdir()
             except OSError:
                 pass
-    try:
-        enqueue_analysis_task(job_id=job_id)
-    except Exception as error:
-        raise AnalysisIntakeError(
-            "resource_unavailable",
-            "无法启动分析队列，请稍后重试。",
-            503,
-        ) from error
-    return job_id
+    return enqueue_analysis_task(job_id=job_id)
 
 
 def commit_rerun_analysis(
@@ -574,8 +642,8 @@ def commit_rerun_analysis(
     threads: int,
     jobs_root: Path,
     temp_root: Path,
-) -> str:
-    """Prepare dirs, copy inputs, catalog, enqueue a 重新分析. Returns new job id."""
+) -> AnalysisAcceptResult:
+    """Prepare dirs, copy inputs, catalog, enqueue a 重新分析."""
     import shutil
 
     from web.ingest import require_analyzable_reads
@@ -641,12 +709,4 @@ def commit_rerun_analysis(
         shutil.rmtree(dirs["job_dir"], ignore_errors=True)
         raise
 
-    try:
-        enqueue_analysis_task(job_id=new_id)
-    except Exception as error:
-        raise AnalysisIntakeError(
-            "resource_unavailable",
-            "无法启动分析队列，请稍后重试。",
-            503,
-        ) from error
-    return new_id
+    return enqueue_analysis_task(job_id=new_id)

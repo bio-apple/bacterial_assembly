@@ -175,18 +175,48 @@ class JobSubmitTests(unittest.TestCase):
     def test_enqueue_starts_prepared_task(self):
         from web import analysis_task_intake
 
-        with mock.patch("web.task_scheduler.start_job") as start:
-            analysis_task_intake.enqueue_analysis_task(job_id="j1")
+        with mock.patch("web.task_scheduler.start_job", return_value="j1") as start:
+            result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         start.assert_called_once_with("j1")
+        self.assertEqual(result.admission, "admitted")
+        self.assertEqual(result.delivery, "delivered")
+        self.assertEqual(result.status, "running")
 
-    def test_enqueue_compensates_on_failure(self):
+    def test_enqueue_compensates_on_failure_without_raising(self):
         from web import analysis_task_intake
 
         with mock.patch("web.task_scheduler.start_job", side_effect=RuntimeError("boom")):
             with mock.patch("web.task_scheduler.compensate_failed_enqueue") as comp:
-                with self.assertRaises(RuntimeError):
-                    analysis_task_intake.enqueue_analysis_task(job_id="j1")
+                result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         comp.assert_called_once_with("j1")
+        self.assertEqual(result.admission, "deferred")
+        self.assertEqual(result.delivery, "pending")
+        self.assertEqual(result.status, "queued")
+        self.assertIn("投递", result.message or "")
+
+    def test_enqueue_deferred_when_not_admitted(self):
+        from web import analysis_task_intake
+
+        with mock.patch("web.task_scheduler.start_job", return_value=None):
+            result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
+        self.assertEqual(result.admission, "deferred")
+        self.assertEqual(result.delivery, "pending")
+        self.assertIn("延后准入", result.message or "")
+
+    def test_accept_result_api_dict_shape(self):
+        from web.analysis_task_intake import AnalysisAcceptResult
+
+        payload = AnalysisAcceptResult(
+            job_id="j1",
+            status="queued",
+            admission="deferred",
+            delivery="pending",
+            message="任务已受理；工作项投递稍后自动重试。",
+        ).as_api_dict()
+        self.assertEqual(payload["job"], {"id": "j1", "status": "queued"})
+        self.assertEqual(payload["admission"], "deferred")
+        self.assertEqual(payload["delivery"], "pending")
+        self.assertIn("投递", payload["message"])
 
 
 class CancelPollTests(unittest.TestCase):

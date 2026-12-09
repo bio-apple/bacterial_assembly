@@ -19,6 +19,9 @@
   let selected = new URLSearchParams(window.location.search).get("job");
   let jobsById = new Map();
   let assemblerOrder = [];
+  const submitIdempotencyKey = (typeof crypto !== "undefined" && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const jobTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -688,7 +691,7 @@
     }
     submitting = true;
     updateReady();
-    showMessage("正在把样本加入队列…", false);
+    showMessage("正在受理分析任务…", false);
     try {
       const body = new URLSearchParams();
       body.set("sample", form.sample.value);
@@ -710,10 +713,17 @@
       }
       const data = await api("/api/jobs", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Idempotency-Key": submitIdempotencyKey,
+        },
         body,
       });
-      showMessage("任务已加入串行队列，正在打开任务详情…", false);
+      const followUp = data.message
+        || (data.admission === "deferred"
+          ? "任务已受理；当前延后准入，正在打开任务详情…"
+          : "任务已受理，正在打开任务详情…");
+      showMessage(followUp, false);
       for (const lane of Object.values(lanes)) {
         if (lane.file) sessionStorage.removeItem(storageKey(lane.role, lane.file));
       }
