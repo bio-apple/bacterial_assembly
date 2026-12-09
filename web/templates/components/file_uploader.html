@@ -1,13 +1,13 @@
 <div class="batch-upload" id="batch-upload">
-  <label class="batch-drop" id="batch-drop">
+  <label class="batch-drop" id="batch-drop" for="batch-files">
     <span class="lane-content">
-      <b>拖入多个 FASTQ（*）</b>
-      <small>系统按文件名做配对推断；提交前请在核对表确认成对行与样本编号</small>
+      <b>上传双端 FASTQ（*）</b>
+      <small>可拖放，或按 Enter / 空格打开文件选择器。接受 .fastq / .fq 及 .gz。系统按文件名推断 R1/R2 配对。</small>
     </span>
-    <span class="file-pick">选择文件</span>
-    <input id="batch-files" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" multiple>
+    <span class="file-pick" aria-hidden="true">选择文件</span>
+    <input id="batch-files" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" multiple aria-describedby="batch-upload-hint">
   </label>
-  <p id="batch-upload-hint" class="transfer-ready">核对表可编辑样本编号；未能推断成对或文件名歧义的文件不会进入提交。</p>
+  <p id="batch-upload-hint" class="transfer-ready">核对表可编辑样本编号；未能推断成对或文件名歧义的文件不会进入提交。上传进度与校验状态会显示在表格中。</p>
   <div class="pair-table-wrap">
     <table class="pair-table" id="pair-table" hidden>
       <thead>
@@ -22,7 +22,6 @@
     </table>
   </div>
   <div id="unpaired-panel" class="unpaired-panel" hidden>
-    <p class="eyebrow">未进入提交</p>
     <ul id="unpaired-list" class="unpaired-list"></ul>
   </div>
 </div>

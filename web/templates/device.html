@@ -15,7 +15,6 @@
   <main id="main-content" class="dashboard overview-page">
     <section class="overview-intro" aria-labelledby="device-title">
       <div>
-        <p class="eyebrow">THIS HOST</p>
         <h1 id="device-title">关于本机</h1>
         <p>CPU、内存和数据盘来自本机监控。下方是这台部署的目录。任务数量在首页。</p>
         {% for message in get_flashed_messages() %}
@@ -36,10 +35,13 @@
       ] %}
       {% for key, label, metric in meters %}
       <article class="host-meter host-meter-{{ key }}" data-meter="{{ key }}">
-        <span>{{ label }}</span>
+        <span id="meter-label-{{ key }}">{{ label }}</span>
         {% if metric.ok %}
         <strong data-percent>{{ metric.percent }}%</strong>
-        <div class="host-track" aria-hidden="true"><i style="--fill: {{ metric.percent }}%"></i></div>
+        <div class="host-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="{{ metric.percent }}" aria-labelledby="meter-label-{{ key }}">
+          <i style="--fill: {{ metric.percent }}%" aria-hidden="true"></i>
+        </div>
         {% if key == "cpu" %}
         <small data-detail>{{ metric.cores }} 个逻辑 CPU</small>
         {% else %}
@@ -47,7 +49,10 @@
         {% endif %}
         {% else %}
         <strong data-percent>—</strong>
-        <div class="host-track" aria-hidden="true"><i style="--fill: 0%"></i></div>
+        <div class="host-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="0" aria-labelledby="meter-label-{{ key }}" aria-disabled="true">
+          <i style="--fill: 0%" aria-hidden="true"></i>
+        </div>
         <small data-detail>无法读取</small>
         {% endif %}
       </article>
@@ -56,7 +61,6 @@
 
     <section class="deploy-rack" aria-labelledby="deploy-dirs-title">
       <div class="deploy-rack-head">
-        <p class="eyebrow">DATA LAYOUT</p>
         <h2 id="deploy-dirs-title">目录结构</h2>
         <p>分析读写都在数据根之下。点「复制」可带走完整路径，对照磁盘或排障。</p>
       </div>
@@ -80,7 +84,6 @@
     <section class="overview-panel service-restart-panel" aria-labelledby="service-restart-title">
       <div class="panel-heading">
         <div>
-          <p class="eyebrow">APPLICATION SERVICES</p>
           <h2 id="service-restart-title">重启应用服务</h2>
         </div>
       </div>
@@ -94,7 +97,6 @@
 
     {% if is_platform_admin %}
     <section class="factory-reset-panel" aria-labelledby="factory-reset-title">
-      <p class="eyebrow">IRREVERSIBLE</p>
       <h2 id="factory-reset-title">清除用户数据</h2>
       <p>删除所有账号（保留 admin）、样本、测序数据、上传、任务记录、分析结果、报告和临时文件。此操作不能撤销。部署配置、数据库结构及管理员密码不会更改。</p>
       <details class="factory-reset-disclosure">

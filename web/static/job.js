@@ -10,6 +10,7 @@
   const updated = document.querySelector("#stage-updated");
   const rail = document.querySelector("#stage-rail");
   const errorNode = document.querySelector("#job-error");
+  const cancellingNote = document.querySelector("#job-cancelling-note");
   const cancelButton = document.querySelector("#cancel-job");
   const log = document.querySelector("#job-log");
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
@@ -233,6 +234,9 @@
     if (errorNode) {
       errorNode.hidden = !job.error;
       errorNode.textContent = job.error || "";
+    }
+    if (cancellingNote) {
+      cancellingNote.hidden = job.status !== "cancelling";
     }
     if (cancelButton) {
       if (!window.JOB_STATUS) {

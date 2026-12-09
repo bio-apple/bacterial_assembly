@@ -648,7 +648,7 @@
     batchResult.hidden = false;
     batchResult.replaceChildren();
     const heading = document.createElement("p");
-    heading.className = "eyebrow";
+    heading.className = "batch-result-title";
     heading.textContent = "提交结果";
     batchResult.append(heading);
     const ul = document.createElement("ul");

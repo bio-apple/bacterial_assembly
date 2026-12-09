@@ -57,6 +57,9 @@
         </div>
       </dl>
     </div>
+    <p id="job-cancelling-note" class="monitor-note state-cancelling"{% if job.status != "cancelling" %} hidden{% endif %} role="status">
+      系统正在尝试停止该任务。取消确认前状态保持为「取消中」，不会显示为已取消。
+    </p>
     <p id="job-error" class="monitor-error" role="alert" aria-live="assertive"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
 
     <div class="monitor-layout monitor-layout-single" id="panel-results" role="tabpanel" aria-labelledby="tab-results"{% if active_tab != "results" %} hidden{% endif %}>

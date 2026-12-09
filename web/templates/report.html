@@ -14,9 +14,8 @@
   <main id="main-content" class="dashboard monitor-page">
     <header class="monitor-intro">
       <div>
-        <p class="eyebrow">分析结果 / {{ job.id[:8] }}</p>
-        <p class="monitor-sample">{{ job.sample }} · {{ job.assemblers | join(" / ") }}</p>
-        <h1 id="results-title">样本与组装比较</h1>
+        <p class="monitor-sample">任务 {{ job.id[:8] }} · {{ job.assemblers | join(" / ") }}</p>
+        <h1 id="results-title">{{ job.sample }} · 组装报告</h1>
       </div>
       <a class="monitor-back" href="{{ url_for('job_page', job_id=job.id) }}">返回任务</a>
     </header>

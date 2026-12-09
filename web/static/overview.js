@@ -7,15 +7,24 @@
       const metric = host[meter.dataset.meter];
       const percent = meter.querySelector("[data-percent]");
       const detail = meter.querySelector("[data-detail]");
+      const track = meter.querySelector(".host-track");
       const bar = meter.querySelector(".host-track i");
       if (!metric || !metric.ok) {
         percent.textContent = "—";
         detail.textContent = "无法读取";
         bar.style.setProperty("--fill", "0%");
+        if (track) {
+          track.setAttribute("aria-valuenow", "0");
+          track.setAttribute("aria-disabled", "true");
+        }
         continue;
       }
       percent.textContent = `${metric.percent}%`;
       bar.style.setProperty("--fill", `${metric.percent}%`);
+      if (track) {
+        track.setAttribute("aria-valuenow", String(metric.percent));
+        track.removeAttribute("aria-disabled");
+      }
       if (meter.dataset.meter === "cpu") {
         detail.textContent = `${metric.cores} 个逻辑 CPU`;
       } else if (meter.dataset.meter === "disk") {

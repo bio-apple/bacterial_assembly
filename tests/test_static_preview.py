@@ -16,10 +16,10 @@ class StaticPreviewParityTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        for text in ("STEP 01 · UPLOAD FASTQ", "STEP 02 · SAMPLE",
-                     "STEP 03 · ASSEMBLY CONFIG", "STEP 04 · REVIEW &amp; SUBMIT"):
+        for text in ("上传 FASTQ", "样本信息", "组装配置", "审查提交"):
             self.assertIn(text, preview)
-        for text in ("样本编号", "测序平台", "fastp 质控", "QUAST 评估"):
+            self.assertIn(text, live)
+        for text in ("样本编号", "测序平台", "fastp", "QUAST"):
             self.assertIn(text, preview)
         self.assertIn("全局队列", preview)
         self.assertIn("全局队列", live)
@@ -83,7 +83,7 @@ class StaticPreviewParityTests(unittest.TestCase):
         )
         self.assertIn("所属用户<select name=\"owner\" disabled>", history)
         self.assertIn("{% if show_owner_filter %}", live_history)
-        self.assertIn("ADMIN SCOPE", history)
+        self.assertIn("管理员", history)
 
         accounts = read_page("accounts.html")
         self.assertIn("user-tag\">admin", accounts)

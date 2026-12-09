@@ -19,7 +19,6 @@
   <main id="main-content" class="dashboard">
     <section class="page-intro" aria-labelledby="page-title">
       <div class="intro-text">
-        <p class="eyebrow">ANALYSIS WORKBENCH</p>
         <nav class="module-nav" aria-label="分析模块">
           {% for module in analysis_modules %}
           <a class="module-tab{% if module.id == active_module_id %} is-active{% endif %}"
@@ -34,33 +33,33 @@
             <small>接入后显示于此</small>
           </span>
         </nav>
-        <h1 id="page-title">从 reads 到 contigs</h1>
-        <p class="intro-copy">拖入多个双端 FASTQ，经配对推断后按行受理分析任务。fastp 与 QUAST 会自动运行。</p>
+        <h1 id="page-title">基因组 de novo 组装</h1>
+        <p class="intro-copy">上传 Illumina 双端 FASTQ，经配对推断后按行受理任务。流程：ValidateFastq → fastp → 所选组装方法 → Contig 筛选 → QUAST。指标来自真实结果，系统不会自动判定生物学优劣。</p>
       </div>
       <figure class="workflow-map" aria-label="分析流程：双端 FASTQ、fastp 过滤、所选组装器、QUAST 评估">
         <div class="workflow-stage workflow-input">
-          <span class="workflow-label">INPUT</span>
+          <span class="workflow-label">输入</span>
           <div class="read-pair">
             <span class="read-tag read-one">R1</span>
             <span class="read-tag read-two">R2</span>
           </div>
-          <strong>Paired FASTQ</strong>
+          <strong>双端 FASTQ</strong>
         </div>
         <span class="workflow-connector" aria-hidden="true"></span>
         <div class="workflow-stage">
-          <span class="workflow-label">FILTER</span>
+          <span class="workflow-label">质控</span>
           <span class="workflow-symbol filter-symbol" aria-hidden="true">⌁</span>
           <strong>fastp</strong>
         </div>
         <span class="workflow-connector" aria-hidden="true"></span>
         <div class="workflow-stage">
-          <span class="workflow-label">ASSEMBLE</span>
-          <span class="workflow-symbol assembly-symbol" aria-hidden="true">Y</span>
-          <strong>Assemblers</strong>
+          <span class="workflow-label">组装</span>
+          <span class="workflow-symbol assembly-symbol" aria-hidden="true">◇</span>
+          <strong>组装方法</strong>
         </div>
         <span class="workflow-connector" aria-hidden="true"></span>
         <div class="workflow-stage">
-          <span class="workflow-label">ASSESS</span>
+          <span class="workflow-label">评估</span>
           <span class="workflow-symbol quast-symbol" aria-hidden="true">↗</span>
           <strong>QUAST</strong>
         </div>
@@ -70,8 +69,8 @@
     <div class="workspace-grid">
       <section class="panel submit-panel">
         <div class="panel-heading">
-          <div><p class="eyebrow">NEW ANALYSIS</p><h2>准备样本</h2></div>
-          <span class="step-mark">FOUR-STEP FLOW</span>
+          <div><h2>准备样本</h2></div>
+          <span class="step-mark">四步提交流程</span>
         </div>
         <p class="form-message">（*）为必填</p>
 
@@ -95,7 +94,6 @@
           <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
 
           <div class="wizard-panel" data-wizard-panel="1" role="tabpanel">
-            <p class="eyebrow">STEP 01 · UPLOAD FASTQ</p>
             {% include "components/file_uploader.html" %}
             <div class="wizard-nav">
               <span></span>
@@ -104,7 +102,6 @@
           </div>
 
           <div class="wizard-panel" data-wizard-panel="2" role="tabpanel" hidden>
-            <p class="eyebrow">STEP 02 · SAMPLE</p>
             <p class="resource-policy">样本编号在上一步核对表中按行填写。以下选填信息会套用到本批全部样本。</p>
             <div class="sample-fields">
               <label class="field"><span>样本名称</span><input name="display_name" maxlength="200" autocomplete="off"></label>
@@ -125,7 +122,6 @@
           </div>
 
           <div class="wizard-panel" data-wizard-panel="3" role="tabpanel" hidden>
-            <p class="eyebrow">STEP 03 · ASSEMBLY CONFIG</p>
             <fieldset class="assembler-select">
               <legend>组装方法 (*) <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
               <div class="assembler-card-list" id="assembler-card-list">
@@ -168,7 +164,6 @@
           </div>
 
           <div class="wizard-panel" data-wizard-panel="4" role="tabpanel" hidden>
-            <p class="eyebrow">STEP 04 · REVIEW & SUBMIT</p>
             <ul class="review-list" id="review-summary" aria-live="polite">
               <li><strong>样本行</strong><span data-review="samples">—</span></li>
               <li><strong>组装方法</strong><span data-review="assemblers">—</span></li>
@@ -190,14 +185,14 @@
       <aside class="queue-column">
         <section class="panel queue-panel">
           <div class="panel-heading">
-            <div><p class="eyebrow">YOUR QUEUE</p><h2>分析任务</h2></div>
+            <div><h2>分析任务</h2></div>
             <span class="queue-count" id="queue-count">0</span>
           </div>
           <div id="job-list" class="job-list"><p class="empty-state">还没有分析任务。提交一个 FASTQ 样本开始。</p></div>
         </section>
         <section class="panel detail-panel" id="job-detail">
           <div class="panel-heading">
-            <div><p class="eyebrow">LIVE TRACE</p><h2>运行记录</h2></div>
+            <div><h2>运行记录</h2></div>
             <span class="status-pill status-idle" id="detail-status">等待选择</span>
           </div>
           <div id="detail-summary" class="detail-summary">选择一个任务查看进度与日志。</div>
@@ -207,7 +202,7 @@
         </section>
       </aside>
     </div>
-    <footer class="page-footer"><span>MICROBIAL NGS</span><span>FASTP → ASSEMBLER → QUAST</span><span>RESULTS ARE USER-SCOPED</span></footer>
+    <footer class="page-footer"><span>微生物 NGS</span><span>fastp → 组装 → QUAST</span><span>结果仅当前账号可见</span></footer>
   </main>
 </body>
 </html>
