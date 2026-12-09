@@ -12,7 +12,7 @@ from typing import Any, Iterator, Sequence
 
 try:
     import psycopg as _psycopg_module
-except ImportError as error:  # pragma: no cover - requirements-web.txt installs it
+except ImportError as error:  # pragma: no cover - requirements.txt installs it
     raise RuntimeError(
         "psycopg is required for PostgreSQL access; pip install 'psycopg[binary]'"
     ) from error

@@ -1,5 +1,0 @@
-# Host runtime for Flask, Gunicorn, and RQ workers.
-# Pins match requirements-web.txt; prefer: pip install -r requirements-host.txt
-#
-# ValidateFastq is not installed by pip. Bioinformatics tools run in bacterial:latest.
--r requirements-web.txt

@@ -138,7 +138,7 @@ bootstrap_venv() {
   fi
   info "Installing Python deps into ${venv}"
   "${venv}/bin/pip" install --upgrade pip
-  "${venv}/bin/pip" install -r "${ROOT}/requirements-host.txt"
+  "${venv}/bin/pip" install -r "${ROOT}/requirements.txt"
   CFG_PYTHON="${venv}/bin/python"
   CFG_REPO="$repo"
   export CFG_PYTHON CFG_REPO

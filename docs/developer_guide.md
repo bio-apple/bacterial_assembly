@@ -45,7 +45,7 @@
 ## 测试
 
 ```bash
-python3 -m pip install -r requirements-web.txt
+python3 -m pip install -r requirements.txt
 PYTHONPATH=. python -m unittest discover -s tests -p 'test_*.py'
 bash tests/smoke.sh
 ```

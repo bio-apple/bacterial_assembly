@@ -1,0 +1,14 @@
+# Host / Web / Worker runtime (Lab Fixed-Host).
+# No version pins: installs resolve to current PyPI releases.
+# ValidateFastq and bioinformatics tools are not pip-installed; they run in bacterial:latest.
+
+Flask
+Werkzeug
+gunicorn
+docker
+psycopg[binary]
+psycopg-pool
+redis
+rq
+PyYAML
+jsonschema

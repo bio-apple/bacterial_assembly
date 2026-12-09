@@ -156,7 +156,7 @@ PYTHONPATH=. python3 deploy/check_host.py
 ## 升级
 
 1. 同步代码；工具镜像有变则 `./docker/build.sh`  
-2. `pip install -r requirements-host.txt`  
+2. `pip install -r requirements.txt`  
 3. `configure_host.py upgrade-site`（只补 YAML 缺失键）  
 4. `write-env` → 必要时 `install_host.sh` / `render-units`  
 5. `migrate_pg`（如有）  
