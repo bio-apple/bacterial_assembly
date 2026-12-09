@@ -1,7 +1,8 @@
 [Unit]
-Description=Bacterial assembly RQ QC worker (fastp, QUAST, summary)
+Description=Bacterial assembly RQ QC worker (Lab Fixed-Host Profile)
+Documentation=file:///opt/bacterial-assembly/docs/host_deployment.md
 After=network-online.target postgresql.service redis-server.service redis.service docker.service bacterial-web.service
-Wants=network-online.target docker.service
+Wants=network-online.target postgresql.service docker.service
 
 [Service]
 Type=simple
@@ -12,6 +13,9 @@ WorkingDirectory=/opt/bacterial-assembly
 EnvironmentFile=/etc/bacterial-assembly/assembly.env
 Environment=PYTHONPATH=/opt/bacterial-assembly
 Environment=PATH=/opt/bacterial-assembly/.venv/bin:/usr/local/bin:/usr/bin
+ExecStartPre=/bin/sh -c 'command -v pg_isready >/dev/null && pg_isready -q'
+ExecStartPre=/bin/sh -c 'command -v redis-cli >/dev/null && redis-cli ping | grep -q PONG'
+ExecStartPre=/bin/sh -c 'docker info >/dev/null 2>&1'
 ExecStart=/opt/bacterial-assembly/.venv/bin/python -m web.rq_worker qc
 Restart=on-failure
 RestartSec=5

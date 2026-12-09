@@ -42,13 +42,12 @@ from web.job_artifacts import (
     pipeline_directories,
     resolve_output_file,
 )
-from web.job_presentation import job_detail, job_report_model
+from web.job_presentation import job_monitor_payload, job_page_model, job_report_model
 from web.job_serialize import ASSEMBLERS, data_file, serialize_job
 from web.notices import note_job
 from web.pg import DatabaseError, execute
 from web.report_io import send_regular_report, store_report_files
 from web.reports import report_tsv, selected_assemblers
-from web.step_read_model import job_step_view
 from web.storage_paths import append_job_log, contained_path
 
 
@@ -266,19 +265,16 @@ def register_routes(bp: Blueprint, hooks) -> None:
     @login_required
     def job_page(job_id):
         row = owned_job(job_id)
-        step_view = job_step_view(row)
         tab = request.args.get("tab", "results")
         if tab not in ("results", "details"):
             tab = "results"
+        page = job_page_model(connection, row)
         return render_template(
             "job.html",
             username=session["username"],
             csrf_token=csrf_token(),
-            job=serialize_job(row),
-            work_items=step_view["work_items"],
-            progress=step_view["progress"],
-            detail=job_detail(connection, row, step_view),
             tab=tab,
+            **page,
         )
 
     @bp.get("/api/jobs/<job_id>", endpoint="job_status")
@@ -288,16 +284,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         view = (request.args.get("view") or "details").strip().lower()
         if view not in ("details", "results"):
             view = "details"
-        job = serialize_job(row)
-        step_view = job_step_view(row)
-        job["progress"] = step_view["progress"]
-        if view == "details":
-            job["work_items"] = step_view["work_items"]
-            job["detail"] = job_detail(connection, row, step_view)
-        else:
-            job["work_items"] = []
-            job["detail"] = None
-        return jsonify(job=job)
+        return jsonify(job=job_monitor_payload(connection, row, view=view))
 
     @bp.get("/jobs/<job_id>/fastp.html", endpoint="fastp_html")
     @login_required

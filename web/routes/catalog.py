@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from flask import (
     Blueprint,
     abort,
@@ -16,7 +14,12 @@ from flask import (
 )
 
 from web.host_status import deploy_directories, host_view
-from web.job_list_read import fetch_history_page, history_filters, list_jobs_for_viewer
+from web.job_list_read import (
+    fetch_history_page,
+    history_filters,
+    list_jobs_for_viewer,
+    overview_for_owner,
+)
 from web.job_serialize import (
     ASSEMBLERS,
     JOB_STATUSES,
@@ -34,50 +37,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
     login_required = hooks.login_required
     csrf_token = hooks.csrf_token
     connection = hooks.connection
-
-    def overview_jobs(owner: str) -> dict:
-        modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
-        with connection() as db:
-            count_rows = execute(
-                db,
-                "SELECT status, COUNT(*) AS total FROM jobs WHERE owner = %s GROUP BY status",
-                (owner,),
-            ).fetchall()
-            recent_rows = execute(
-                db,
-                "SELECT * FROM jobs WHERE owner = %s ORDER BY created_at DESC, id DESC LIMIT 6",
-                (owner,),
-            ).fetchall()
-            report_rows = execute(
-                db,
-                "SELECT * FROM jobs WHERE owner = %s AND archive_path IS NOT NULL "
-                "ORDER BY created_at DESC, id DESC LIMIT 5",
-                (owner,),
-            ).fetchall()
-        counts = {status: 0 for status in JOB_STATUSES}
-        for row in count_rows:
-            if row["status"] in counts:
-                counts[row["status"]] = row["total"]
-
-        def present(row: Mapping) -> dict:
-            job = serialize_job(row)
-            module = modules.get(job["module_id"], {})
-            job["module_name"] = module.get("name", job["module_id"])
-            job["module_code"] = module.get("code", "—")
-            return job
-
-        reports = []
-        for row in report_rows:
-            job = present(row)
-            if job["archive_available"]:
-                reports.append(job)
-        return {
-            "counts": counts,
-            "active_count": counts["queued"] + counts["running"] + counts["cancelling"],
-            "total_count": sum(counts.values()),
-            "recent_jobs": [present(row) for row in recent_rows],
-            "reports": reports,
-        }
 
     def module_usage(owner: str) -> dict:
         with connection() as db:
@@ -113,13 +72,16 @@ def register_routes(bp: Blueprint, hooks) -> None:
     @bp.get("/overview", endpoint="overview")
     @login_required
     def overview():
+        modules = {
+            module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]
+        }
         return render_template(
             "overview.html",
             username=session["username"],
             csrf_token=csrf_token(),
             modules=current_app.config["ANALYSIS_MODULES"],
             machine_jobs=list_machine_active_jobs(connection),
-            **overview_jobs(session["username"]),
+            **overview_for_owner(connection, session["username"], modules),
         )
 
     @bp.get("/device", endpoint="device_info")

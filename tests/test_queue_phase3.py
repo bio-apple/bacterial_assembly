@@ -144,29 +144,65 @@ class NoopJobTests(unittest.TestCase):
             "status": "running",
         }
         with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
-            with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
-                with mock.patch.object(rq_jobs, "heartbeat_job"):
-                    with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
-                        with mock.patch.object(rq_jobs, "_apply_resource_env"):
-                            with mock.patch.object(
-                                rq_jobs.step_runners,
-                                "load_job",
-                                return_value={"id": "j1", "threads": 1},
-                            ):
-                                with mock.patch.object(rq_jobs, "finish_step") as finish:
-                                    with mock.patch.object(rq_jobs, "on_step_finished") as nxt:
-                                        result = rq_jobs.run_qc_step("s1")
+            with mock.patch.object(rq_jobs, "_ensure_active_deliveries"):
+                with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
+                    with mock.patch.object(rq_jobs, "heartbeat_job"):
+                        with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
+                            with mock.patch.object(rq_jobs, "_apply_resource_env"):
+                                with mock.patch.object(
+                                    rq_jobs.step_runners,
+                                    "load_job",
+                                    return_value={"id": "j1", "threads": 1},
+                                ):
+                                    with mock.patch.object(rq_jobs, "finish_step") as finish:
+                                        with mock.patch.object(
+                                            rq_jobs, "on_step_finished"
+                                        ) as nxt:
+                                            result = rq_jobs.run_qc_step("s1")
         self.assertEqual(result, "succeeded")
         finish.assert_called_once()
         self.assertEqual(finish.call_args.kwargs["status"], "succeeded")
         nxt.assert_called_once_with("s1", "succeeded")
 
+    def test_success_survives_advance_failure(self):
+        from web import rq_jobs
+
+        claimed = {
+            "id": "s1",
+            "job_id": "j1",
+            "step_type": "noop",
+            "worker_type": "qc",
+            "status": "running",
+        }
+        with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
+            with mock.patch.object(rq_jobs, "_ensure_active_deliveries"):
+                with mock.patch.object(rq_jobs, "claim_step", return_value=claimed):
+                    with mock.patch.object(rq_jobs, "heartbeat_job"):
+                        with mock.patch.object(rq_jobs, "job_cancel_requested", return_value=False):
+                            with mock.patch.object(rq_jobs, "_apply_resource_env"):
+                                with mock.patch.object(
+                                    rq_jobs.step_runners,
+                                    "load_job",
+                                    return_value={"id": "j1", "threads": 1},
+                                ):
+                                    with mock.patch.object(rq_jobs, "finish_step") as finish:
+                                        with mock.patch.object(
+                                            rq_jobs,
+                                            "on_step_finished",
+                                            side_effect=RuntimeError("redis down"),
+                                        ):
+                                            result = rq_jobs.run_qc_step("s1")
+        self.assertEqual(result, "succeeded")
+        finish.assert_called_once()
+        self.assertEqual(finish.call_args.kwargs["status"], "succeeded")
+
     def test_claim_none_skips(self):
         from web import rq_jobs
 
         with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
-            with mock.patch.object(rq_jobs, "claim_step", return_value=None):
-                self.assertEqual(rq_jobs.run_assembly_step("s1"), "skipped")
+            with mock.patch.object(rq_jobs, "_ensure_active_deliveries"):
+                with mock.patch.object(rq_jobs, "claim_step", return_value=None):
+                    self.assertEqual(rq_jobs.run_assembly_step("s1"), "skipped")
 
 
 if __name__ == "__main__":

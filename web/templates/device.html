@@ -84,7 +84,7 @@
           <h2 id="service-restart-title">重启应用服务</h2>
         </div>
       </div>
-      <p>仅重启 Web 与两个 Worker，不会重启 PostgreSQL、Redis 或 Nginx。有活动分析任务时也可重启；启动后取消中的任务先收尾，其余按断点续跑继续。</p>
+      <p>仅重启 Web 与两个 Worker，不会重启 PostgreSQL、Redis 或 Docker。有活动分析任务时也可重启；启动后取消中的任务先收尾，其余按断点续跑继续。</p>
       <form method="post" action="{{ url_for('restart_application_services') }}" data-restart-services-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="button" class="button button-primary" data-restart-services-trigger>重启服务</button>

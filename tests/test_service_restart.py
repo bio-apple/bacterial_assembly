@@ -35,7 +35,7 @@ class ServiceRestartCommandTests(unittest.TestCase):
             "bacterial-worker-assembly.service",
         ):
             self.assertIn(unit, script)
-        for excluded in ("postgresql.service", "redis-server.service", "nginx.service"):
+        for excluded in ("postgresql.service", "redis-server.service", "docker.service"):
             self.assertNotIn(excluded, script)
         rejected = subprocess.run(
             ["/bin/sh", str(helper), "unexpected"],

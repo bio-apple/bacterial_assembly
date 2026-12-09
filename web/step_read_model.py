@@ -23,6 +23,7 @@ FILE_STATUS = {
 }
 TERMINAL_JOBS = ("succeeded", "partial_success", "failed", "cancelled")
 _TERMINAL_STEP = frozenset({"succeeded", "failed", "cancelled", "skipped"})
+_FINISHED_FOR_PROGRESS = frozenset({"succeeded", "failed"})
 
 
 def step_status(file_state: str | None, job_status: str) -> str:
@@ -124,6 +125,29 @@ def work_item_failures(work_items: list[dict]) -> list[dict]:
             entry["detail"] = error.strip()
         failures.append(entry)
     return failures
+
+
+def aggregate_step_progress(row: Mapping) -> dict:
+    """Compact progress counts (no work-item labels/errors) for cross-account views."""
+    try:
+        assemblers = json.loads(row["assemblers"])
+    except (TypeError, json.JSONDecodeError):
+        assemblers = []
+    if not isinstance(assemblers, list):
+        assemblers = []
+    status = row["status"]
+    work_items = load_work_items(row["id"], assemblers, status)
+    total_steps = len(work_items)
+    finished_steps = sum(
+        1 for item in work_items if item.get("status") in _FINISHED_FOR_PROGRESS
+    )
+    return {
+        "finished_steps": finished_steps,
+        "total_steps": total_steps,
+        "percent": (
+            round(finished_steps * 100 / total_steps) if total_steps else None
+        ),
+    }
 
 
 def job_step_view(row: Mapping) -> dict:

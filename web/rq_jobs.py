@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 
@@ -16,6 +17,8 @@ from web.step_store import (
     is_infra_error,
     job_cancel_requested,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def worker_id() -> str:
@@ -47,8 +50,31 @@ def _reclaim_stale_into_task_flow() -> None:
     _abandon_timeout_into_task_flow()
 
 
+def _ensure_active_deliveries() -> None:
+    """工作项投递补偿 on the claim seam (alongside timeout abandon)."""
+    from web.task_scheduler import ensure_active_deliveries
+
+    try:
+        ensure_active_deliveries()
+    except Exception:
+        logger.exception("Could not compensate active work-item deliveries")
+
+
+def _advance_after_terminal(step_id: str, terminal_status: str) -> None:
+    """Advance successors; never rewrite an already-recorded terminal step."""
+    try:
+        on_step_finished(step_id, terminal_status)
+    except Exception:
+        logger.exception(
+            "Could not advance after step %s reached %s; delivery compensation may heal",
+            step_id,
+            terminal_status,
+        )
+
+
 def _run_claimed(step_id: str, expected_worker_type: str) -> str:
     _abandon_timeout_into_task_flow()
+    _ensure_active_deliveries()
     claimed = claim_step(step_id, worker_id())
     if claimed is None:
         return "skipped"
@@ -60,7 +86,7 @@ def _run_claimed(step_id: str, expected_worker_type: str) -> str:
                 claimed.get("worker_type"), expected_worker_type
             ),
         )
-        on_step_finished(step_id, "failed")
+        _advance_after_terminal(step_id, "failed")
         return "failed"
     heartbeat_job(str(claimed["job_id"]), worker_id())
     job = step_runners.load_job(str(claimed["job_id"]))
@@ -70,7 +96,7 @@ def _run_claimed(step_id: str, expected_worker_type: str) -> str:
     try:
         if job_cancel_requested(str(claimed["job_id"])):
             finish_step(step_id, status="cancelled", error="job cancelled")
-            on_step_finished(step_id, "cancelled")
+            _advance_after_terminal(step_id, "cancelled")
             return "cancelled"
         step_type = claimed["step_type"]
         if step_type == "noop":
@@ -89,18 +115,18 @@ def _run_claimed(step_id: str, expected_worker_type: str) -> str:
             raise RuntimeError("unknown step_type {}".format(step_type))
         if job_cancel_requested(str(claimed["job_id"])):
             finish_step(step_id, status="cancelled", error="job cancelled")
-            on_step_finished(step_id, "cancelled")
+            _advance_after_terminal(step_id, "cancelled")
             return "cancelled"
         finish_step(step_id, status="succeeded", exit_code=0)
-        on_step_finished(step_id, "succeeded")
-        return "succeeded"
     except Exception as error:  # noqa: BLE001
         message = "{}".format(error)
         finish_step(step_id, status="failed", error=message, exit_code=1)
-        on_step_finished(step_id, "failed")
+        _advance_after_terminal(step_id, "failed")
         if is_infra_error(message):
             raise
         return "failed"
+    _advance_after_terminal(step_id, "succeeded")
+    return "succeeded"
 
 
 def run_qc_step(step_id: str) -> str:

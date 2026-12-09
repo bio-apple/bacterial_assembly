@@ -92,6 +92,40 @@ class OrchestratorGraphTests(unittest.TestCase):
         skip.assert_called_once()
         maybe.assert_called_once_with("j1")
 
+    def test_successor_delivery_failure_does_not_raise(self):
+        from web import orchestrator
+
+        steps = {
+            "validatefastq": {
+                "id": "v1",
+                "step_name": "validatefastq",
+                "step_type": "validatefastq",
+            },
+            "fastp": {"id": "f1", "step_name": "fastp", "step_type": "fastp"},
+        }
+        job = {"id": "j1", "assemblers": "[]", "status": "running"}
+        with mock.patch.object(orchestrator, "connection") as conn_ctx:
+            cur = mock.MagicMock()
+            cur.fetchone.side_effect = [
+                {
+                    "id": "v1",
+                    "job_id": "j1",
+                    "step_name": "validatefastq",
+                    "step_type": "validatefastq",
+                },
+                job,
+            ]
+            conn = mock.MagicMock()
+            conn.cursor.return_value.__enter__.return_value = cur
+            conn_ctx.return_value.__enter__.return_value = conn
+            with mock.patch.object(orchestrator, "_steps_by_name", return_value=steps):
+                with mock.patch.object(
+                    orchestrator,
+                    "enqueue_step",
+                    side_effect=RuntimeError("redis down"),
+                ):
+                    orchestrator.on_step_finished("v1", "succeeded")
+
 
 class TaskBackendTests(unittest.TestCase):
     def test_default_is_postgres_rq(self):

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Idempotent host install for Web + RQ workers + tool Docker images (ADR 0020).
+# Lab Fixed-Host Profile: Web + RQ workers on the host; system PostgreSQL/Redis;
+# Docker only for tool images. Does not install Nginx or change firewalld/ufw (ADR-0003).
 set -Eeuo pipefail
 
 DEPLOY=$(cd "$(dirname "$0")" && pwd)
@@ -19,12 +20,15 @@ SKIP_MIGRATE=0
 usage() {
   cat <<EOF
 usage: $0 [options]
+  Lab Fixed-Host Profile (see docs/host_deployment.md, ADR-0003)
   --repo PATH           Install / link repository path (default: ${REPO})
   --data-root PATH      ASSEMBLY_DATA_ROOT (default: ${DATA_ROOT})
-  --install-deps        Attempt apt/dnf install of python3, venv, postgres, redis, nginx
+  --install-deps        Attempt apt/dnf install of python3, venv, postgresql, redis (not nginx)
   --start               Start web + workers immediately after install (boot enable is always applied)
   --skip-migrate        Do not run python -m web.migrate_pg
   -h, --help            Show help
+
+  Does not modify firewalld/ufw. Configure host firewall manually (docs/security.md).
 EOF
   exit 1
 }
@@ -47,7 +51,7 @@ die() { echo "error: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
 
 require_root() {
-  [[ "$(id -u)" -eq 0 ]] || die "run as root (needed for user, /etc, systemd, nginx)"
+  [[ "$(id -u)" -eq 0 ]] || die "run as root (needed for user, /etc, systemd)"
 }
 
 os_id() {
@@ -60,28 +64,47 @@ os_id() {
   fi
 }
 
+enable_system_datastores() {
+  # Application 开机自启 does not cover these; ops still owns firewall.
+  info "Enabling system PostgreSQL and Redis (no firewall changes)"
+  if systemctl list-unit-files postgresql.service >/dev/null 2>&1; then
+    systemctl enable --now postgresql.service || true
+  elif systemctl list-unit-files postgresql@.service >/dev/null 2>&1; then
+    echo "warn: enable the appropriate postgresql@ cluster unit for this distro" >&2
+  fi
+  if systemctl list-unit-files redis-server.service >/dev/null 2>&1; then
+    systemctl enable --now redis-server.service || true
+  elif systemctl list-unit-files redis.service >/dev/null 2>&1; then
+    systemctl enable --now redis.service || true
+  fi
+}
+
 install_deps() {
   local id
   id=$(os_id)
-  info "Installing OS packages (--install-deps) for ${id}"
+  info "Installing OS packages (--install-deps) for ${id} (Lab Fixed-Host: no nginx)"
   case "$id" in
     ubuntu|debian)
       apt-get update -y
       DEBIAN_FRONTEND=noninteractive apt-get install -y \
         python3 python3-venv python3-pip \
-        postgresql postgresql-contrib redis-server nginx curl ca-certificates
+        postgresql postgresql-contrib redis-server curl ca-certificates
       ;;
     rhel|centos|rocky|almalinux|fedora)
       if command -v dnf >/dev/null 2>&1; then
-        dnf install -y python3 python3-pip postgresql-server redis nginx curl
+        dnf install -y python3 python3-pip postgresql-server redis curl
       else
-        yum install -y python3 python3-pip postgresql-server redis nginx curl
+        yum install -y python3 python3-pip postgresql-server redis curl
+      fi
+      if command -v postgresql-setup >/dev/null 2>&1; then
+        postgresql-setup --initdb 2>/dev/null || postgresql-setup initdb 2>/dev/null || true
       fi
       ;;
     *)
-      die "unsupported OS for --install-deps (${id}); install Python 3.10+, PostgreSQL, Redis, Nginx, Docker manually"
+      die "unsupported OS for --install-deps (${id}); install Python 3.10+, PostgreSQL, Redis, Docker manually"
       ;;
   esac
+  enable_system_datastores
 }
 
 check_linux() {
@@ -185,7 +208,7 @@ ensure_env_file() {
   if [[ -f "$ENV_FILE" ]]; then
     info "Keeping existing ${ENV_FILE} (not overwriting secrets)"
   else
-    info "Installing ${ENV_FILE} from example (YOU must set secrets)"
+    info "Installing ${ENV_FILE} from Lab Fixed-Host example (YOU must set secrets)"
     sed \
       -e "s|^ASSEMBLY_REPO=.*|ASSEMBLY_REPO=${REPO}|" \
       -e "s|^ASSEMBLY_DATA_ROOT=.*|ASSEMBLY_DATA_ROOT=${DATA_ROOT}|" \
@@ -203,6 +226,15 @@ ensure_env_file() {
   [[ -n "${ASSEMBLY_WEB_SECRET:-}" ]] || die "${ENV_FILE}: set ASSEMBLY_WEB_SECRET (openssl rand -hex 32)"
   [[ "${DATABASE_URL:-}" != *CHANGE_ME* ]] || die "${ENV_FILE}: replace CHANGE_ME in DATABASE_URL"
   [[ -n "${DATABASE_URL:-}" && -n "${REDIS_URL:-}" ]] || die "${ENV_FILE}: DATABASE_URL and REDIS_URL are required"
+  local cookie_secure trust_proxy
+  cookie_secure=$(echo "${ASSEMBLY_SESSION_COOKIE_SECURE:-false}" | tr '[:upper:]' '[:lower:]')
+  trust_proxy=$(echo "${ASSEMBLY_TRUST_PROXY:-false}" | tr '[:upper:]' '[:lower:]')
+  if [[ "$cookie_secure" == "true" || "$cookie_secure" == "1" || "$cookie_secure" == "yes" ]]; then
+    echo "warn: ASSEMBLY_SESSION_COOKIE_SECURE=true with Lab Fixed-Host HTTP may block browser login cookies" >&2
+  fi
+  if [[ "$trust_proxy" == "true" || "$trust_proxy" == "1" || "$trust_proxy" == "yes" ]]; then
+    echo "warn: ASSEMBLY_TRUST_PROXY=true without a trusted reverse proxy trusts client X-Forwarded-* headers" >&2
+  fi
 }
 
 ensure_users_file() {
@@ -289,29 +321,15 @@ install_restart_helper() {
   info "Installed restricted application service restart helper"
 }
 
-install_nginx() {
-  local dest="/etc/nginx/conf.d/bacterial-assembly.conf"
-  if [[ -f "$dest" ]]; then
-    info "Keeping existing ${dest} (not overwriting)"
-    return 0
-  fi
-  if [[ -d /etc/nginx/conf.d ]]; then
-    info "Installing ${dest}"
-    cp "${DEPLOY}/nginx/bacterial-assembly.conf" "$dest"
-    echo "warn: edit SSL certificate paths in ${dest}, then: nginx -t && systemctl reload nginx" >&2
-  else
-    echo "warn: /etc/nginx/conf.d missing; copy deploy/nginx/bacterial-assembly.conf manually" >&2
-  fi
-}
-
 enable_boot_units() {
-  info "Registering Web + workers for boot (systemd enable)"
+  info "Registering Web + workers for boot (systemd enable); firewall unchanged"
   systemctl enable bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
 }
 
 maybe_start() {
   if [[ "$START_SERVICES" -ne 1 ]]; then
     info "Boot enabled; start now with: ${DEPLOY}/start.sh"
+    info "Configure host firewall before exposing port 8000 (docs/security.md)"
     return 0
   fi
   systemctl start bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
@@ -324,6 +342,8 @@ main() {
   check_linux
   if [[ "$INSTALL_DEPS" -eq 1 ]]; then
     install_deps
+  else
+    enable_system_datastores
   fi
   check_python
   check_docker
@@ -340,9 +360,8 @@ main() {
   install_units
   install_restart_helper
   enable_boot_units
-  install_nginx
   maybe_start
-  info "Done. See docs/host_deployment.md"
+  info "Done (Lab Fixed-Host Profile). See docs/host_deployment.md — configure firewall manually."
 }
 
 main

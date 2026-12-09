@@ -81,9 +81,6 @@ class RecoveryFlowTests(unittest.TestCase):
         def clear(job_row, step):
             order.append("clear:" + str(step["id"]))
 
-        def enqueue(step_id, worker_type):
-            order.append("enqueue:" + step_id)
-
         def note(db, owner, sample, job_id, kind):
             order.append("notice:" + kind)
 
@@ -121,19 +118,16 @@ class RecoveryFlowTests(unittest.TestCase):
                                                 return_value=reset_step,
                                             ):
                                                 with mock.patch.object(
-                                                    job_recovery, "enqueue_step", side_effect=enqueue
+                                                    job_recovery, "note_job", side_effect=note
                                                 ):
                                                     with mock.patch.object(
-                                                        job_recovery, "note_job", side_effect=note
+                                                        job_recovery,
+                                                        "_advance_queue_after_recovery",
+                                                        side_effect=release,
                                                     ):
-                                                        with mock.patch.object(
-                                                            job_recovery,
-                                                            "_advance_queue_after_recovery",
-                                                            side_effect=release,
-                                                        ):
-                                                            summary = (
-                                                                job_recovery.recover_interrupted_analysis()
-                                                            )
+                                                        summary = (
+                                                            job_recovery.recover_interrupted_analysis()
+                                                        )
 
         end.assert_called_once_with(leader)
         self.assertEqual(
@@ -142,7 +136,6 @@ class RecoveryFlowTests(unittest.TestCase):
                 "cancel",
                 "stop:job-1",
                 "clear:step-1",
-                "enqueue:step-1",
                 "notice:resumed",
                 "release",
             ],

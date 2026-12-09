@@ -8,7 +8,7 @@
 
 ## 账号与密钥
 
-账号与密码哈希在 PostgreSQL `users` 表。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。`ASSEMBLY_WEB_SECRET` 等在 `assembly.env`。经 Nginx HTTPS 反代时 `ASSEMBLY_SESSION_COOKIE_SECURE=true`；浏览器直连 `http://127.0.0.1:8000` 时设为 `false`。生成密码哈希：
+账号与密码哈希在 PostgreSQL `users` 表。空库可用 `ASSEMBLY_USERS_FILE`（示例 `/etc/bacterial-assembly/users.json`）导入：`python -m web.migrate_users_json`。`ASSEMBLY_WEB_SECRET` 等在 `assembly.env`。**实验室固定机部署**下浏览器经局域网 HTTP 访问 Gunicorn（`0.0.0.0:8000`）：`ASSEMBLY_SESSION_COOKIE_SECURE=false`，且 `ASSEMBLY_TRUST_PROXY=false`。生成密码哈希：
 
 ```bash
 /opt/bacterial-assembly/.venv/bin/python /opt/bacterial-assembly/web/password_hash.py

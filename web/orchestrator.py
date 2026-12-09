@@ -24,6 +24,17 @@ def _steps_by_name(cur, job_id: str) -> dict[str, dict]:
     return {row["step_name"]: row for row in cur.fetchall()}
 
 
+def _deliver_successor(step_id: str, worker_type: str) -> None:
+    """Mark+deliver a successor; Redis failures must not rewrite the finished step."""
+    try:
+        enqueue_step(step_id, worker_type)
+    except Exception:
+        logger.exception(
+            "Could not deliver work item %s; left queued for delivery compensation",
+            step_id,
+        )
+
+
 def on_step_finished(step_id: str, terminal_status: str) -> None:
     with connection() as conn:
         with conn.cursor() as cur:
@@ -47,7 +58,7 @@ def on_step_finished(step_id: str, terminal_status: str) -> None:
         if terminal_status != "succeeded":
             _fail_job(job_id, "ValidateFastq failed")
             return
-        enqueue_step(str(steps["fastp"]["id"]), "qc")
+        _deliver_successor(str(steps["fastp"]["id"]), "qc")
         return
 
     if step_type == "fastp":
@@ -56,14 +67,14 @@ def on_step_finished(step_id: str, terminal_status: str) -> None:
             return
         assemblers = json.loads(job["assemblers"])
         for method in assemblers:
-            enqueue_step(str(steps[method]["id"]), "assembly")
+            _deliver_successor(str(steps[method]["id"]), "assembly")
         return
 
     if step_type == "assembly":
         method = step["software"] or step_name
         quast_name = "quast:{}".format(method)
         if terminal_status == "succeeded":
-            enqueue_step(str(steps[quast_name]["id"]), "qc")
+            _deliver_successor(str(steps[quast_name]["id"]), "qc")
         else:
             _skip_step(str(steps[quast_name]["id"]), "assembly failed")
         _maybe_enqueue_summary(job_id)
@@ -90,7 +101,7 @@ def _maybe_enqueue_summary(job_id: str) -> None:
             steps = _steps_by_name(cur, job_id)
             summary = steps.get("summary")
             if summary and summary["status"] in {"pending"}:
-                enqueue_step(str(summary["id"]), "qc")
+                _deliver_successor(str(summary["id"]), "qc")
 
 
 def _assemblies_terminal(job_id: str) -> bool:

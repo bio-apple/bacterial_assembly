@@ -106,26 +106,33 @@ class MachineTaskReadTests(unittest.TestCase):
             captured["params"] = params
             return Cursor()
 
-        work_items = {
-            "job-alice": [
-                {"status": "succeeded"},
-                {"status": "running"},
-                {"status": "queued"},
-                {"status": "queued"},
-            ],
-            "job-bob": [{"status": "queued"}, {"status": "queued"}],
-            "job-carol": [
-                {"status": "succeeded"},
-                {"status": "cancelled"},
-            ],
+        progress_by_id = {
+            "job-alice": {
+                "finished_steps": 1,
+                "total_steps": 4,
+                "percent": 25,
+            },
+            "job-bob": {
+                "finished_steps": 0,
+                "total_steps": 2,
+                "percent": 0,
+            },
+            "job-carol": {
+                "finished_steps": 1,
+                "total_steps": 2,
+                "percent": 50,
+            },
         }
 
-        def fake_step_view(row):
-            return {"work_items": work_items[row["id"]]}
+        def fake_progress(row):
+            return progress_by_id[row["id"]]
 
         with (
             mock.patch("web.machine_task_read.execute", side_effect=fake_execute),
-            mock.patch("web.machine_task_read.job_step_view", side_effect=fake_step_view),
+            mock.patch(
+                "web.machine_task_read.aggregate_step_progress",
+                side_effect=fake_progress,
+            ),
         ):
             jobs = list_machine_active_jobs(lambda: mock.MagicMock(
                 __enter__=mock.Mock(return_value=object()),

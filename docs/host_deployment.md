@@ -1,28 +1,34 @@
-# 宿主机部署
+# 宿主机部署（实验室固定机部署）
 
-Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机；PostgreSQL 与 Redis 用系统包、外部实例，或仓库根目录 `docker compose up -d`（持久化卷）；生信工具使用 Docker 镜像 `bacterial:latest`。
+默认部署剖面：**实验室固定机部署**（CONTEXT；[ADR-0003](adr/0003-lab-lan-http-without-reverse-proxy.md)）。
+
+- Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机
+- PostgreSQL、Redis 使用**系统包**服务
+- 生信工具仅在 Docker 镜像 `bacterial:latest` 中运行（容器无网络，不发布业务端口）
+- **实验室内网访问**：Gunicorn 监听 `0.0.0.0:8000`，HTTP，**不安装 Nginx**
+- 防火墙由运维手动配置；`install_host.sh` **不**修改 firewalld / ufw
 
 ## 系统要求
 
 - Linux（x86_64 或 aarch64）
 - Python ≥ 3.10
-- Docker Engine（构建与运行工具镜像）
-- PostgreSQL 16+（或兼容）
-- Redis 7+（或兼容）
-- Nginx（对外 HTTPS）
+- Docker Engine（仅构建与运行工具镜像）
+- PostgreSQL 16+（系统包或兼容）
+- Redis 7+（系统包或兼容）
+
+不要求 Nginx。公网 HTTPS 反代不是本剖面的一部分（参考材料见 `deploy/nginx/README.md`）。
 
 ## 1. 安装系统依赖
 
-发行版示例（或使用 `./deploy/install_host.sh --install-deps`）：
-
 ```bash
-# Debian/Ubuntu 示意
+# Debian/Ubuntu 示意（或 ./deploy/install_host.sh --install-deps）
 sudo apt-get update
-sudo apt-get install -y python3 python3-venv postgresql redis-server nginx
-# 另按官方文档安装 Docker Engine
+sudo apt-get install -y python3 python3-venv postgresql redis-server
+# 另按官方文档安装 Docker Engine（不要用脚本改防火墙）
+sudo systemctl enable --now postgresql redis-server
 ```
 
-创建数据库角色与库（名称须与 `DATABASE_URL` 一致），并启用 Redis。
+创建数据库角色与库（名称须与 `DATABASE_URL` 一致），并确认 Redis 本机可 `PING`。
 
 ## 2. 构建生信工具镜像
 
@@ -34,78 +40,62 @@ docker images bacterial
 
 平台解析：`--platform` > `PLATFORM` > 宿主机。
 
-## 3. Python 虚拟环境
-
-```bash
-python3 -m venv /opt/bacterial-assembly/.venv
-/opt/bacterial-assembly/.venv/bin/pip install -r requirements-host.txt
-```
-
-## 4. 环境变量
+## 3. 环境变量与 Python 环境
 
 ```bash
 sudo mkdir -p /etc/bacterial-assembly
 sudo cp deploy/assembly.env.example /etc/bacterial-assembly/assembly.env
 sudo chmod 600 /etc/bacterial-assembly/assembly.env
-# 编辑：ASSEMBLY_WEB_SECRET、DATABASE_URL、REDIS_URL、ASSEMBLY_DATA_ROOT 等
+# 必填：ASSEMBLY_WEB_SECRET、DATABASE_URL（去掉 CHANGE_ME）、REDIS_URL
+# 本剖面默认：ASSEMBLY_SESSION_COOKIE_SECURE=false、ASSEMBLY_TRUST_PROXY=false
 ```
 
-变量名与代码一致（`ASSEMBLY_WEB_SECRET`、`ASSEMBLY_DATA_ROOT`、`TASK_BACKEND=postgres_rq`、`TOOL_RUNTIME=docker` 等）。`ASSEMBLY_DATA_ROOT` 须为宿主机绝对路径（工具容器同路径 bind）。
+`ASSEMBLY_DATA_ROOT` 须为宿主机绝对路径（工具容器同路径 bind）。
 
-账号在 PostgreSQL `users`。空库导入示例：
+空库可选导入账号：
 
 ```bash
 sudo cp deploy/users.json.example /etc/bacterial-assembly/users.json
 sudo chmod 600 /etc/bacterial-assembly/users.json
-/opt/bacterial-assembly/.venv/bin/python web/password_hash.py   # 填入哈希
+# 用 password_hash.py 填入哈希后再 migrate_users_json
 ```
 
-可选用 Compose 提供 PostgreSQL / Redis（默认宿主机端口 55432 / 56379）：
+## 4. 一键安装应用服务
 
 ```bash
-POSTGRES_PASSWORD='...' docker compose up -d
-# DATABASE_URL=postgresql://assembly:...@127.0.0.1:55432/assembly
-# REDIS_URL=redis://127.0.0.1:56379/0
-```
-
-## 5. 数据目录
-
-默认示例：`/srv/bacterial-assembly/data`（与 env 一致）。布局见 [architecture.md](architecture.md)。属主应为服务用户 `bacterial`。
-
-## 6. 数据库迁移
-
-```bash
-export $(sudo grep -v '^#' /etc/bacterial-assembly/assembly.env | xargs)
-export PYTHONPATH=/opt/bacterial-assembly
-/opt/bacterial-assembly/.venv/bin/python -m web.migrate_pg
-/opt/bacterial-assembly/.venv/bin/python -m web.migrate_users_json --users /etc/bacterial-assembly/users.json
-```
-
-应用运行要求 `DATABASE_URL` 指向 PostgreSQL；Web 与 Worker 共用该业务数据库。
-
-## 7. Systemd
-
-单元模板在 `deploy/systemd/`。安装脚本会按实际路径写入 `/etc/systemd/system/`：
-
-- `bacterial-web.service` — Gunicorn `127.0.0.1:8000` / `web.app:app`
-- `bacterial-worker-qc.service` — `python -m web.rq_worker qc`
-- `bacterial-worker-assembly.service` — `python -m web.rq_worker assembly`
-
-```bash
-sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
-# 填好 assembly.env 中的密钥与 DATABASE_URL 后可立刻拉起：
+sudo ./deploy/install_host.sh \
+  --repo /opt/bacterial-assembly \
+  --data-root /srv/bacterial-assembly/data \
+  --install-deps   # 可选：装系统包 PG/Redis，仍不装 Nginx、不改防火墙
+# 填好 assembly.env 后：
 sudo ./deploy/install_host.sh --start
 ```
 
-安装脚本在写入三个 unit 之后总会执行 `systemctl enable`，宿主机重启后会自动拉起 Web 与两个 Worker（见 CONTEXT **开机自启**）。`--start` 只表示装完当即 `start`，与是否登记开机无关。若 unit 是手工拷贝的、未走过安装脚本，可单独登记：
+脚本会：创建服务用户、venv、数据目录、systemd unit、受限应用服务重启 helper、**开机自启**登记 Web + 两个 Worker；运行 `migrate_pg`（可用 `--skip-migrate` 跳过）。**不会**安装或配置 Nginx，**不会**调用 firewalld/ufw。
+
+数据根布局见 [architecture.md](architecture.md)。属主为服务用户 `bacterial`。
+
+## 5. Systemd 单元
+
+| Unit | 角色 |
+| --- | --- |
+| `bacterial-web.service` | Gunicorn `0.0.0.0:8000` / `web.app:app` |
+| `bacterial-worker-qc.service` | `python -m web.rq_worker qc` |
+| `bacterial-worker-assembly.service` | `python -m web.rq_worker assembly` |
+
+启动顺序与就绪：
+
+- `After=` / `Wants=` 指向网络、PostgreSQL、Docker（Redis unit 名因发行版写 `redis-server` 与 `redis`）
+- `ExecStartPre`：`pg_isready`、`redis-cli ping`；Worker 另检查 `docker info`
+- 仅有 `After=` 不能保证依赖已在跑；就绪检查失败则本 unit 不进入 `ExecStart`
+
+手工拷贝 unit 时补登记开机：
 
 ```bash
 sudo ./deploy/enable_boot.sh
 ```
 
-`install_host.sh` 还会安装一个 root 所有、无参数的应用服务重启 helper，并只授权服务用户（默认 `bacterial`）调用该 helper。`/device` 上的平台管理员可请求重启 Web 与两个 Worker（有活动任务亦可）；启动后按断点续跑恢复分析。helper 将请求交给 systemd 异步执行，PostgreSQL、Redis、Docker 和 Nginx 不会被重启。既有部署在启用页面操作前需重新运行安装脚本以安装此 helper 和 sudoers 规则。
-
-管理：
+管理（只动应用服务，不动 PG/Redis/Docker）：
 
 ```bash
 sudo ./deploy/start.sh
@@ -114,49 +104,53 @@ sudo ./deploy/logs.sh
 sudo ./deploy/stop.sh
 ```
 
-上述脚本**不会**启动、停止或登记 PostgreSQL、Redis、Docker 或 Nginx 的开机自启；这三类依赖须由运维在系统里自行 `enable`，且应先于应用运行时起来（unit 里 `After=` 仅表达顺序，不保证依赖已 enable）。
+平台管理员可在 `/device` 请求 **应用服务重启**（有活动任务亦可，随后断点续跑）。helper 由安装脚本写入；不重启 PostgreSQL、Redis、Docker。
 
-### Docker 组安全
+### Docker 组
 
-服务用户加入 `docker` 组后方能调用 Engine（Worker 跑工具；Web 取消任务时也可能停容器）。docker 组成员实质上可取得宿主机高权限；仅授可信运维账户，并限制 socket 暴露。
+服务用户加入 `docker` 组才能调 Engine。组成员等同高权限；仅授可信运维。
 
-## 8. Nginx
+## 6. 主机防火墙（运维手配）
 
-```bash
-sudo cp deploy/nginx/bacterial-assembly.conf /etc/nginx/conf.d/
-# 修改 server_name 与证书路径
-sudo nginx -t && sudo systemctl reload nginx
-```
+`install_host.sh` 不改防火墙。在 VLAN/物理隔离之外，主机上仍应限制端口。规则示例见 [security.md](security.md)。
 
-反代至 `127.0.0.1:8000`；勿对公网开放 Gunicorn、PostgreSQL、Redis 或 Docker socket。正式环境使用 HTTPS，并保持 `ASSEMBLY_SESSION_COOKIE_SECURE=true`。
+建议意向：
 
-## 9. 访问与检查
+| 端口 | 允许来源 |
+| --- | --- |
+| TCP 8000 | 实验室指定内网网段 |
+| PostgreSQL 5432 | 本机（或指定内部服务） |
+| Redis 6379 | 本机（或指定内部服务） |
+| SSH 22 | 管理员指定网段 |
 
-- Web：`https://<你的域名>/`（经 Nginx）
+## 7. 访问与检查
+
+- Web：`http://<分析机局域网地址>:8000/`
 - Worker：`systemctl status bacterial-worker-qc bacterial-worker-assembly`
-- 工具是否走容器：任务日志 / `docker ps` 应出现镜像 `bacterial:latest` 的容器；宿主机 PATH 上不应依赖同名生信二进制
+- 工具容器：任务日志 / `docker ps` 可见 `bacterial:latest`；容器无 host 网络发布
+- Cookie：HTTP 下须 `ASSEMBLY_SESSION_COOKIE_SECURE=false`
 
-## 10. 升级
+## 8. 升级
 
-1. `git pull`（或同步代码）
+1. 同步代码到 `ASSEMBLY_REPO`
 2. `pip install -r requirements-host.txt`
 3. 如有 SQL：`python -m web.migrate_pg`
 4. 工具版本变更：`./docker/build.sh` 后重启 Worker
 5. `./deploy/restart.sh`
 
-## 11. 备份与恢复
+## 9. 备份与恢复
 
-备份：`ASSEMBLY_DATA_ROOT` 全树、PostgreSQL dump、`/etc/bacterial-assembly/`（env + users）。恢复后先起 PG/Redis，再 `migrate_pg`（若需要），再 start 服务。
+备份：`ASSEMBLY_DATA_ROOT` 全树、PostgreSQL dump、`/etc/bacterial-assembly/`（env + 可选 users.json）。恢复后先确认系统 PG/Redis 与 Docker，再按需 `migrate_pg`，再 start 应用服务。
 
-## 12. 常见问题
+## 10. 常见问题
 
 | 现象 | 排查 |
 | --- | --- |
-| 上传记录校验失败 | 多为 gzip 损坏；核对分片拼接与 SHA-256 |
-| 任务 FASTQ 记录检查失败 | 镜像 `bacterial:latest` 是否含 ValidateFastq，QC Worker 能否访问 Docker Engine |
-| 工具容器起不来 | `docker info`；用户是否在 `docker` 组；镜像是否已 build |
-| 容器写权限错误 | 数据目录属主与容器内 `uid:gid`（与 Worker 进程一致） |
-| 取消不停容器 | Web 与 Worker 均需 `TOOL_RUNTIME=docker` 且能访问 Docker API |
-| 会话 cookie 异常 | HTTPS 反代头；`ASSEMBLY_SESSION_COOKIE_SECURE` |
+| 局域网打不开 | 主机防火墙是否放行实验室网段→8000；unit 是否 `--bind 0.0.0.0:8000` |
+| 能连上但无法登录 | `ASSEMBLY_SESSION_COOKIE_SECURE` 是否仍为 true |
+| unit 启动失败 | `journalctl -u bacterial-web`；`pg_isready` / `redis-cli ping` / `docker info` |
+| 上传记录校验失败 | gzip / SHA-256 |
+| 工具容器起不来 | Docker Engine；用户是否在 `docker` 组；镜像是否已 build |
+| 取消不停容器 | Web/Worker 均 `TOOL_RUNTIME=docker` 且能访问 Docker API |
 
 账号与任务状态见 [web_deployment.md](web_deployment.md)。安全见 [security.md](security.md)。

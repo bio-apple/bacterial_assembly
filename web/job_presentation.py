@@ -15,7 +15,7 @@ from web.job_artifacts import (
     pipeline_directories,
     fastp_html_file,
 )
-from web.job_serialize import JOB_STATUS_LABELS, column_value
+from web.job_serialize import JOB_STATUS_LABELS, column_value, serialize_job
 from web.pg import execute
 from web.reports import (
     assemble_report_model,
@@ -161,3 +161,36 @@ def job_report_model(
         stage_failures=bundle["failures"],
         comparisons=bundle["comparisons"],
     )
+
+
+def job_page_model(
+    connection: Callable[[], ContextManager],
+    row: Mapping,
+) -> dict[str, Any]:
+    """SSR 分析任务页: job + work items + progress + detail."""
+    step_view = job_step_view(row)
+    return {
+        "job": serialize_job(row),
+        "work_items": step_view["work_items"],
+        "progress": step_view["progress"],
+        "detail": job_detail(connection, row, step_view),
+    }
+
+
+def job_monitor_payload(
+    connection: Callable[[], ContextManager],
+    row: Mapping,
+    *,
+    view: str = "details",
+) -> dict:
+    """Polling payload for 分析任务监视器 (details | results)."""
+    step_view = job_step_view(row)
+    job = serialize_job(row)
+    job["progress"] = step_view["progress"]
+    if view == "details":
+        job["work_items"] = step_view["work_items"]
+        job["detail"] = job_detail(connection, row, step_view)
+    else:
+        job["work_items"] = []
+        job["detail"] = None
+    return job

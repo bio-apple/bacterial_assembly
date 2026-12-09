@@ -6,10 +6,9 @@ from collections.abc import Callable
 from typing import ContextManager
 
 from web.pg import execute, json_safe
-from web.step_read_model import job_step_view
+from web.step_read_model import aggregate_step_progress
 
 ACTIVE_JOB_STATUSES = ("queued", "running", "cancelling")
-_FINISHED_STEP_STATUSES = frozenset({"succeeded", "failed"})
 
 
 def list_machine_active_jobs(
@@ -31,11 +30,6 @@ def list_machine_active_jobs(
 
     active_jobs = []
     for row in rows:
-        work_items = job_step_view(row)["work_items"]
-        total_steps = len(work_items)
-        finished_steps = sum(
-            item["status"] in _FINISHED_STEP_STATUSES for item in work_items
-        )
         active_jobs.append(
             {
                 "label": "分析任务",
@@ -43,15 +37,7 @@ def list_machine_active_jobs(
                 "status": row["status"],
                 "queued_at": json_safe(row["created_at"]),
                 "started_at": json_safe(row["started_at"]),
-                "progress": {
-                    "finished_steps": finished_steps,
-                    "total_steps": total_steps,
-                    "percent": (
-                        round(finished_steps * 100 / total_steps)
-                        if total_steps
-                        else None
-                    ),
-                },
+                "progress": aggregate_step_progress(row),
             }
         )
     return active_jobs

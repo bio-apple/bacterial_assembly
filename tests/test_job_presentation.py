@@ -107,6 +107,156 @@ class AnalysisResultReadTests(unittest.TestCase):
         self.assertTrue(bundle["report_ready"])
         self.assertTrue((bundle["versions_text"] or "").strip())
 
+    def test_job_monitor_payload_details_and_results(self):
+        from web.job_presentation import job_monitor_payload, job_page_model
+
+        row = self._row()
+        row.update(
+            {
+                "id": "job-1",
+                "module_id": "genome_assembly",
+                "assemblers": '["spades"]',
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:01:00Z",
+                "started_at": "2026-01-01T00:00:30Z",
+                "completed_at": None,
+                "archive_path": None,
+                "log_path": None,
+                "sample_id": None,
+                "sequencing_batch_id": None,
+            }
+        )
+        step_view = {
+            "failures": [],
+            "work_items": [{"name": "fastp", "status": "succeeded"}],
+            "progress": {"status": "running"},
+        }
+        detail = {"report_ready": False}
+
+        def fake_connection():
+            return mock.MagicMock(
+                __enter__=mock.Mock(return_value=mock.MagicMock()),
+                __exit__=mock.Mock(return_value=False),
+            )
+
+        with mock.patch(
+            "web.job_presentation.job_step_view", return_value=step_view
+        ), mock.patch(
+            "web.job_presentation.job_detail", return_value=detail
+        ), mock.patch(
+            "web.job_presentation.serialize_job",
+            side_effect=lambda _row: {"id": "job-1", "status": "running"},
+        ):
+            page = job_page_model(fake_connection, row)
+            details = job_monitor_payload(fake_connection, row, view="details")
+            results = job_monitor_payload(fake_connection, row, view="results")
+        self.assertEqual(page["work_items"], step_view["work_items"])
+        self.assertEqual(page["progress"], step_view["progress"])
+        self.assertEqual(page["detail"], detail)
+        self.assertEqual(details["work_items"], step_view["work_items"])
+        self.assertEqual(details["detail"], detail)
+        self.assertEqual(results["work_items"], [])
+        self.assertIsNone(results["detail"])
+
+
+class OverviewListReadTests(unittest.TestCase):
+    def test_overview_for_owner_shapes_counts_and_recent(self):
+        from web.job_list_read import overview_for_owner
+
+        rows = [
+            {
+                "id": "j1",
+                "module_id": "genome_assembly",
+                "status": "succeeded",
+                "assemblers": "[]",
+                "threads": 1,
+                "sample": "s1",
+                "archive_path": "/a.zip",
+                "created_at": "2026-01-02T00:00:00Z",
+                "updated_at": "2026-01-02T00:00:00Z",
+                "started_at": None,
+                "completed_at": None,
+                "error": None,
+                "owner": "alice",
+                "spades_kmers": None,
+                "spades_careful": False,
+                "log_path": None,
+                "output_dir": "/o",
+                "sample_id": None,
+                "sequencing_batch_id": None,
+            }
+        ]
+
+        class Cursor:
+            def __init__(self, payload):
+                self._payload = payload
+
+            def fetchall(self):
+                return self._payload
+
+            def fetchone(self):
+                return self._payload[0] if self._payload else None
+
+        calls = []
+
+        def fake_execute(_db, query, params):
+            calls.append(query)
+            if "GROUP BY status" in query:
+                return Cursor([{"status": "succeeded", "total": 1}])
+            if "archive_path IS NOT NULL" in query:
+                return Cursor(rows)
+            return Cursor(rows)
+
+        def fake_connection():
+            return mock.MagicMock(
+                __enter__=mock.Mock(return_value=object()),
+                __exit__=mock.Mock(return_value=False),
+            )
+
+        with mock.patch("web.job_list_read.execute", side_effect=fake_execute), mock.patch(
+            "web.job_list_read.serialize_job",
+            side_effect=lambda row: {
+                "id": row["id"],
+                "module_id": row["module_id"],
+                "archive_available": True,
+            },
+        ):
+            payload = overview_for_owner(
+                fake_connection,
+                "alice",
+                {"genome_assembly": {"name": "基因组组装", "code": "GA"}},
+            )
+        self.assertEqual(payload["counts"]["succeeded"], 1)
+        self.assertEqual(payload["total_count"], 1)
+        self.assertEqual(payload["recent_jobs"][0]["module_name"], "基因组组装")
+        self.assertEqual(len(payload["reports"]), 1)
+        self.assertEqual(len(calls), 3)
+
+
+class AggregateProgressTests(unittest.TestCase):
+    def test_aggregate_step_progress_counts_finished(self):
+        from web.step_read_model import aggregate_step_progress
+
+        row = {
+            "id": "job-1",
+            "status": "running",
+            "assemblers": '["spades"]',
+        }
+        items = [
+            {"status": "succeeded"},
+            {"status": "failed"},
+            {"status": "running"},
+            {"status": "queued"},
+        ]
+        with mock.patch(
+            "web.step_read_model.load_work_items", return_value=items
+        ):
+            progress = aggregate_step_progress(row)
+        self.assertEqual(
+            progress,
+            {"finished_steps": 2, "total_steps": 4, "percent": 50},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

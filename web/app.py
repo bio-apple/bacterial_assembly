@@ -111,8 +111,10 @@ def create_app(test_config: dict | None = None) -> Flask:
         PIPELINE_PATH=Path(__file__).resolve().parents[1] / "run_pipeline.py",
         ANALYSIS_MODULES=ANALYSIS_MODULES,
         SESSION_COOKIE_HTTPONLY=True,
-        SESSION_COOKIE_SECURE=env_flag("ASSEMBLY_SESSION_COOKIE_SECURE", True),
+        # Lab Fixed-Host Profile defaults to plain HTTP (ADR-0003).
+        SESSION_COOKIE_SECURE=env_flag("ASSEMBLY_SESSION_COOKIE_SECURE", False),
         SESSION_COOKIE_SAMESITE="Lax",
+        TRUST_PROXY=env_flag("ASSEMBLY_TRUST_PROXY", False),
         PERMANENT_SESSION_LIFETIME=8 * 60 * 60,
         MAX_CONTENT_LENGTH=None,
         UPLOAD_CHUNK_SIZE=8 * 1024 * 1024,
@@ -168,14 +170,17 @@ def create_app(test_config: dict | None = None) -> Flask:
             raise RuntimeError("test_config must provide a non-empty USERS map without DATABASE_URL")
         app.config["USERS"] = configured_users
 
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    if app.config.get("TRUST_PROXY"):
+        # Only when a trusted reverse proxy strips/sets X-Forwarded-*.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     @app.after_request
     def security_headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if response.headers.pop("X-Fastp-Report", None) == "1":
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "

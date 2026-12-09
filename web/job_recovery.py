@@ -6,7 +6,6 @@ import logging
 
 from web.notices import note_job
 from web.pg import connect, connection
-from web.queueing import enqueue_step
 from web.step_store import resume_reset_interrupted_step
 from web.task_scheduler import (
     acquire_scheduler_lock,
@@ -174,15 +173,11 @@ def recover_interrupted_analysis() -> dict:
                     if reset is not None:
                         reset_steps.append(reset)
 
+        # PG reset only; Redis redelivery goes through ensure_active_deliveries.
         resumed_jobs: set[str] = set()
         for step in reset_steps:
-            job_id = str(step["job_id"])
-            try:
-                enqueue_step(str(step["id"]), str(step["worker_type"]))
-                summary["redelivered_steps"].append(str(step["id"]))
-                resumed_jobs.add(job_id)
-            except Exception:
-                logger.exception("Could not redeliver interrupted step %s", step["id"])
+            summary["redelivered_steps"].append(str(step["id"]))
+            resumed_jobs.add(str(step["job_id"]))
 
         for job_id in resumed_jobs:
             job = jobs_by_id.get(job_id)
