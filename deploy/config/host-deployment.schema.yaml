@@ -1,0 +1,135 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: bacterial_assembly host deployment config
+type: object
+additionalProperties: false
+required:
+  - deployment
+  - paths
+  - service
+  - web
+  - postgresql
+  - redis
+  - docker
+  - workers
+  - runtime
+  - security
+  - systemd
+properties:
+  deployment:
+    type: object
+    additionalProperties: false
+    required: [profile]
+    properties:
+      profile:
+        type: string
+        const: lab_fixed_host
+  paths:
+    type: object
+    additionalProperties: false
+    required:
+      - install_dir
+      - config_dir
+      - data_dir
+      - venv_dir
+      - users_file
+      - env_file
+      - site_config_file
+    properties:
+      install_dir: {type: string, minLength: 1}
+      config_dir: {type: string, minLength: 1}
+      data_dir: {type: string, minLength: 1}
+      venv_dir: {type: string, minLength: 1}
+      users_file: {type: string, minLength: 1}
+      env_file: {type: string, minLength: 1}
+      site_config_file: {type: string, minLength: 1}
+  service:
+    type: object
+    additionalProperties: false
+    required: [user, group]
+    properties:
+      user:
+        type: string
+        pattern: "^[a-z_][a-z0-9_-]*$"
+      group:
+        type: string
+        pattern: "^[a-z_][a-z0-9_-]*$"
+  web:
+    type: object
+    additionalProperties: false
+    required: [host, port, workers, timeout, cookie_secure, trust_proxy]
+    properties:
+      host: {type: string, minLength: 1}
+      port: {type: integer, minimum: 1, maximum: 65535}
+      workers: {type: integer, minimum: 1, maximum: 32}
+      timeout: {type: integer, minimum: 30, maximum: 86400}
+      cookie_secure: {type: boolean}
+      trust_proxy: {type: boolean}
+  postgresql:
+    type: object
+    additionalProperties: false
+    required: [installation, host, port, database, user]
+    properties:
+      installation: {type: string, const: system}
+      host: {type: string, minLength: 1}
+      port: {type: integer, minimum: 1, maximum: 65535}
+      database: {type: string, minLength: 1}
+      user: {type: string, minLength: 1}
+  redis:
+    type: object
+    additionalProperties: false
+    required: [installation, host, port, db]
+    properties:
+      installation: {type: string, const: system}
+      host: {type: string, minLength: 1}
+      port: {type: integer, minimum: 1, maximum: 65535}
+      db: {type: integer, minimum: 0, maximum: 15}
+  docker:
+    type: object
+    additionalProperties: false
+    required: [installation, socket, tool_image]
+    properties:
+      installation: {type: string, const: existing}
+      socket: {type: string, minLength: 1}
+      tool_image: {type: string, minLength: 1}
+  workers:
+    type: object
+    additionalProperties: false
+    required: [qc, assembly]
+    properties:
+      qc:
+        type: object
+        additionalProperties: false
+        required: [enabled, concurrency]
+        properties:
+          enabled: {type: boolean}
+          concurrency: {type: integer, const: 1}
+      assembly:
+        type: object
+        additionalProperties: false
+        required: [enabled, concurrency]
+        properties:
+          enabled: {type: boolean}
+          concurrency: {type: integer, const: 1}
+  runtime:
+    type: object
+    additionalProperties: false
+    required: [task_backend, tool_runtime]
+    properties:
+      task_backend: {type: string, const: postgres_rq}
+      tool_runtime: {type: string, const: docker}
+  security:
+    type: object
+    additionalProperties: false
+    required: [firewall_management, nginx_enabled, https_enabled]
+    properties:
+      firewall_management: {type: string, const: manual}
+      nginx_enabled: {type: boolean, const: false}
+      https_enabled: {type: boolean, const: false}
+  systemd:
+    type: object
+    additionalProperties: false
+    required: [enable_on_boot, restart_policy, restart_sec]
+    properties:
+      enable_on_boot: {type: boolean}
+      restart_policy: {type: string, enum: [on-failure, always, no]}
+      restart_sec: {type: integer, minimum: 1, maximum: 300}

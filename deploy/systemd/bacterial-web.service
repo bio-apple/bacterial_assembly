@@ -13,7 +13,6 @@ WorkingDirectory=/opt/bacterial-assembly
 EnvironmentFile=/etc/bacterial-assembly/assembly.env
 Environment=PYTHONPATH=/opt/bacterial-assembly
 Environment=PATH=/opt/bacterial-assembly/.venv/bin:/usr/local/bin:/usr/bin
-# Fail start if system PostgreSQL / Redis are not accepting connections yet.
 ExecStartPre=/bin/sh -c 'command -v pg_isready >/dev/null && pg_isready -q'
 ExecStartPre=/bin/sh -c 'command -v redis-cli >/dev/null && redis-cli ping | grep -q PONG'
 ExecStart=/opt/bacterial-assembly/.venv/bin/gunicorn \

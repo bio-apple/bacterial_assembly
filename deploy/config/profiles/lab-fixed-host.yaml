@@ -1,0 +1,23 @@
+# Lab Fixed-Host Profile overlay (ADR-0003 / ADR-0004).
+# Merged over host-deployment.defaults.yaml; site YAML wins last.
+
+deployment:
+  profile: lab_fixed_host
+
+web:
+  cookie_secure: false
+  trust_proxy: false
+
+security:
+  firewall_management: manual
+  nginx_enabled: false
+  https_enabled: false
+
+postgresql:
+  installation: system
+
+redis:
+  installation: system
+
+docker:
+  installation: existing

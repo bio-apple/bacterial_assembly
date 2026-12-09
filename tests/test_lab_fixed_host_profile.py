@@ -64,12 +64,18 @@ class LabFixedHostUnitFilesTests(unittest.TestCase):
         self.assertIn("pg_isready", web_unit)
         self.assertIn("redis-cli ping", web_unit)
         self.assertNotIn("install_nginx", install)
-        self.assertNotIn("nginx curl", install)
-        self.assertIn("firewalld/ufw", install)
+        self.assertNotIn("firewall-cmd", install)
+        self.assertIn("configure_host.py", install)
         self.assertIn("ASSEMBLY_SESSION_COOKIE_SECURE=false", env_example)
         self.assertIn("ASSEMBLY_TRUST_PROXY=false", env_example)
         self.assertNotIn("CIDR", env_example)
         self.assertNotIn("ASSEMBLY_ALLOW", env_example)
+        defaults = (root / "deploy/config/host-deployment.defaults.yaml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("profile: lab_fixed_host", defaults)
+        self.assertNotIn("backup_dir", defaults)
+        self.assertNotIn("timezone", defaults)
 
 
 if __name__ == "__main__":

@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
-# Lab Fixed-Host Profile: Web + RQ workers on the host; system PostgreSQL/Redis;
-# Docker only for tool images. Does not install Nginx or change firewalld/ufw (ADR-0003).
+# Lab Fixed-Host Profile installer (ADR-0003 / ADR-0004).
+# Non-secret defaults come from deploy/config/*.yaml via configure_host.py.
+# Does not install Nginx or modify firewalld/ufw.
 set -Eeuo pipefail
 
 DEPLOY=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$DEPLOY/.." && pwd)
 
-REPO="${ASSEMBLY_REPO:-/opt/bacterial-assembly}"
-DATA_ROOT="${ASSEMBLY_DATA_ROOT:-/srv/bacterial-assembly/data}"
-ETC_DIR="${ASSEMBLY_ETC:-/etc/bacterial-assembly}"
-ENV_FILE="${ETC_DIR}/assembly.env"
-USERS_FILE="${ETC_DIR}/users.json"
-SERVICE_USER="${ASSEMBLY_SERVICE_USER:-bacterial}"
-VENV="${ASSEMBLY_VENV:-${REPO}/.venv}"
+CLI_INSTALL_DIR=""
+CLI_DATA_DIR=""
+CLI_CONFIG_DIR=""
+CLI_SERVICE_USER=""
 INSTALL_DEPS=0
 START_SERVICES=0
 SKIP_MIGRATE=0
@@ -20,11 +18,13 @@ SKIP_MIGRATE=0
 usage() {
   cat <<EOF
 usage: $0 [options]
-  Lab Fixed-Host Profile (see docs/host_deployment.md, ADR-0003)
-  --repo PATH           Install / link repository path (default: ${REPO})
-  --data-root PATH      ASSEMBLY_DATA_ROOT (default: ${DATA_ROOT})
+  Lab Fixed-Host Profile — configuration center: deploy/config/ (ADR-0004)
+  --repo PATH           Override paths.install_dir for first-time site config
+  --data-root PATH      Override paths.data_dir for first-time site config
+  --config-dir PATH     Override paths.config_dir for first-time site config
+  --service-user NAME   Override service.user/group for first-time site config
   --install-deps        Attempt apt/dnf install of python3, venv, postgresql, redis (not nginx)
-  --start               Start web + workers immediately after install (boot enable is always applied)
+  --start               Start web + workers after install (boot enable is always applied)
   --skip-migrate        Do not run python -m web.migrate_pg
   -h, --help            Show help
 
@@ -35,8 +35,10 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --repo) REPO=$2; shift 2 ;;
-    --data-root) DATA_ROOT=$2; shift 2 ;;
+    --repo) CLI_INSTALL_DIR=$2; shift 2 ;;
+    --data-root) CLI_DATA_DIR=$2; shift 2 ;;
+    --config-dir) CLI_CONFIG_DIR=$2; shift 2 ;;
+    --service-user) CLI_SERVICE_USER=$2; shift 2 ;;
     --install-deps) INSTALL_DEPS=1; shift ;;
     --start) START_SERVICES=1; shift ;;
     --skip-migrate) SKIP_MIGRATE=1; shift ;;
@@ -44,8 +46,6 @@ while [[ $# -gt 0 ]]; do
     *) echo "error: unknown argument: $1" >&2; usage ;;
   esac
 done
-
-VENV="${ASSEMBLY_VENV:-${REPO}/.venv}"
 
 die() { echo "error: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
@@ -65,7 +65,6 @@ os_id() {
 }
 
 enable_system_datastores() {
-  # Application 开机自启 does not cover these; ops still owns firewall.
   info "Enabling system PostgreSQL and Redis (no firewall changes)"
   if systemctl list-unit-files postgresql.service >/dev/null 2>&1; then
     systemctl enable --now postgresql.service || true
@@ -120,6 +119,53 @@ PY
   info "Python OK: $(python3 -V)"
 }
 
+# Bootstrap venv early so configure_host.py can run (PyYAML/jsonschema).
+bootstrap_venv() {
+  local repo="${CLI_INSTALL_DIR:-$ROOT}"
+  local venv="${repo}/.venv"
+  if [[ -d "$repo/.git" ]] || [[ -f "$repo/web/app.py" ]]; then
+    :
+  elif [[ "$ROOT" != "$repo" ]]; then
+    mkdir -p "$(dirname "$repo")"
+    ln -sfn "$ROOT" "$repo"
+  else
+    repo="$ROOT"
+    venv="${ROOT}/.venv"
+  fi
+  if [[ ! -x "${venv}/bin/python" ]]; then
+    info "Creating venv at ${venv}"
+    python3 -m venv "$venv"
+  fi
+  info "Installing Python deps into ${venv}"
+  "${venv}/bin/pip" install --upgrade pip
+  "${venv}/bin/pip" install -r "${ROOT}/requirements-host.txt"
+  CFG_PYTHON="${venv}/bin/python"
+  CFG_REPO="$repo"
+  export CFG_PYTHON CFG_REPO
+}
+
+cfg() {
+  local args=()
+  [[ -n "${CLI_INSTALL_DIR}" ]] && args+=(--install-dir "$CLI_INSTALL_DIR")
+  [[ -n "${CLI_DATA_DIR}" ]] && args+=(--data-dir "$CLI_DATA_DIR")
+  [[ -n "${CLI_CONFIG_DIR}" ]] && args+=(--config-dir "$CLI_CONFIG_DIR")
+  [[ -n "${CLI_SERVICE_USER}" ]] && args+=(--service-user "$CLI_SERVICE_USER")
+  PYTHONPATH="${CFG_REPO}" "${CFG_PYTHON}" "${DEPLOY}/configure_host.py" "${args[@]}" "$@"
+}
+
+load_config_vars() {
+  REPO=$(cfg get paths.install_dir)
+  DATA_ROOT=$(cfg get paths.data_dir)
+  ETC_DIR=$(cfg get paths.config_dir)
+  ENV_FILE=$(cfg get paths.env_file)
+  USERS_FILE=$(cfg get paths.users_file)
+  SITE_YAML=$(cfg get paths.site_config_file)
+  SERVICE_USER=$(cfg get service.user)
+  VENV=$(cfg get paths.venv_dir)
+  TOOL_IMAGE=$(cfg get docker.tool_image)
+  WEB_PORT=$(cfg get web.port)
+}
+
 check_docker() {
   command -v docker >/dev/null 2>&1 || die "docker CLI not found; install Docker Engine"
   docker info >/dev/null 2>&1 || die "cannot talk to Docker Engine (docker info failed)"
@@ -127,11 +173,10 @@ check_docker() {
 }
 
 check_tool_images() {
-  local img=bacterial:latest
-  if ! docker image inspect "$img" >/dev/null 2>&1; then
-    die "missing image: $img — build first: cd ${ROOT} && ./docker/build.sh"
+  if ! docker image inspect "$TOOL_IMAGE" >/dev/null 2>&1; then
+    die "missing image: $TOOL_IMAGE — build first: cd ${ROOT} && ./docker/build.sh"
   fi
-  info "Tool image OK ($img)"
+  info "Tool image OK ($TOOL_IMAGE)"
 }
 
 check_postgres() {
@@ -175,6 +220,7 @@ ensure_repo() {
   else
     die "repository not found at ${REPO}"
   fi
+  chown -R "${SERVICE_USER}:${SERVICE_USER}" "$VENV" || true
 }
 
 ensure_data_dirs() {
@@ -191,33 +237,25 @@ ensure_data_dirs() {
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$DATA_ROOT"
 }
 
-ensure_venv() {
-  if [[ ! -x "${VENV}/bin/python" ]]; then
-    info "Creating venv at ${VENV}"
-    python3 -m venv "$VENV"
-  fi
-  info "Installing Python deps (requirements-host.txt)"
-  "${VENV}/bin/pip" install --upgrade pip
-  "${VENV}/bin/pip" install -r "${REPO}/requirements-host.txt"
-  chown -R "${SERVICE_USER}:${SERVICE_USER}" "$VENV" || true
-}
-
-ensure_env_file() {
+ensure_site_and_env() {
   mkdir -p "$ETC_DIR"
   chmod 755 "$ETC_DIR"
-  if [[ -f "$ENV_FILE" ]]; then
-    info "Keeping existing ${ENV_FILE} (not overwriting secrets)"
-  else
-    info "Installing ${ENV_FILE} from Lab Fixed-Host example (YOU must set secrets)"
-    sed \
-      -e "s|^ASSEMBLY_REPO=.*|ASSEMBLY_REPO=${REPO}|" \
-      -e "s|^ASSEMBLY_DATA_ROOT=.*|ASSEMBLY_DATA_ROOT=${DATA_ROOT}|" \
-      -e "s|^ASSEMBLY_USERS_FILE=.*|ASSEMBLY_USERS_FILE=${USERS_FILE}|" \
-      -e "s|^ASSEMBLY_VENV=.*|ASSEMBLY_VENV=${VENV}|" \
-      "${DEPLOY}/assembly.env.example" >"$ENV_FILE"
-    chmod 600 "$ENV_FILE"
-    chown root:"$SERVICE_USER" "$ENV_FILE" || chmod 600 "$ENV_FILE"
+  info "Validating host deployment configuration"
+  cfg validate >/dev/null
+  info "Configuration summary"
+  cfg summary
+  local init_status upgrade_status env_status
+  init_status=$(cfg init-site --force-path "$SITE_YAML")
+  info "Site config ${SITE_YAML}: ${init_status}"
+  if [[ -f "$SITE_YAML" ]]; then
+    upgrade_status=$(cfg upgrade-site --site-config "$SITE_YAML")
+    info "Site config upgrade: ${upgrade_status}"
   fi
+  env_status=$(cfg write-env --env-file "$ENV_FILE")
+  info "Env file ${ENV_FILE}: ${env_status}"
+  chown root:"$SERVICE_USER" "$ENV_FILE" 2>/dev/null || true
+  chmod 600 "$ENV_FILE" || true
+
   # shellcheck disable=SC1090
   set -a
   # shellcheck disable=SC1091
@@ -226,15 +264,6 @@ ensure_env_file() {
   [[ -n "${ASSEMBLY_WEB_SECRET:-}" ]] || die "${ENV_FILE}: set ASSEMBLY_WEB_SECRET (openssl rand -hex 32)"
   [[ "${DATABASE_URL:-}" != *CHANGE_ME* ]] || die "${ENV_FILE}: replace CHANGE_ME in DATABASE_URL"
   [[ -n "${DATABASE_URL:-}" && -n "${REDIS_URL:-}" ]] || die "${ENV_FILE}: DATABASE_URL and REDIS_URL are required"
-  local cookie_secure trust_proxy
-  cookie_secure=$(echo "${ASSEMBLY_SESSION_COOKIE_SECURE:-false}" | tr '[:upper:]' '[:lower:]')
-  trust_proxy=$(echo "${ASSEMBLY_TRUST_PROXY:-false}" | tr '[:upper:]' '[:lower:]')
-  if [[ "$cookie_secure" == "true" || "$cookie_secure" == "1" || "$cookie_secure" == "yes" ]]; then
-    echo "warn: ASSEMBLY_SESSION_COOKIE_SECURE=true with Lab Fixed-Host HTTP may block browser login cookies" >&2
-  fi
-  if [[ "$trust_proxy" == "true" || "$trust_proxy" == "1" || "$trust_proxy" == "yes" ]]; then
-    echo "warn: ASSEMBLY_TRUST_PROXY=true without a trusted reverse proxy trusts client X-Forwarded-* headers" >&2
-  fi
 }
 
 ensure_users_file() {
@@ -283,17 +312,16 @@ run_migrate() {
 }
 
 install_units() {
-  info "Installing systemd units"
-  local unit
-  for unit in bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service; do
-    sed \
-      -e "s|/opt/bacterial-assembly/\\.venv|${VENV}|g" \
-      -e "s|/opt/bacterial-assembly|${REPO}|g" \
-      -e "s|/etc/bacterial-assembly/assembly.env|${ENV_FILE}|g" \
-      -e "s|^User=bacterial|User=${SERVICE_USER}|" \
-      -e "s|^Group=bacterial|Group=${SERVICE_USER}|" \
-      "${DEPLOY}/systemd/${unit}" >"/etc/systemd/system/${unit}"
-  done
+  info "Rendering systemd units from configuration center"
+  local tmp
+  tmp=$(mktemp -d)
+  cfg render-units --output-dir "$tmp"
+  install -m 0644 "$tmp/bacterial-web.service" /etc/systemd/system/bacterial-web.service
+  install -m 0644 "$tmp/bacterial-worker-qc.service" /etc/systemd/system/bacterial-worker-qc.service
+  install -m 0644 "$tmp/bacterial-worker-assembly.service" /etc/systemd/system/bacterial-worker-assembly.service
+  rm -rf "$tmp"
+  # Keep packaged units in the repo checkout in sync for operators reading deploy/systemd/
+  cfg render-units --output-dir "${DEPLOY}/systemd"
   systemctl daemon-reload
 }
 
@@ -322,6 +350,12 @@ install_restart_helper() {
 }
 
 enable_boot_units() {
+  local enable_boot
+  enable_boot=$(cfg get systemd.enable_on_boot)
+  if [[ "$enable_boot" != "true" ]]; then
+    info "systemd.enable_on_boot=false; skipping systemctl enable"
+    return 0
+  fi
   info "Registering Web + workers for boot (systemd enable); firewall unchanged"
   systemctl enable bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
 }
@@ -329,7 +363,7 @@ enable_boot_units() {
 maybe_start() {
   if [[ "$START_SERVICES" -ne 1 ]]; then
     info "Boot enabled; start now with: ${DEPLOY}/start.sh"
-    info "Configure host firewall before exposing port 8000 (docs/security.md)"
+    info "Configure host firewall before exposing port ${WEB_PORT} (docs/security.md)"
     return 0
   fi
   systemctl start bacterial-web.service bacterial-worker-qc.service bacterial-worker-assembly.service
@@ -338,7 +372,6 @@ maybe_start() {
 
 main() {
   require_root
-  [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "invalid ASSEMBLY_SERVICE_USER"
   check_linux
   if [[ "$INSTALL_DEPS" -eq 1 ]]; then
     install_deps
@@ -346,6 +379,8 @@ main() {
     enable_system_datastores
   fi
   check_python
+  bootstrap_venv
+  load_config_vars
   check_docker
   check_tool_images
   check_postgres
@@ -353,15 +388,14 @@ main() {
   ensure_user
   ensure_repo
   ensure_data_dirs
-  ensure_venv
-  ensure_env_file
+  ensure_site_and_env
   ensure_users_file
   run_migrate
   install_units
   install_restart_helper
   enable_boot_units
   maybe_start
-  info "Done (Lab Fixed-Host Profile). See docs/host_deployment.md — configure firewall manually."
+  info "Done (Lab Fixed-Host + configuration center). See docs/host_deployment.md"
 }
 
 main

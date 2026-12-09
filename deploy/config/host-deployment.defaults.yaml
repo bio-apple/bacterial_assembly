@@ -1,0 +1,67 @@
+# Project defaults for Lab Fixed-Host Profile (non-secret).
+# Site overlay: /etc/bacterial-assembly/host-deployment.yaml
+# Secrets stay in assembly.env — never commit passwords or ASSEMBLY_WEB_SECRET.
+
+deployment:
+  profile: lab_fixed_host
+
+paths:
+  install_dir: /opt/bacterial-assembly
+  config_dir: /etc/bacterial-assembly
+  data_dir: /srv/bacterial-assembly/data
+  venv_dir: /opt/bacterial-assembly/.venv
+  users_file: /etc/bacterial-assembly/users.json
+  env_file: /etc/bacterial-assembly/assembly.env
+  site_config_file: /etc/bacterial-assembly/host-deployment.yaml
+
+service:
+  user: bacterial
+  group: bacterial
+
+web:
+  host: 0.0.0.0
+  port: 8000
+  workers: 2
+  timeout: 3600
+  cookie_secure: false
+  trust_proxy: false
+
+postgresql:
+  installation: system
+  host: 127.0.0.1
+  port: 5432
+  database: assembly
+  user: assembly
+
+redis:
+  installation: system
+  host: 127.0.0.1
+  port: 6379
+  db: 0
+
+docker:
+  installation: existing
+  socket: unix:///var/run/docker.sock
+  tool_image: bacterial:latest
+
+workers:
+  qc:
+    enabled: true
+    concurrency: 1
+  assembly:
+    enabled: true
+    concurrency: 1
+
+runtime:
+  task_backend: postgres_rq
+  tool_runtime: docker
+
+security:
+  firewall_management: manual
+  nginx_enabled: false
+  https_enabled: false
+
+systemd:
+  enable_on_boot: true
+  restart_policy: on-failure
+  restart_sec: 5
