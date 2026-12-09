@@ -8,6 +8,7 @@
   <title>基因组 de novo 组装 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='job_status.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='fastq_pairing.js') }}" defer></script>
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
@@ -75,10 +76,10 @@
 
         <div class="wizard-tabs" role="tablist" aria-label="提交流程">
           <button type="button" class="wizard-tab is-active" data-wizard-tab="1" role="tab" aria-selected="true">
-            <b>01</b><span><strong>上传 FASTQ</strong><small>R1 / R2</small></span>
+            <b>01</b><span><strong>上传 FASTQ</strong><small>多样本配对</small></span>
           </button>
           <button type="button" class="wizard-tab" data-wizard-tab="2" role="tab" aria-selected="false">
-            <b>02</b><span><strong>样本信息</strong><small>样本编号</small></span>
+            <b>02</b><span><strong>样本信息</strong><small>共享选填</small></span>
           </button>
           <button type="button" class="wizard-tab" data-wizard-tab="3" role="tab" aria-selected="false">
             <b>03</b><span><strong>组装配置</strong><small>组装方法</small></span>
@@ -90,6 +91,7 @@
 
         <form id="job-form">
           <input type="hidden" name="assembler_order" id="assembler-order" value="[]">
+          <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
 
           <div class="wizard-panel" data-wizard-panel="1" role="tabpanel">
             <p class="eyebrow">STEP 01 · UPLOAD FASTQ</p>
@@ -102,17 +104,8 @@
 
           <div class="wizard-panel" data-wizard-panel="2" role="tabpanel" hidden>
             <p class="eyebrow">STEP 02 · SAMPLE</p>
+            <p class="resource-policy">样本编号在上一步核对表中按行填写。以下选填信息会套用到本批全部样本。</p>
             <div class="sample-fields">
-              <label class="field field-wide">
-                <span>样本编号 (*)</span>
-                <input name="sample" list="known-samples" value="isolate_01" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" autocomplete="off" spellcheck="false" required>
-                <small>同一账号下不能重复。再次使用同一个编号会沿用已记下的样本信息；留空的选填项不会清掉已有内容。这次上传仍是新的测序数据。</small>
-              </label>
-              <datalist id="known-samples">
-                {% for name in samples %}
-                <option value="{{ name }}"></option>
-                {% endfor %}
-              </datalist>
               <label class="field"><span>样本名称</span><input name="display_name" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>菌种名称</span><input name="species_name" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>菌株编号</span><input name="strain_code" maxlength="200" autocomplete="off"></label>
@@ -176,18 +169,15 @@
           <div class="wizard-panel" data-wizard-panel="4" role="tabpanel" hidden>
             <p class="eyebrow">STEP 04 · REVIEW & SUBMIT</p>
             <ul class="review-list" id="review-summary" aria-live="polite">
-              <li><strong>样本编号</strong><span data-review="sample">—</span></li>
-              <li><strong>R1</strong><span data-review="r1">—</span></li>
-              <li><strong>R2</strong><span data-review="r2">—</span></li>
-              <li><strong>校验</strong><span data-review="checks">—</span></li>
+              <li><strong>样本行</strong><span data-review="samples">—</span></li>
               <li><strong>组装方法</strong><span data-review="assemblers">—</span></li>
-              <li><strong>后续流程</strong><span>fastp 质控 → 所选组装 → QUAST 评估</span></li>
+              <li><strong>后续流程</strong><span>每行各一次任务受理 · 全局队列 FIFO · fastp → 组装 → QUAST</span></li>
             </ul>
+            <div id="batch-result" class="batch-result" hidden></div>
             <div class="form-footer">
-              <p>任务按提交顺序运行 · 结果仅当前账号可见</p>
+              <p>按核对表行序受理 · 一次只跑一个分析任务 · 结果仅当前账号可见</p>
               <button class="button button-primary" id="start-button" type="submit" disabled>运行组装 <span>→</span></button>
             </div>
-            <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
             <div class="wizard-nav">
               <button type="button" class="button" data-wizard-prev>← 上一步</button>
               <span></span>

@@ -320,19 +320,19 @@ def parse_assembler_order(
     if not selected or any(item not in allowed for item in selected):
         raise AnalysisIntakeError(
             "parameter_invalid",
-            parameter_message("请至少选择一种有效的组装软件。"),
+            parameter_message("请至少选择一种组装方法。"),
         )
     if len(set(selected)) != len(selected):
         raise AnalysisIntakeError(
             "parameter_invalid",
-            parameter_message("同一种组装软件不能选择两次。"),
+            parameter_message("同一种组装方法不能选择两次。"),
         )
     try:
         assembler_list = json.loads(order_raw or "[]")
     except json.JSONDecodeError as error:
         raise AnalysisIntakeError(
             "parameter_invalid",
-            parameter_message("组装软件的顺序不正确。"),
+            parameter_message("组装方法的顺序不正确。"),
         ) from error
     if (
         not isinstance(assembler_list, list)
@@ -343,7 +343,7 @@ def parse_assembler_order(
     ):
         raise AnalysisIntakeError(
             "parameter_invalid",
-            parameter_message("组装软件的顺序与所选工具不一致。"),
+            parameter_message("组装方法的顺序与所选工具不一致。"),
         )
     return list(assembler_list)
 

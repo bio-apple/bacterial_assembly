@@ -32,6 +32,7 @@
 | `web/users_store.py` | 账号读写 PostgreSQL |
 | `web/ownership.py` | 任务归属与可分析上传校验 |
 | `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[ADR-0006](adr/0006-api-contract-shape.md)；[api_contract.md](api_contract.md)） |
+| `web/fastq_pairing.py` | 文件名 **配对推断**（与 `web/static/fastq_pairing.js` 对齐） |
 | `web/http_errors.py` | JSON 错误助手（`fail` + `meta`） |
 | `web/runtime_config.py` | 启动期环境校验与 Docker 钩子 |
 | `web/job_publish.py` | work→output 发布与 tar 归档 |

@@ -1,12 +1,16 @@
 (() => {
   const form = document.querySelector("#job-form");
   if (!form) return;
+  const pairing = window.FastqPairing;
+  if (!pairing) {
+    console.error("fastq_pairing.js failed to load");
+    return;
+  }
 
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const list = document.querySelector("#job-list");
   const count = document.querySelector("#queue-count");
   const message = document.querySelector("#form-message");
-  const readyLine = document.querySelector("#transfer-ready");
   const log = document.querySelector("#job-log");
   const detail = document.querySelector("#detail-summary");
   const status = document.querySelector("#detail-status");
@@ -16,12 +20,22 @@
   const spadesOptions = document.querySelector("#spades-options");
   const assemblerOrderField = document.querySelector("#assembler-order");
   const selectionOrderLabel = document.querySelector("#selection-order");
+  const batchInput = document.querySelector("#batch-files");
+  const batchDrop = document.querySelector("#batch-drop");
+  const pairTable = document.querySelector("#pair-table");
+  const pairTableBody = document.querySelector("#pair-table-body");
+  const unpairedPanel = document.querySelector("#unpaired-panel");
+  const unpairedList = document.querySelector("#unpaired-list");
+  const batchHint = document.querySelector("#batch-upload-hint");
+  const batchResult = document.querySelector("#batch-result");
   let selected = new URLSearchParams(window.location.search).get("job");
   let jobsById = new Map();
   let assemblerOrder = [];
-  const submitIdempotencyKey = (typeof crypto !== "undefined" && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  /** @type {Array<{key:string,sampleId:string,stem:string,r1File:File,r2File:File,r1Name:string,r2Name:string,status:string,message:string,jobId:?string}>} */
+  let pairRows = [];
+  let submitting = false;
+  let uploadGeneration = 0;
+
   const jobTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -33,6 +47,9 @@
   const logViewer = window.createLogViewer(log, {
     getJobId: () => selected,
   });
+  const kmerMessage = "参数校验错误。SPAdes k-mer 必须是不超过 127 的奇数，并用逗号分隔。";
+  const needPairsMessage = "请先拖入并核对至少一对有效的 FASTQ（样本编号合法）。";
+  const needAssemblerMessage = "请至少选择一种组装方法。";
 
   function showMessage(text, isError = true) {
     message.textContent = text;
@@ -147,92 +164,18 @@
     return Array.from(this.h, (word) => word.toString(16).padStart(8, "0")).join("");
   };
 
-  const uploadLabels = {
-    pending: "等待上传",
-    uploading: "上传中",
-    completed: "可分析",
-    failed: "上传失败",
-    consumed: "已使用",
-  };
-  const kmerMessage = "参数校验错误。SPAdes k-mer 必须是不超过 127 的奇数，并用逗号分隔。";
-  const notReadyMessage = "两份 FASTQ 都通过字节校验和记录校验后，才能运行组装。";
-  let submitting = false;
-
-  function bindLane(role) {
-    return {
-      role,
-      input: document.querySelector(`#${role}-file`),
-      root: document.querySelector(`[data-lane="${role}"]`),
-      fill: document.querySelector(`#${role}-fill`),
-      track: document.querySelector(`#${role}-track`),
-      name: document.querySelector(`#${role}-transfer-name`),
-      state: document.querySelector(`#${role}-state`),
-      percent: document.querySelector(`#${role}-percent`),
-      detail: document.querySelector(`#${role}-detail`),
-      resume: document.querySelector(`#${role}-resume`),
-      status: "pending",
-      generation: 0,
-      xhr: null,
-      sessionId: null,
-      file: null,
-      fileName: "",
-      loadedPercent: 0,
-      detailText: "选择 FASTQ 文件",
-      checksumFailed: false,
-    };
-  }
-
-  const lanes = { r1: bindLane("r1"), r2: bindLane("r2") };
-
-  // Only client-side suffix check for the paired FASTQ uploader.
-  function isFastq(name) {
-    return /\.(fastq\.gz|fq\.gz|fastq|fq)$/i.test(name);
-  }
-
-  function filesMatch(left, right) {
-    return Boolean(
-      left && right && left.name === right.name && left.size === right.size && left.lastModified === right.lastModified
-    );
-  }
-
   function storageKey(role, file) {
     return `genome-assembly-upload:${role}:${file.name}:${file.size}:${file.lastModified}`;
   }
 
-  function renderLane(lane) {
-    const percent = lane.status === "completed" ? 100 : lane.loadedPercent || 0;
-    lane.root.classList.toggle("is-uploading", lane.status === "uploading");
-    lane.root.classList.toggle("is-done", lane.status === "completed");
-    lane.root.classList.toggle("is-failed", lane.status === "failed");
-    lane.fill.style.width = `${percent}%`;
-    lane.track.setAttribute("aria-valuenow", String(percent));
-    lane.percent.textContent = `${percent}%`;
-    lane.state.textContent = uploadLabels[lane.status] || uploadLabels.pending;
-    lane.state.className = `transfer-state state-${lane.status}`;
-    lane.name.textContent = lane.fileName || "尚未选择";
-    lane.detail.textContent = lane.detailText;
-    lane.resume.hidden = lane.status !== "failed" || lane.checksumFailed;
+  function validPairs() {
+    return pairRows.filter((row) => pairing.sampleIdValid(row.sampleId) && row.r1File && row.r2File);
   }
 
   function updateReady() {
-    const ready = lanes.r1.status === "completed" && lanes.r2.status === "completed";
+    const ready = validPairs().length > 0 && assemblerOrder.length > 0;
     start.disabled = submitting || !ready;
-    start.title = ready ? "" : notReadyMessage;
-    readyLine.classList.toggle("is-ready", ready);
-    readyLine.textContent = ready ? "可以开始分析" : notReadyMessage;
-  }
-
-  function resetLane(lane) {
-    lane.generation += 1;
-    if (lane.xhr) lane.xhr.abort();
-    lane.xhr = null;
-    lane.status = "pending";
-    lane.sessionId = null;
-    lane.loadedPercent = 0;
-    lane.detailText = "选择 FASTQ 文件";
-    lane.checksumFailed = false;
-    renderLane(lane);
-    updateReady();
+    start.title = ready ? "" : (validPairs().length ? needAssemblerMessage : needPairsMessage);
   }
 
   async function api(url, options = {}) {
@@ -247,28 +190,23 @@
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = new Error(data.error || `上传失败（HTTP ${response.status}）。`);
-      error.checksum = data.code === "checksum_mismatch" || /SHA-256|校验不一致/.test(error.message);
-      error.format = data.code === "fastq_invalid";
-      throw error;
+      throw new Error(data.error || data.message || `请求失败（HTTP ${response.status}）。`);
     }
     return data;
   }
 
-  function putChunk(lane, uploadId, index, bytes, generation, onProgress) {
+  function putChunk(uploadId, index, bytes, generation, onProgress) {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
-      lane.xhr = request;
       request.open("PUT", `/api/uploads/${encodeURIComponent(uploadId)}/chunks/${index}`);
       request.withCredentials = true;
       request.setRequestHeader("X-CSRF-Token", csrf);
       request.setRequestHeader("Content-Type", "application/octet-stream");
       request.upload.addEventListener("progress", (event) => {
-        if (generation === lane.generation) onProgress(event.loaded || 0);
+        if (generation === uploadGeneration) onProgress(event.loaded || 0);
       });
       request.addEventListener("load", () => {
-        if (lane.xhr === request) lane.xhr = null;
-        if (generation !== lane.generation) {
+        if (generation !== uploadGeneration) {
           reject(Object.assign(new Error("aborted"), { aborted: true }));
           return;
         }
@@ -289,20 +227,14 @@
         }
         resolve(data);
       });
-      request.addEventListener("error", () => {
-        if (lane.xhr === request) lane.xhr = null;
-        reject(new Error("网络中断。点「继续上传」，从缺失分片继续。"));
-      });
-      request.addEventListener("abort", () => {
-        if (lane.xhr === request) lane.xhr = null;
-        reject(Object.assign(new Error("aborted"), { aborted: true }));
-      });
+      request.addEventListener("error", () => reject(new Error("网络中断，请重试上传。")));
+      request.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { aborted: true })));
       request.send(bytes);
     });
   }
 
-  async function ensureSession(lane, file) {
-    const key = storageKey(lane.role, file);
+  async function ensureSession(role, file) {
+    const key = storageKey(role, file);
     const existing = sessionStorage.getItem(key);
     if (existing) {
       const response = await fetch(`/api/uploads/${encodeURIComponent(existing)}`, { credentials: "same-origin" });
@@ -314,7 +246,6 @@
         const data = await response.json();
         const upload = data.upload;
         if (upload && upload.filename === file.name && upload.size === file.size && upload.status !== "consumed") {
-          lane.sessionId = upload.id;
           return upload;
         }
       }
@@ -323,106 +254,151 @@
     const created = await api("/api/uploads", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, size: file.size, role: lane.role }),
+      body: JSON.stringify({ filename: file.name, size: file.size, role }),
     });
     sessionStorage.setItem(key, created.upload.id);
-    lane.sessionId = created.upload.id;
     return created.upload;
   }
 
-  function speedLabel(bytesPerSecond) {
-    if (!bytesPerSecond) return "";
-    return `${formatBytes(bytesPerSecond)}/s`;
+  async function uploadFile(role, file, onProgress) {
+    const generation = uploadGeneration;
+    const upload = await ensureSession(role, file);
+    if (generation !== uploadGeneration) throw Object.assign(new Error("aborted"), { aborted: true });
+    if (upload.status === "completed") return upload.id;
+    const received = new Set(upload.received || []);
+    const chunkSize = upload.chunk_size;
+    const hasher = new Sha256();
+    for (let index = 0; index < upload.chunk_count; index += 1) {
+      if (generation !== uploadGeneration) throw Object.assign(new Error("aborted"), { aborted: true });
+      const startByte = index * chunkSize;
+      const endByte = Math.min(file.size, startByte + chunkSize);
+      const bytes = new Uint8Array(await file.slice(startByte, endByte).arrayBuffer());
+      hasher.update(bytes);
+      if (received.has(index)) {
+        onProgress(endByte);
+        continue;
+      }
+      await putChunk(upload.id, index, bytes, generation, (loaded) => onProgress(startByte + loaded));
+    }
+    const completed = await api(`/api/uploads/${encodeURIComponent(upload.id)}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sha256: hasher.hex() }),
+    });
+    return completed.upload.id;
   }
 
-  async function runLane(lane, file) {
-    const generation = ++lane.generation;
-    if (lane.xhr) lane.xhr.abort();
-    lane.file = file;
-    lane.fileName = file.name;
-    lane.checksumFailed = false;
-    lane.status = "uploading";
-    lane.detailText = "正在连接";
-    renderLane(lane);
-    updateReady();
-    try {
-      const upload = await ensureSession(lane, file);
-      if (generation !== lane.generation) return;
-      if (upload.status === "completed") {
-        lane.sessionId = upload.id;
-        lane.status = "completed";
-        lane.loadedPercent = 100;
-        lane.detailText = "字节校验和记录校验已通过";
-        renderLane(lane);
+  function renderPairTable() {
+    pairTableBody.replaceChildren();
+    pairTable.hidden = pairRows.length === 0;
+    pairRows.forEach((row, index) => {
+      const tr = document.createElement("tr");
+      tr.dataset.pairKey = row.key;
+      const sampleCell = document.createElement("td");
+      const input = document.createElement("input");
+      input.className = "pair-sample-input";
+      input.value = row.sampleId;
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.addEventListener("input", () => {
+        row.sampleId = input.value.trim();
+        input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
         updateReady();
-        return;
-      }
-      const received = new Set(upload.received || []);
-      const chunkSize = upload.chunk_size;
-      const hasher = new Sha256();
-      const attemptStart = performance.now();
-      let attemptBytes = 0;
-      for (let index = 0; index < upload.chunk_count; index += 1) {
-        if (generation !== lane.generation) return;
-        const startByte = index * chunkSize;
-        const endByte = Math.min(file.size, startByte + chunkSize);
-        const bytes = new Uint8Array(await file.slice(startByte, endByte).arrayBuffer());
-        if (generation !== lane.generation) return;
-        hasher.update(bytes);
-        if (received.has(index)) continue;
-        lane.status = "uploading";
-        await putChunk(lane, upload.id, index, bytes, generation, (loaded) => {
-          const done = startByte + loaded;
-          const seconds = (performance.now() - attemptStart) / 1000;
-          const speed = seconds >= 0.2 ? (attemptBytes + loaded) / seconds : 0;
-          lane.loadedPercent = file.size ? Math.min(99, Math.floor((done / file.size) * 100)) : 0;
-          const rate = speedLabel(speed);
-          lane.detailText = `${rate ? `${rate} · ` : ""}已传 ${formatBytes(done)} / ${formatBytes(file.size)}`;
-          renderLane(lane);
-        });
-        attemptBytes += bytes.length;
-      }
-      if (generation !== lane.generation) return;
-      lane.status = "uploading";
-      lane.loadedPercent = 99;
-      lane.detailText = "先核对 SHA-256，再检查 FASTQ 记录";
-      renderLane(lane);
-      const completed = await api(`/api/uploads/${encodeURIComponent(upload.id)}/complete`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sha256: hasher.hex() }),
+        updateReviewSummary();
       });
-      if (generation !== lane.generation) return;
-      lane.sessionId = completed.upload.id;
-      lane.status = "completed";
-      lane.loadedPercent = 100;
-      lane.detailText = "字节校验和记录校验已通过";
-      renderLane(lane);
-      updateReady();
-    } catch (error) {
-      if (generation !== lane.generation || error.aborted) return;
-      lane.status = "failed";
-      lane.checksumFailed = Boolean(error.checksum || error.format);
-      if (error.checksum || error.format) {
-        sessionStorage.removeItem(storageKey(lane.role, file));
-        lane.sessionId = null;
-        lane.detailText = error.message;
-      } else {
-        lane.detailText = "点「继续上传」，从缺失分片继续。";
-      }
-      renderLane(lane);
-      updateReady();
-      showMessage(error.message);
+      input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
+      sampleCell.append(input);
+      const r1 = document.createElement("td");
+      r1.textContent = `${row.r1Name} · ${formatBytes(row.r1File.size)}`;
+      const r2 = document.createElement("td");
+      r2.textContent = `${row.r2Name} · ${formatBytes(row.r2File.size)}`;
+      const state = document.createElement("td");
+      state.className = "pair-status";
+      state.dataset.pairStatus = row.key;
+      state.textContent = row.message || row.status || "待提交";
+      tr.append(sampleCell, r1, r2, state);
+      pairTableBody.append(tr);
+      void index;
+    });
+    updateReady();
+  }
+
+  function renderUnpaired(unpaired, ambiguous) {
+    const items = [
+      ...unpaired.map((name) => ({ name, reason: "未配对" })),
+      ...ambiguous.map((name) => ({ name, reason: "歧义" })),
+    ];
+    unpairedList.replaceChildren();
+    unpairedPanel.hidden = items.length === 0;
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.textContent = `${item.reason}：${item.name}`;
+      unpairedList.append(li);
     }
   }
 
-  function clearInput(lane, text) {
-    lane.input.value = "";
-    lane.input.closest(".file-lane").querySelector(".file-name").textContent = "选择 FASTQ 文件";
-    lane.file = null;
-    lane.fileName = "";
-    if (text) showMessage(text);
-    resetLane(lane);
+  function ingestFiles(fileList) {
+    const files = [...fileList].filter((file) => pairing.isFastqFilename(file.name) && file.size > 0);
+    if (![...fileList].length) return;
+    if (!files.length) {
+      showMessage("只接受 .fastq、.fq、.fastq.gz 或 .fq.gz。");
+      return;
+    }
+    const byName = new Map();
+    for (const file of files) byName.set(file.name, file);
+    const inferred = pairing.inferPairs([...byName.keys()]);
+    pairRows = inferred.pairs.map((pair, index) => ({
+      key: `${pair.stem}::${index}`,
+      sampleId: pair.sampleId,
+      stem: pair.stem,
+      r1File: byName.get(pair.r1Name),
+      r2File: byName.get(pair.r2Name),
+      r1Name: pair.r1Name,
+      r2Name: pair.r2Name,
+      status: "pending",
+      message: "待提交",
+      jobId: null,
+    })).filter((row) => row.r1File && row.r2File);
+    renderPairTable();
+    renderUnpaired(inferred.unpaired, inferred.ambiguous);
+    const skipped = [...fileList].length - files.length;
+    batchHint.textContent = pairRows.length
+      ? `已配对 ${pairRows.length} 行（按样本编号字典序）。请核对后继续。`
+      : "没有可提交的配对；请检查文件名是否符合配对推断规则。";
+    if (skipped) showMessage(`已忽略 ${skipped} 个非 FASTQ 或空文件。`);
+    else showMessage("", false);
+    if (batchResult) {
+      batchResult.hidden = true;
+      batchResult.replaceChildren();
+    }
+    updateReviewSummary();
+  }
+
+  batchInput.addEventListener("change", () => {
+    if (batchInput.files && batchInput.files.length) ingestFiles(batchInput.files);
+  });
+  ["dragenter", "dragover"].forEach((type) => {
+    batchDrop.addEventListener(type, (event) => {
+      event.preventDefault();
+      batchDrop.classList.add("is-drop-target");
+    });
+  });
+  ["dragleave", "drop"].forEach((type) => {
+    batchDrop.addEventListener(type, (event) => {
+      event.preventDefault();
+      batchDrop.classList.remove("is-drop-target");
+    });
+  });
+  batchDrop.addEventListener("drop", (event) => {
+    const files = event.dataTransfer && event.dataTransfer.files;
+    if (files && files.length) ingestFiles(files);
+  });
+
+  function setRowStatus(row, statusText, messageText) {
+    row.status = statusText;
+    row.message = messageText;
+    const cell = pairTableBody.querySelector(`[data-pair-status="${row.key}"]`);
+    if (cell) cell.textContent = messageText;
   }
 
   function renderJobs(jobs) {
@@ -468,7 +444,7 @@
           ? ""
           : ` · ${jobTimeFormatter.format(created)}`;
       }
-      time.textContent = `${job.threads} 线程 / 组装器${createdLabel}`;
+      time.textContent = `${job.threads} 线程 / 组装方法${createdLabel}`;
       bottom.append(tools, time);
       button.append(top, bottom);
       button.addEventListener("click", () => selectJob(job.id));
@@ -490,10 +466,8 @@
       return;
     }
     if (!response.ok) return;
-    const data = await response.json().catch(() => ({
-      error: "上传请求失败，请检查反向代理设置和服务器磁盘空间。",
-    }));
-    renderJobs(data.jobs);
+    const data = await response.json().catch(() => ({}));
+    renderJobs(data.jobs || []);
     if (selected && jobsById.has(selected)) renderDetail(jobsById.get(selected));
   }
 
@@ -533,76 +507,11 @@
     refreshLog();
   }
 
-  function uploadInFlight() {
-    return Object.values(lanes).some((lane) => lane.status === "uploading" || submitting);
-  }
-
   window.addEventListener("beforeunload", (event) => {
-    if (!uploadInFlight()) return;
+    if (!submitting) return;
     event.preventDefault();
     event.returnValue = "";
   });
-
-  function onFile(lane) {
-    const file = lane.input.files[0];
-    const other = lane.role === "r1" ? lanes.r2.input.files[0] : lanes.r1.input.files[0];
-    if (!file) {
-      lane.file = null;
-      lane.fileName = "";
-      resetLane(lane);
-      return;
-    }
-    lane.input.closest(".file-lane").querySelector(".file-name").textContent = file.name;
-    if (!isFastq(file.name)) {
-      clearInput(lane, "只接受 .fastq、.fq、.fastq.gz 或 .fq.gz。");
-      return;
-    }
-    if (!file.size) {
-      clearInput(lane, "文件是空的，请重新选择。");
-      return;
-    }
-    if (filesMatch(file, other)) {
-      clearInput(lane, "R1 和 R2 必须是两个不同的 FASTQ 文件。");
-      return;
-    }
-    showMessage("", false);
-    runLane(lane, file);
-  }
-
-  for (const lane of Object.values(lanes)) {
-    lane.input.addEventListener("change", () => onFile(lane));
-    lane.resume.addEventListener("click", () => {
-      const file = lane.input.files[0];
-      if (!file) {
-        showMessage("请重新选择同一个 FASTQ 文件，即可从缺失分片继续。");
-        return;
-      }
-      runLane(lane, file);
-    });
-    const dropZone = lane.input.closest(".file-lane");
-    if (dropZone) {
-      ["dragenter", "dragover"].forEach((type) => {
-        dropZone.addEventListener(type, (event) => {
-          event.preventDefault();
-          dropZone.classList.add("is-drop-target");
-        });
-      });
-      ["dragleave", "drop"].forEach((type) => {
-        dropZone.addEventListener(type, (event) => {
-          event.preventDefault();
-          dropZone.classList.remove("is-drop-target");
-        });
-      });
-      dropZone.addEventListener("drop", (event) => {
-        const file = event.dataTransfer && event.dataTransfer.files[0];
-        if (!file) return;
-        const transfer = new DataTransfer();
-        transfer.items.add(file);
-        lane.input.files = transfer.files;
-        onFile(lane);
-      });
-    }
-  }
 
   function syncAssemblerCards() {
     assemblerOrderField.value = JSON.stringify(assemblerOrder);
@@ -611,11 +520,11 @@
       : "选择顺序即执行顺序。";
     document.querySelectorAll("[data-assembler-card]").forEach((card) => {
       const name = card.dataset.assemblerCard;
-      const selected = assemblerOrder.includes(name);
-      card.classList.toggle("is-selected", selected);
+      const isSelected = assemblerOrder.includes(name);
+      card.classList.toggle("is-selected", isSelected);
       const orderLabel = card.querySelector("[data-order-label]");
       if (orderLabel) {
-        if (selected) {
+        if (isSelected) {
           orderLabel.hidden = false;
           orderLabel.textContent = `顺序 ${assemblerOrder.indexOf(name) + 1}`;
         } else {
@@ -626,11 +535,12 @@
       const up = card.querySelector("[data-assembler-up]");
       const down = card.querySelector("[data-assembler-down]");
       const index = assemblerOrder.indexOf(name);
-      if (up) up.disabled = !selected || index <= 0;
-      if (down) down.disabled = !selected || index < 0 || index >= assemblerOrder.length - 1;
+      if (up) up.disabled = !isSelected || index <= 0;
+      if (down) down.disabled = !isSelected || index < 0 || index >= assemblerOrder.length - 1;
     });
     const spades = form.querySelector('input[name="assembler"][value="spades"]');
     spadesOptions.hidden = !(spades && spades.checked);
+    updateReady();
   }
 
   function moveAssembler(name, delta) {
@@ -666,16 +576,58 @@
   });
   syncAssemblerCards();
 
+  function updateReviewSummary() {
+    const samplesNode = document.querySelector('[data-review="samples"]');
+    const assemblersNode = document.querySelector('[data-review="assemblers"]');
+    if (!samplesNode) return;
+    const rows = validPairs();
+    samplesNode.textContent = rows.length
+      ? rows.map((row) => row.sampleId).join(" → ")
+      : "尚未配对";
+    assemblersNode.textContent = assemblerOrder.length
+      ? assemblerOrder.join(" → ")
+      : "尚未选择";
+  }
+
+  function renderBatchResult() {
+    if (!batchResult) return;
+    batchResult.hidden = false;
+    batchResult.replaceChildren();
+    const heading = document.createElement("p");
+    heading.className = "eyebrow";
+    heading.textContent = "提交结果";
+    batchResult.append(heading);
+    const ul = document.createElement("ul");
+    ul.className = "batch-result-list";
+    for (const row of pairRows) {
+      const li = document.createElement("li");
+      if (row.jobId) {
+        const link = document.createElement("a");
+        link.href = `/jobs/${encodeURIComponent(row.jobId)}`;
+        link.textContent = `${row.sampleId} · 已受理 ${row.jobId.slice(0, 8)}`;
+        li.append(link);
+        if (row.message) {
+          const note = document.createElement("span");
+          note.textContent = ` — ${row.message}`;
+          li.append(note);
+        }
+      } else {
+        li.textContent = `${row.sampleId} · ${row.message || row.status}`;
+      }
+      ul.append(li);
+    }
+    batchResult.append(ul);
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const selectedAssemblers = [...form.querySelectorAll('input[name="assembler"]:checked')];
-    if (!selectedAssemblers.length) {
-      showMessage("请至少选择一种组装器。");
+    const rows = validPairs();
+    if (!rows.length) {
+      showMessage(needPairsMessage);
       return;
     }
-    if (lanes.r1.status !== "completed" || lanes.r2.status !== "completed") {
-      showMessage(notReadyMessage);
-      updateReady();
+    if (!assemblerOrder.length) {
+      showMessage(needAssemblerMessage);
       return;
     }
     if (assemblerOrder.includes("spades")) {
@@ -689,92 +641,88 @@
         return;
       }
     }
+
     submitting = true;
+    uploadGeneration += 1;
     updateReady();
-    showMessage("正在受理分析任务…", false);
-    try {
-      const body = new URLSearchParams();
-      body.set("sample", form.sample.value);
-      for (const name of [
-        "display_name", "species_name", "strain_code", "sample_type",
-        "submitter", "collected_on", "batch_label", "platform", "notes",
-      ]) {
-        const field = form.elements[name];
-        if (field && field.value.trim()) body.set(name, field.value.trim());
+    showMessage("正在按行上传并受理分析任务…", false);
+    let admitted = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+      setRowStatus(row, "uploading", "上传中…");
+      try {
+        const r1Id = await uploadFile("r1", row.r1File, () => {});
+        setRowStatus(row, "uploading", "R1 完成，上传 R2…");
+        const r2Id = await uploadFile("r2", row.r2File, () => {});
+        setRowStatus(row, "uploading", "正在受理…");
+        const body = new URLSearchParams();
+        body.set("sample", row.sampleId);
+        for (const name of [
+          "display_name", "species_name", "strain_code", "sample_type",
+          "submitter", "collected_on", "batch_label", "platform", "notes",
+        ]) {
+          const field = form.elements[name];
+          if (field && field.value.trim()) body.set(name, field.value.trim());
+        }
+        body.set("assembler_order", JSON.stringify(assemblerOrder));
+        for (const name of assemblerOrder) body.append("assembler", name);
+        body.set("r1_session", r1Id);
+        body.set("r2_session", r2Id);
+        if (assemblerOrder.includes("spades")) {
+          const kmers = form.spades_kmers.value.trim();
+          if (kmers) body.set("spades_kmers", kmers);
+          if (form.spades_careful.checked) body.set("spades_careful", "on");
+        }
+        const idem = (typeof crypto !== "undefined" && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : `idem-${Date.now()}-${row.key}`;
+        const data = await api("/api/jobs", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Idempotency-Key": idem,
+          },
+          body,
+        });
+        row.jobId = data.job.id;
+        const note = data.admission === "deferred" ? "已受理（延后准入）" : "已受理";
+        setRowStatus(row, "admitted", note);
+        sessionStorage.removeItem(storageKey("r1", row.r1File));
+        sessionStorage.removeItem(storageKey("r2", row.r2File));
+        admitted += 1;
+      } catch (error) {
+        if (error.aborted) break;
+        failed += 1;
+        setRowStatus(row, "failed", error.message || "失败");
       }
-      body.set("assembler_order", JSON.stringify(assemblerOrder));
-      for (const name of assemblerOrder) body.append("assembler", name);
-      body.set("r1_session", lanes.r1.sessionId);
-      body.set("r2_session", lanes.r2.sessionId);
-      if (assemblerOrder.includes("spades")) {
-        const kmers = form.spades_kmers.value.trim();
-        if (kmers) body.set("spades_kmers", kmers);
-        if (form.spades_careful.checked) body.set("spades_careful", "on");
-      }
-      const data = await api("/api/jobs", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Idempotency-Key": submitIdempotencyKey,
-        },
-        body,
-      });
-      const followUp = data.message
-        || (data.admission === "deferred"
-          ? "任务已受理；当前延后准入，正在打开任务详情…"
-          : "任务已受理，正在打开任务详情…");
-      showMessage(followUp, false);
-      for (const lane of Object.values(lanes)) {
-        if (lane.file) sessionStorage.removeItem(storageKey(lane.role, lane.file));
-      }
-      window.location.assign(`/jobs/${encodeURIComponent(data.job.id)}`);
-      return;
-    } catch (error) {
-      showMessage(error.message);
-    } finally {
-      submitting = false;
-      updateReady();
     }
+
+    renderBatchResult();
+    await refreshJobs();
+    showMessage(
+      failed
+        ? `完成：${admitted} 个已受理，${failed} 个失败（已受理任务保留在队列中）。`
+        : `全部 ${admitted} 个样本已受理，按行序进入全局排队。`,
+      Boolean(failed)
+    );
+    submitting = false;
+    updateReady();
   });
-
-  function updateReviewSummary() {
-    const sampleNode = document.querySelector('[data-review="sample"]');
-    const r1Node = document.querySelector('[data-review="r1"]');
-    const r2Node = document.querySelector('[data-review="r2"]');
-    const checksNode = document.querySelector('[data-review="checks"]');
-    const assemblersNode = document.querySelector('[data-review="assemblers"]');
-    if (!sampleNode) return;
-    sampleNode.textContent = form.sample.value || "—";
-    r1Node.textContent = lanes.r1.fileName
-      ? `${lanes.r1.fileName}${lanes.r1.file ? ` · ${formatBytes(lanes.r1.file.size)}` : ""}`
-      : "尚未选择";
-    r2Node.textContent = lanes.r2.fileName
-      ? `${lanes.r2.fileName}${lanes.r2.file ? ` · ${formatBytes(lanes.r2.file.size)}` : ""}`
-      : "尚未选择";
-    const checkBits = [
-      `R1 ${labelsUpload(lanes.r1.status)}`,
-      `R2 ${labelsUpload(lanes.r2.status)}`,
-    ];
-    checksNode.textContent = checkBits.join(" · ");
-    assemblersNode.textContent = assemblerOrder.length
-      ? assemblerOrder.join(" → ")
-      : "尚未选择";
-  }
-
-  function labelsUpload(status) {
-    return ({
-      pending: "等待上传",
-      uploading: "上传中",
-      completed: "已通过校验",
-      failed: "失败",
-    })[status] || status;
-  }
 
   let wizardStep = 1;
   const wizardTabs = [...document.querySelectorAll("[data-wizard-tab]")];
   const wizardPanels = [...document.querySelectorAll("[data-wizard-panel]")];
 
   function showWizardStep(step) {
+    if (step >= 2 && !validPairs().length) {
+      showMessage(needPairsMessage);
+      return;
+    }
+    if (step >= 4 && !assemblerOrder.length) {
+      showMessage(needAssemblerMessage);
+      step = 3;
+    }
     wizardStep = step;
     wizardTabs.forEach((tab) => {
       const active = Number(tab.dataset.wizardTab) === step;
@@ -794,12 +742,21 @@
     button.addEventListener("click", () => showWizardStep(Math.min(4, wizardStep + 1)));
   });
   document.querySelectorAll("[data-wizard-prev]").forEach((button) => {
-    button.addEventListener("click", () => showWizardStep(Math.max(1, wizardStep - 1)));
+    button.addEventListener("click", () => {
+      wizardStep = Math.max(1, wizardStep - 1);
+      wizardTabs.forEach((tab) => {
+        const active = Number(tab.dataset.wizardTab) === wizardStep;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      wizardPanels.forEach((panel) => {
+        panel.hidden = Number(panel.dataset.wizardPanel) !== wizardStep;
+      });
+    });
   });
 
   updateReady();
   showWizardStep(1);
-
   refreshJobs();
   window.setInterval(() => {
     refreshJobs();
