@@ -23,15 +23,15 @@
         <span class="sidebar-brand-copy"><span>MICROBIAL <b>NGS</b></span><small>微生物 NGS 数据分析系统</small></span>
       </a>
       <nav class="sidebar-nav" aria-label="主要导航">
-        <a class="sidebar-link" href="overview.html"><span class="sidebar-link-label">首页</span></a>
+        <a class="sidebar-link" href="overview.html"><i data-lucide="house" aria-hidden="true"></i><span class="sidebar-link-label">首页</span></a>
         <div class="sidebar-group" role="group" aria-label="分析模块">
-          <a class="sidebar-link" href="modules.html"><span class="sidebar-link-label">分析模块</span></a>
+          <a class="sidebar-link" href="modules.html"><i data-lucide="flask-conical" aria-hidden="true"></i><span class="sidebar-link-label">分析模块</span></a>
           <a class="sidebar-link sidebar-child" href="dashboard.html"><span class="sidebar-link-label">基因组 de novo 组装</span></a>
           <div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">物种鉴定</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">耐药基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">毒力基因分析</span><small>规划中</small></div><div class="sidebar-link sidebar-child is-planned" role="note"><span class="sidebar-link-label">分子分型</span><small>规划中</small></div>
         </div>
-        <a class="sidebar-link" href="history.html"><span class="sidebar-link-label">任务列表</span></a>
-        <a class="sidebar-link" href="accounts.html"><span class="sidebar-link-label">用户管理</span></a>
-        <a class="sidebar-link" href="device.html"><span class="sidebar-link-label">硬件信息</span></a>
+        <a class="sidebar-link" href="history.html"><i data-lucide="list-checks" aria-hidden="true"></i><span class="sidebar-link-label">任务列表</span></a>
+        <a class="sidebar-link" href="accounts.html"><i data-lucide="users" aria-hidden="true"></i><span class="sidebar-link-label">用户管理</span></a>
+        <a class="sidebar-link" href="device.html"><i data-lucide="server" aria-hidden="true"></i><span class="sidebar-link-label">硬件信息</span></a>
       </nav>
       <p class="sidebar-foot"><span>当前</span>任务</p>
     </aside>
@@ -127,5 +127,14 @@
   </section>
 </main>
   </div>
+
+<script src="assets/vendor/lucide/lucide.min.js" defer></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+      try { window.lucide.createIcons(); } catch (e) {}
+    }
+  });
+</script>
 </body>
 </html>

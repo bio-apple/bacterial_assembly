@@ -22,12 +22,16 @@
   <nav class="sidebar-nav" aria-label="主要导航">
     <a class="sidebar-link{% if active_page == 'overview' %} is-active{% endif %}"
        href="{{ url_for('overview') }}"{% if active_page == 'overview' %} aria-current="page"{% endif %}>
+      <i data-lucide="house" aria-hidden="true"></i>
       <span class="sidebar-link-label">首页</span>
     </a>
     <div class="sidebar-group" data-sidebar-modules {% if active_page in ('modules', 'dashboard') %}data-force-open="1"{% endif %}>
       <button type="button" class="sidebar-link sidebar-group-toggle{% if active_page == 'modules' %} is-active{% endif %}"
               id="sidebar-modules-toggle" aria-expanded="true" aria-controls="sidebar-modules-panel">
-        <span class="sidebar-link-label">分析模块</span>
+        <span class="sidebar-link-lead">
+          <i data-lucide="flask-conical" aria-hidden="true"></i>
+          <span class="sidebar-link-label">分析模块</span>
+        </span>
         <span class="sidebar-fold-hint" aria-hidden="true"></span>
       </button>
       <div id="sidebar-modules-panel" class="sidebar-group-panel">
@@ -45,14 +49,17 @@
     </div>
     <a class="sidebar-link{% if active_page == 'history' %} is-active{% endif %}"
        href="{{ url_for('job_history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
+      <i data-lucide="list-checks" aria-hidden="true"></i>
       <span class="sidebar-link-label">任务列表</span>
     </a>
     <a class="sidebar-link{% if active_page == 'admin' %} is-active{% endif %}"
        href="{{ url_for('admin_accounts') }}"{% if active_page == 'admin' %} aria-current="page"{% endif %}>
+      <i data-lucide="users" aria-hidden="true"></i>
       <span class="sidebar-link-label">用户管理</span>
     </a>
     <a class="sidebar-link{% if active_page == 'device' %} is-active{% endif %}"
        href="{{ url_for('device_info') }}"{% if active_page == 'device' %} aria-current="page"{% endif %}>
+      <i data-lucide="server" aria-hidden="true"></i>
       <span class="sidebar-link-label">硬件信息</span>
     </a>
   </nav>
@@ -81,5 +88,6 @@
     </form>
   </div>
 </header>
+<script src="{{ url_for('static', filename='vendor/lucide/lucide.min.js') }}" defer></script>
 <script src="{{ url_for('static', filename='notices.js') }}" defer></script>
 <script src="{{ url_for('static', filename='shell.js') }}" defer></script>

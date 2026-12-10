@@ -1,4 +1,16 @@
 (function () {
+  function refreshLucideIcons() {
+    if (!window.lucide || typeof window.lucide.createIcons !== "function") return;
+    try {
+      window.lucide.createIcons();
+    } catch (_) {
+      /* Icon failure must not break navigation. */
+    }
+  }
+
+  window.refreshLucideIcons = refreshLucideIcons;
+  refreshLucideIcons();
+
   const toggle = document.querySelector("#sidebar-toggle");
   const sidebar = document.querySelector("#app-sidebar");
   const backdrop = document.querySelector("#sidebar-backdrop");

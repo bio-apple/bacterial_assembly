@@ -1965,12 +1965,18 @@ body.workbench {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   border: 0;
   background: transparent;
   cursor: pointer;
   font: inherit;
   text-align: left;
+}
+.sidebar-link-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .sidebar-fold-hint {
   flex: 0 0 auto;
@@ -1984,7 +1990,9 @@ body.workbench {
 }
 .sidebar-group.is-collapsed .sidebar-fold-hint { transform: rotate(-45deg); }
 .sidebar-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 8px 12px;
   border-radius: 4px;
   color: var(--sidebar-text);
@@ -1992,7 +2000,21 @@ body.workbench {
   font-size: 14px;
   font-weight: 600;
 }
-.sidebar-link-label { display: inline-block; }
+.sidebar-link-label { display: inline-block; min-width: 0; }
+.sidebar-nav > .sidebar-link > [data-lucide],
+.sidebar-nav > .sidebar-link > svg,
+.sidebar-nav .sidebar-link-lead > [data-lucide],
+.sidebar-nav .sidebar-link-lead > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+  flex-shrink: 0;
+  color: currentColor;
+}
+.sidebar-link.is-active > svg,
+.sidebar-link.is-active .sidebar-link-lead > svg {
+  color: #fff;
+}
 .sidebar-child { margin-left: 14px; }
 .sidebar-link.is-planned {
   display: flex;
