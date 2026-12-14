@@ -11,7 +11,7 @@ STYLE = ROOT / "web" / "static" / "style.css"
 DESIGN = ROOT / "DESIGN.md"
 
 # Hex literals allowed outside :root. A ratchet: it may only go down.
-HEX_LITERAL_BASELINE = 197
+HEX_LITERAL_BASELINE = 87
 
 
 def read(path: Path) -> str:
@@ -54,6 +54,49 @@ class ColorTokenTests(unittest.TestCase):
             HEX_LITERAL_BASELINE,
             "{} hex literals outside :root; use tokens or lower the baseline".format(count),
         )
+
+
+LEGACY_TEAL = (
+    "#e8eeec", "#f6f9f8", "#eaf1ef", "#47605f", "#cbd9d5", "#69966f", "#d3a75d",
+    "#9aaeaa", "#52716e", "#93b3ae", "#81b9ac", "#76b8a9", "#69bca5", "#90d9c4",
+    "#64817b", "#a8c0bb", "#aec4c0", "#b6c8c4", "#92a7a5", "#8aa09c", "#d7eeea",
+    "#d7eee9", "#eef7f4", "#eff7f4", "#f3faf8", "#8ab3aa18", "#173a3d18", "#376d48",
+)
+
+
+class StylesheetRuleTests(unittest.TestCase):
+    css = read(STYLE)
+
+    def test_legacy_teal_palette_is_gone(self):
+        lowered = self.css.lower()
+        for color in LEGACY_TEAL:
+            self.assertNotIn(color, lowered)
+
+    def test_no_text_below_the_12px_floor(self):
+        small = re.findall(
+            r"font(?:-size)?:\s*(?:(?:italic|normal|\d{3})\s+)?(\d+(?:\.\d+)?)px", self.css
+        )
+        self.assertEqual([size for size in small if float(size) < 12], [])
+        self.assertIn("--text-xs: 12px;", self.css)
+
+    def test_radii_use_tokens(self):
+        for value in re.findall(r"border-radius:\s*([^;}]+)", self.css):
+            for part in value.replace("!important", "").split():
+                self.assertFalse(
+                    re.fullmatch(r"\d+(?:\.\d+)?px", part) and part not in ("0px", "999px"),
+                    "raw radius {}".format(part),
+                )
+
+    def test_no_decorative_side_bars_or_eyebrows(self):
+        self.assertIsNone(re.search(r"border-left:\s*[2-9]px", self.css))
+        self.assertNotIn(".eyebrow", self.css)
+        self.assertNotIn("::before { width: 3px", self.css)
+
+    def test_page_footers_are_not_english_caps(self):
+        for path in page_sources():
+            for footer in re.findall(r'<footer class="page-footer">(.*?)</footer>', read(path)):
+                text = re.sub(r"<[^>]+>", " ", footer)
+                self.assertNotRegex(text, r"[A-Z]{4,} [A-Z]{3,}", "{}: {}".format(path.name, text))
 
 
 class FontTests(unittest.TestCase):

@@ -14,6 +14,13 @@ colors:
   brand-soft: "#E6EAF6"
   sidebar: "#141B3A"
   sidebar-text: "#C9D0E8"
+  sidebar-line: "#2A3560"
+  sidebar-accent: "#A8B4E8"
+  log-bg: "#0F172A"
+  log-line: "#1E293B"
+  log-text: "#E2E8F0"
+  log-dim: "#94A3B8"
+  log-faint: "#64748B"
   success: "#1F7A52"
   success-soft: "#E2F3EB"
   warn: "#A87920"
@@ -95,33 +102,38 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 | ink | `#152038` | 主文字 |
 | muted | `#5C657A` | 次要说明（≥4.5:1） |
 | brand | `#3C4F9C` | 主按钮、链接、焦点 |
-| sidebar | `#141B3A` | 主导航底 |
-| success / warn / danger / info | 见 frontmatter | 状态；必须配合文字标签 |
+| sidebar | `#141B3A` | 主导航底；`sidebar-text` 文字、`sidebar-line` 分隔线、`sidebar-accent` 强调（均在深色底上使用） |
+| success / warn / danger / info | 见 frontmatter（各有 `-soft` 底色） | 状态；必须配合文字标签 |
+| log-* | 见 frontmatter | 仅运行日志面板 |
 
-禁止大面积紫蓝渐变与玻璃拟态。选中文本使用 brand-soft 底 + ink 字。
+组件只引用 token，不写新的十六进制色；`tests/test_design_system.py` 检查 `:root` 与本文件一致，并限制 `:root` 之外的十六进制色数量只减不增。禁止大面积紫蓝渐变与玻璃拟态。选中文本使用 brand-soft 底 + ink 字。
 
 ## Typography
 
-- **UI / 标题**：Source Sans 3 + Noto Sans SC（中文）。
-- **数据 / ID / 路径**：IBM Plex Mono。
-- 页面 H1 约 1.75–2rem，H2 约 1.125–1.25rem；正文 15px；表格数字 `font-variant-numeric: tabular-nums`。
+- **UI / 标题**：Source Sans 3（拉丁，变量体，自托管）；中文走系统黑体栈：Noto Sans SC（已安装时优先）、PingFang SC、Microsoft YaHei、Noto Sans CJK SC。
+- **数据 / ID / 路径**：IBM Plex Mono（400 / 500 / 600，自托管）。
+- 字体文件在 `web/static/fonts/`，`assets/fonts/` 是静态预览用的镜像（`scripts/sync_pages_style.sh`）；两处 `@font-face` 都用相对路径 `fonts/…`，`font-display: swap`，不依赖外部站点（线上 CSP 为 `'self'`，内网也无外网）。
+- 小字号用三档 token：`--text-xs` 12px、`--text-sm` 13px、`--text-md` 15px（正文）；全站没有小于 12px 的文字，标题与大数字使用更大的尺寸。表格和数字加 `font-variant-numeric: tabular-nums`。
+- 等宽标签的字距不超过 `.04em`，不做英文大写 eyebrow。
+- 页面 H1 约 1.75–2rem，H2 约 1.125–1.25rem。
 - 不使用 Inter / Sora 作为品牌字体。
 
 ## Layout
 
 - 壳：固定侧栏（桌面）+ 顶栏通知/账号 + `main.dashboard` 内容宽 `min(1440px, 100% - 边距)`。
-- 断点：1440 / 1280 / 1024 / 768 / 390。平板以下侧栏收为抽屉；表格横向滚动，不挤压列至不可读。
+- 断点：1440 / 1280 / 1024 / 768 / 390。平板以下侧栏收为抽屉；数据表横向滚动，不挤压列至不可读（任务列表窄屏例外，见下）。
+- 任务列表在窄屏（≤680px）把每行堆叠为卡片（含勾选框与多行内容）；其他数据表仍横向滚动。
 - 间距：区块间距 `--section-gap`（28px）；组内更紧、组间更疏。
 - 页面首屏：标题 + 一句说明 + 主 CTA；避免指标卡淹没操作入口。
 
 ## Elevation & Depth
 
 - 默认用 1px `line` 描边界定表面；阴影 `--shadow` 仅用于浮层（通知、确认框）与需要抬起的主面板，单层、有偏移。
-- 禁止双边框+大阴影叠出的“幽灵卡片”，禁止左侧色条伪装饰。
+- 禁止双边框+大阴影叠出的“幽灵卡片”，禁止左侧色条等装饰性色边；状态只用 pill 的色点与文字表达，错误提示用整圈 1px danger 描边。
 
 ## Shapes
 
-- 控件圆角 6–10px；状态 pill 可用全圆。
+- 圆角只有三档：`--radius-sm` 6px（控件、标签、小徽章）、`--radius-md` 10px、`--radius` 12px（面板）；状态 pill 与圆点用 999px / 50%。
 - 避免过大圆角（>16px）与圆角胶囊按钮作为默认。
 
 ## Components
@@ -131,6 +143,7 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 - **Status pill**：色点 + 中文状态名；partial_success / cancelling 不得伪装成 succeeded / cancelled。
 - **Data table**：表头 soft 底、行 hover 轻底；空状态一句说明 + 可选 CTA。
 - **Wizard tabs**：组装提交流程四步；当前步 `aria-selected`。
+- **运行日志面板**：唯一的深色终端风格表面，使用 `log-*` token（`log-bg` 底、`log-text` 字、`log-dim` / `log-faint` 次要文字、`log-line` 描边），其他位置不用深色块。
 - **File uploader**：拖放与键盘可选文件并存；显示文件名截断、大小、进度与校验状态。
 
 ## Do's and Don'ts
@@ -139,12 +152,12 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 
 - 指标与进度只展示后端提供的字段。
 - 用文字区分 queued / running / cancelling / partial_success。
-- 保持中文主导航与页面标题；英文仅用于软件名（fastp、QUAST、SPAdes）与等宽 ID。
+- 保持中文主导航与页面标题；英文仅用于软件名（fastp、QUAST、SPAdes）与等宽 ID。唯一的英文大写例外是品牌字标 `MICROBIAL NGS`（顶栏、登录页、预览页侧栏）。
 - 保证键盘可达与可见焦点。
 
 **Don't**
 
-- 英文 ALL-CAPS eyebrow / kicker 压在中文标题上。
+- 英文 ALL-CAPS eyebrow / kicker / 页脚压在中文页面上（品牌字标除外）。
 - 用 N50 或红绿自动“推荐最佳组装”。
 - 编造 CPU/内存/进度百分比。
 - 引入新前端框架或大型 UI 库。
