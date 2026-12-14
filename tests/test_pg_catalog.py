@@ -537,7 +537,7 @@ class FlaskPostgresTests(PgCatalogBase):
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.json["job"]["status"], "queued")
         self.assertEqual(detail.json["job"]["sample"], "visible_sample")
-        filtered = self.client.get("/history?sample=visible")
+        filtered = self.client.get("/history?q=visible")
         self.assertIn(b"visible_sample", filtered.data)
         self.assertEqual(self.client.get("/api/jobs/not-a-uuid").status_code, 404)
 

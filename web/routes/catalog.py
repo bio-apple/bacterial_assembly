@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     get_flashed_messages,
@@ -11,12 +14,20 @@ from flask import (
     render_template,
     request,
     session,
+    url_for,
 )
 
 from web.host_status import deploy_directories, host_view
 from web.job_list_read import (
+    EXPORT_ROW_LIMIT,
+    PAGE_SIZES,
+    SORT_COLUMNS,
+    ExportTooLarge,
+    export_jobs_csv,
     fetch_history_page,
     history_filters,
+    history_options,
+    history_query,
     list_jobs_for_viewer,
     overview_for_owner,
 )
@@ -31,6 +42,14 @@ from web.machine_task_read import list_machine_active_jobs
 from web.modules import group_enabled_modules
 from web.pg import execute
 from web.viewer import current_viewer
+
+
+SORT_CHOICES = (
+    ("created", "提交时间"),
+    ("started", "起始时间"),
+    ("completed", "结束时间"),
+    ("runtime", "运行时间"),
+)
 
 
 def register_routes(bp: Blueprint, hooks) -> None:
@@ -138,15 +157,37 @@ def register_routes(bp: Blueprint, hooks) -> None:
             allow_owner_filter=admin_view,
             connection=connection,
         )
+        options = history_options(request.args)
         modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
         page_data = fetch_history_page(
             connection,
             viewer=viewer,
             filters=filters,
             page=page,
-            page_size=50,
+            page_size=options["size"],
             modules=modules,
+            sort=options["sort"],
+            direction=options["dir"],
         )
+        query = history_query(filters, options)
+        sort_headers = {}
+        for column in SORT_COLUMNS:
+            active = options["sort"] == column
+            next_dir = (
+                ("asc" if options["dir"] == "desc" else "desc") if active else "desc"
+            )
+            sort_headers[column] = {
+                "active": active,
+                "aria": (
+                    ("ascending" if options["dir"] == "asc" else "descending")
+                    if active
+                    else "none"
+                ),
+                "url": url_for(
+                    "job_history",
+                    **history_query(filters, {**options, "sort": column, "dir": next_dir}),
+                ),
+            }
         return render_template(
             "history.html",
             username=viewer,
@@ -157,11 +198,58 @@ def register_routes(bp: Blueprint, hooks) -> None:
             total_count=page_data["total_count"],
             filters=page_data["filters"],
             filtered=page_data["filtered"],
+            options=options,
+            query=query,
+            sort_headers=sort_headers,
+            sort_choices=SORT_CHOICES,
+            page_sizes=PAGE_SIZES,
+            assembler_choices=ASSEMBLERS,
             status_choices=JOB_STATUSES,
             status_labels=JOB_STATUS_LABELS,
             show_owner_filter=page_data["show_owner_filter"],
             owner_choices=page_data["owner_choices"],
+            export_limit=EXPORT_ROW_LIMIT,
             messages=get_flashed_messages(),
+        )
+
+    @bp.get("/history/export.csv", endpoint="job_history_export")
+    @login_required
+    def job_history_export():
+        viewer = session["username"]
+        known_modules = {module["id"] for module in current_app.config["ANALYSIS_MODULES"]}
+        filters = history_filters(
+            request.args,
+            known_modules=known_modules,
+            allow_owner_filter=current_viewer().is_admin,
+            connection=connection,
+        )
+        options = history_options(request.args)
+        modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
+        try:
+            body = export_jobs_csv(
+                connection,
+                viewer=viewer,
+                filters=filters,
+                sort=options["sort"],
+                direction=options["dir"],
+                modules=modules,
+            )
+        except ExportTooLarge:
+            # A plain Response: the app-wide 413 handler is about uploads.
+            return Response(
+                "符合条件的任务超过 {} 条，请收窄筛选条件后再导出。".format(EXPORT_ROW_LIMIT),
+                status=413,
+                mimetype="text/plain",
+                headers={"Cache-Control": "no-store"},
+            )
+        filename = "tasks-{}.csv".format(datetime.now(timezone.utc).strftime("%Y%m%d"))
+        return Response(
+            body,
+            mimetype="text/csv",
+            headers={
+                "Content-Disposition": 'attachment; filename="{}"'.format(filename),
+                "Cache-Control": "no-store",
+            },
         )
 
     @bp.get("/api/jobs", endpoint="list_jobs")

@@ -42,26 +42,43 @@
       <a class="text-button text-button-link" href="password.html">修改密码</a>
       <a class="text-button" href="login.html">退出</a>
     </div></header>
-    
+
 <main id="main-content" class="dashboard history-page">
   <section class="history-intro" aria-labelledby="history-title">
     <div>
       <h1 id="history-title">任务列表</h1>
-      <p>管理员可按样本编号、所属用户和状态查看全局任务。静态预览只展示管理员界面，不加载真实任务，也不能筛选或下载。</p>
+      <p>管理员可按样本编号、任务 ID 和所属用户查看全局任务。静态预览只展示管理员界面，不加载真实任务，也不能筛选、导出或批量操作。</p>
     </div>
     <div class="history-total"><strong>—</strong><span>条任务</span><small>时间按浏览器时区显示</small></div>
   </section>
   <form class="history-filters" action="#" onsubmit="return false;" aria-label="筛选任务">
-    <label>样本编号<input name="sample" autocomplete="off" spellcheck="false" disabled></label>
+    <label class="history-search">搜索<input type="search" name="q" autocomplete="off" spellcheck="false" placeholder="样本编号或任务 ID…" disabled></label>
     <label>分析模块<select name="module" disabled><option>全部模块</option><option>基因组 de novo 组装</option></select></label>
+    <fieldset class="history-assembler-filter" disabled>
+      <legend>组装方法</legend>
+      <label class="history-check"><input type="checkbox" name="assembler" value="spades" disabled>spades</label>
+      <label class="history-check"><input type="checkbox" name="assembler" value="megahit" disabled>megahit</label>
+    </fieldset>
     <label>所属用户<select name="owner" disabled><option>全部用户</option><option>admin</option><option>lab-user-01</option></select></label>
     <label>任务状态<select name="status" disabled><option>全部状态</option><option>排队中</option><option>分析中</option><option>取消中</option><option>已取消</option><option>已完成</option><option>部分完成</option><option>失败</option></select></label>
     <label>开始日期<input type="date" name="start" disabled></label>
     <label>结束日期<input type="date" name="end" disabled></label>
+    <label>排序<select name="sort" disabled><option>提交时间</option></select></label>
+    <label>方向<select name="dir" disabled><option>降序</option></select></label>
+    <label>每页<select name="size" disabled><option>50 条</option></select></label>
   </form>
-  <p class="history-filter-note">样本编号按原文匹配，区分大小写。日期按提交时间，开始和结束当天都包含。几个条件同时生效。</p>
+  <div class="history-toolbar" role="toolbar" aria-label="批量操作与导出">
+    <label class="history-select-all"><input type="checkbox" id="history-select-all" disabled>全选当前页</label>
+    <span class="history-selected" id="history-selected">已选 0 项</span>
+    <button type="button" class="history-rerun" id="history-batch-rerun" disabled>重新分析（0）</button>
+    <button type="button" class="history-rerun" id="history-batch-cancel" disabled>取消（0）</button>
+    <span class="history-export" aria-disabled="true">导出 CSV</span>
+  </div>
+  <p class="history-filter-note">搜索不区分大小写。静态预览下筛选、排序、导出与批量操作均不可用。</p>
   <section class="history-panel" aria-label="任务列表">
-    <div class="history-columns" aria-hidden="true"><span>样本 / 提交时间</span><span>分析模块</span><span>所属用户</span><span>任务状态</span><span>起始时间</span><span>结束时间</span><span>运行时间</span><span>操作</span></div>
+    <div class="history-columns" aria-hidden="true">
+      <span>提交时间 / 样本</span><span>分析模块</span><span>所属用户</span><span>任务状态</span><span>起始时间</span><span>结束时间</span><span>运行时间</span><span>操作</span>
+    </div>
     <p class="empty-state">还没有分析任务。<a href="dashboard.html">前往基因组 de novo 组装</a></p>
   </section>
 </main>

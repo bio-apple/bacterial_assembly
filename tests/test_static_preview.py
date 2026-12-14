@@ -88,6 +88,9 @@ class StaticPreviewParityTests(unittest.TestCase):
         self.assertIn("所属用户<select name=\"owner\" disabled>", history)
         self.assertIn("{% if show_owner_filter %}", live_history)
         self.assertIn("管理员", history)
+        self.assertIn("导出 CSV", history)
+        self.assertIn("job_history_export", live_history)
+        self.assertIn('name="q"', live_history)
 
         accounts = read_page("accounts.html")
         self.assertIn("user-tag\">admin", accounts)
@@ -109,8 +112,8 @@ class StaticPreviewParityTests(unittest.TestCase):
 
     def test_history_and_login_preview_keep_current_labels(self):
         history = read_page("history.html")
-        for label in ("分析模块", "所属用户", "任务状态", "起始时间",
-                      "结束时间", "运行时间", "操作"):
+        for label in ("搜索", "组装方法", "分析模块", "所属用户", "任务状态", "起始时间",
+                      "结束时间", "运行时间", "操作", "导出 CSV"):
             self.assertIn(label, history)
 
         login = read_page("login.html")

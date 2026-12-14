@@ -50,6 +50,13 @@ class ViewerRuleTests(unittest.TestCase):
         self.assertFalse(viewer("alice").can_open(job))
         self.assertTrue(viewer("ops", role=ROLE_ADMIN).can_open(job))
 
+    def test_cancel_allows_admin_or_owner_for_queued_running(self):
+        queued = {"owner": "alice", "status": "queued"}
+        self.assertTrue(viewer("alice").can_cancel(queued))
+        self.assertFalse(viewer("bob").can_cancel(queued))
+        self.assertTrue(viewer("ops", role=ROLE_ADMIN).can_cancel(queued))
+        self.assertFalse(viewer("alice").can_cancel({"owner": "alice", "status": "succeeded"}))
+
     def test_rerun_is_owner_only_even_for_admin(self):
         row = {"owner": "alice", "input_r1": "/a", "input_r2": "/b"}
         with mock.patch("web.job_artifacts.inputs_ready", return_value=True):

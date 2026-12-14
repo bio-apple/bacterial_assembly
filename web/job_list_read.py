@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
@@ -10,6 +13,8 @@ from typing import Any, ContextManager
 from flask import abort
 
 from web.job_serialize import (
+    ASSEMBLERS,
+    JOB_STATUS_LABELS,
     JOB_STATUSES,
     data_file,
     elapsed_seconds,
@@ -17,7 +22,7 @@ from web.job_serialize import (
     serialize_job,
 )
 from web.viewer import viewer_for
-from web.pg import execute
+from web.pg import execute, json_safe
 from web.users_store import list_user_accounts
 
 
@@ -32,6 +37,71 @@ def parse_filter_date(value: str | None):
         abort(400, description="日期范围不正确。")
 
 
+SORT_COLUMNS = ("created", "started", "completed", "runtime")
+SORT_DIRECTIONS = ("asc", "desc")
+PAGE_SIZES = (10, 20, 50)
+DEFAULT_SORT = "created"
+DEFAULT_DIRECTION = "desc"
+DEFAULT_PAGE_SIZE = 50
+EXPORT_ROW_LIMIT = 10000
+
+_SORT_SQL = {
+    "created": "created_at",
+    "started": "started_at",
+    "completed": "completed_at",
+    # 运行时间: 结束时间（未结束则当前时间）减起始时间；没有起始时间则为空。
+    "runtime": "EXTRACT(EPOCH FROM (COALESCE(completed_at, now()) - started_at))",
+}
+
+
+def _multi_values(args: Mapping[str, str], key: str) -> list[str]:
+    getlist = getattr(args, "getlist", None)
+    if getlist is not None:
+        return [value for value in getlist(key) if value != ""]
+    value = args.get(key, "")
+    return [value] if value else []
+
+
+def history_options(args: Mapping[str, str]) -> dict:
+    """排序与每页条数；非法值与筛选一致地返回 400，不静默回退默认值。"""
+    sort = args.get("sort", "") or DEFAULT_SORT
+    if sort not in SORT_COLUMNS:
+        abort(400, description="没有这个排序列。")
+    direction = args.get("dir", "") or DEFAULT_DIRECTION
+    if direction not in SORT_DIRECTIONS:
+        abort(400, description="排序方向不正确。")
+    raw_size = args.get("size", "") or str(DEFAULT_PAGE_SIZE)
+    try:
+        size = int(raw_size)
+    except ValueError:
+        size = 0
+    if size not in PAGE_SIZES:
+        abort(400, description="每页条数不正确。")
+    return {"sort": sort, "dir": direction, "size": size}
+
+
+def history_order_by(sort: str, direction: str) -> str:
+    """ORDER BY 子句：空值永远排最后，同值按任务 ID 兜底以保证翻页稳定。"""
+    return "{} {} NULLS LAST, id DESC".format(_SORT_SQL[sort], direction.upper())
+
+
+def history_query(filters: Mapping[str, Any], options: Mapping[str, Any]) -> dict:
+    """URL 查询参数：只含非空筛选与非默认的排序、每页条数。"""
+    query: dict[str, Any] = {}
+    for key in ("q", "module", "status", "owner", "start", "end"):
+        if filters.get(key):
+            query[key] = filters[key]
+    if filters.get("assemblers"):
+        query["assembler"] = list(filters["assemblers"])
+    if options["sort"] != DEFAULT_SORT:
+        query["sort"] = options["sort"]
+    if options["dir"] != DEFAULT_DIRECTION:
+        query["dir"] = options["dir"]
+    if options["size"] != DEFAULT_PAGE_SIZE:
+        query["size"] = options["size"]
+    return query
+
+
 def history_filters(
     args: Mapping[str, str],
     *,
@@ -39,9 +109,14 @@ def history_filters(
     allow_owner_filter: bool,
     connection: Callable[[], ContextManager],
 ) -> dict:
-    sample = args.get("sample", "") or ""
-    if "\x00" in sample:
-        abort(400, description="样本编号不正确。")
+    search = (args.get("q", "") or "").strip()
+    if "\x00" in search:
+        abort(400, description="搜索内容不正确。")
+    assemblers = _multi_values(args, "assembler")
+    for name in assemblers:
+        if name not in ASSEMBLERS:
+            abort(400, description="没有这个组装方法。")
+    assemblers = [name for name in ASSEMBLERS if name in assemblers]
     module_id = args.get("module", "") or ""
     if module_id and module_id not in known_modules:
         abort(400, description="没有这个分析模块。")
@@ -63,7 +138,8 @@ def history_filters(
     if start and end and start > end:
         abort(400, description="日期范围不正确。")
     return {
-        "sample": sample,
+        "q": search,
+        "assemblers": assemblers,
         "module": module_id,
         "status": status,
         "owner": owner_filter,
@@ -80,9 +156,19 @@ def history_where(viewer: str, filters: Mapping[str, Any]) -> tuple[str, list]:
     params = list(params)
     if scope_sql != "TRUE":
         clauses.append(scope_sql)
-    if filters.get("sample"):
-        clauses.append("strpos(sample, %s) > 0")
-        params.append(filters["sample"])
+    if filters.get("q"):
+        # 样本编号：不区分大小写的子串；任务 ID：前缀（strpos 把 % 和 _ 当字面字符）。
+        needle = filters["q"].lower()
+        clauses.append("(strpos(lower(sample), %s) > 0 OR strpos(id::text, %s) = 1)")
+        params.extend([needle, needle])
+    if filters.get("assemblers"):
+        # 「包含」且多选取并集；assemblers 列是 JSON 数组文本。
+        clauses.append(
+            "("
+            + " OR ".join("assemblers::jsonb @> %s::jsonb" for _ in filters["assemblers"])
+            + ")"
+        )
+        params.extend(json.dumps([name]) for name in filters["assemblers"])
     if filters.get("module"):
         clauses.append("module_id = %s")
         params.append(filters["module"])
@@ -115,6 +201,7 @@ def present_history_job(
     job["result_available"] = data_file(row["archive_path"]) is not None
     job["inputs_available"] = inputs_ready(row)
     job["can_rerun"] = viewer_for(viewer).can_rerun(row)
+    job["can_cancel"] = viewer_for(viewer).can_cancel(row)
     job["runtime_seconds"] = elapsed_seconds(
         job["started_at"], job["completed_at"], current_time
     )
@@ -132,8 +219,11 @@ def fetch_history_page(
     page: int,
     page_size: int,
     modules: Mapping[str, Mapping],
+    sort: str = DEFAULT_SORT,
+    direction: str = DEFAULT_DIRECTION,
 ) -> dict:
     where, params = history_where(viewer, filters)
+    order_by = history_order_by(sort, direction)
     with connection() as db:
         total_count = execute(
             db,
@@ -144,18 +234,15 @@ def fetch_history_page(
         page = min(page, total_pages)
         rows = execute(
             db,
-            "SELECT * FROM jobs WHERE {} ORDER BY created_at DESC, id DESC "
-            "LIMIT %s OFFSET %s".format(where),
+            "SELECT * FROM jobs WHERE {} ORDER BY {} "
+            "LIMIT %s OFFSET %s".format(where, order_by),
             tuple(params + [page_size, (page - 1) * page_size]),
         ).fetchall()
     current_time = datetime.now(timezone.utc)
     jobs = [present_history_job(row, modules, current_time, viewer) for row in rows]
-    filtered = any(
-        filters[key] for key in ("sample", "module", "status", "owner", "start", "end")
-    )
-    view_filters = {
-        key: filters[key] for key in ("sample", "module", "status", "owner", "start", "end")
-    }
+    filter_keys = ("q", "assemblers", "module", "status", "owner", "start", "end")
+    filtered = any(filters[key] for key in filter_keys)
+    view_filters = {key: filters[key] for key in filter_keys}
     admin_view = viewer_for(viewer).is_admin
     owner_choices: list[str] = []
     if admin_view:
@@ -176,6 +263,96 @@ def fetch_history_page(
         "show_owner_filter": admin_view,
         "owner_choices": owner_choices,
     }
+
+
+EXPORT_COLUMNS = (
+    "任务ID",
+    "样本编号",
+    "分析模块",
+    "组装方法",
+    "所属用户",
+    "任务状态",
+    "提交时间",
+    "起始时间",
+    "结束时间",
+    "运行时间（秒）",
+)
+
+
+class ExportTooLarge(Exception):
+    """符合条件的任务超过导出上限。"""
+
+
+def _csv_text(value: Any) -> str:
+    """Neutralise spreadsheet formulas: cells starting with = + - @ get a leading '."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def _iso_utc(value: Any) -> str:
+    if not value:
+        return ""
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def export_jobs_csv(
+    connection: Callable[[], ContextManager],
+    *,
+    viewer: str,
+    filters: Mapping[str, Any],
+    sort: str,
+    direction: str,
+    modules: Mapping[str, Mapping],
+    limit: int = EXPORT_ROW_LIMIT,
+) -> str:
+    """任务导出: metadata of every job the 查看者 sees under ``filters`` as CSV text.
+
+    Raises ``ExportTooLarge`` rather than truncating when more than ``limit`` match.
+    """
+    where, params = history_where(viewer, filters)
+    with connection() as db:
+        rows = execute(
+            db,
+            "SELECT id, sample, module_id, assemblers, owner, status, created_at, "
+            "started_at, completed_at FROM jobs WHERE {} ORDER BY {} LIMIT %s".format(
+                where, history_order_by(sort, direction)
+            ),
+            tuple(params + [limit + 1]),
+        ).fetchall()
+    if len(rows) > limit:
+        raise ExportTooLarge(limit)
+    now = datetime.now(timezone.utc)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(EXPORT_COLUMNS)
+    for row in rows:
+        module = modules.get(row["module_id"], {})
+        seconds = elapsed_seconds(
+            json_safe(row["started_at"]), json_safe(row["completed_at"]), now
+        )
+        writer.writerow(
+            [
+                json_safe(row["id"]),
+                _csv_text(row["sample"]),
+                _csv_text(module.get("name", row["module_id"])),
+                _csv_text(";".join(json.loads(row["assemblers"]))),
+                _csv_text(row["owner"]),
+                JOB_STATUS_LABELS.get(row["status"], row["status"]),
+                _iso_utc(row["created_at"]),
+                _iso_utc(row["started_at"]),
+                _iso_utc(row["completed_at"]),
+                "" if seconds is None else seconds,
+            ]
+        )
+    return "\ufeff" + buffer.getvalue()
 
 
 def list_jobs_for_viewer(

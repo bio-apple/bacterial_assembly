@@ -14,6 +14,7 @@
   });
 
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
   document.querySelectorAll("[data-cancel-job]").forEach((button) => {
     button.addEventListener("click", async () => {
       if (window.confirmAction) {
@@ -34,101 +35,117 @@
     });
   });
 
-  const batchRerun = document.querySelector("#history-batch-rerun");
-  const batchRerunError = document.querySelector("#history-batch-rerun-error");
-  const rerunSelects = () => Array.from(document.querySelectorAll(".history-rerun-select"));
+  const selectAll = document.querySelector("#history-select-all");
+  const selectedLabel = document.querySelector("#history-selected");
+  const batchRerunBtn = document.querySelector("#history-batch-rerun");
+  const batchCancelBtn = document.querySelector("#history-batch-cancel");
+  const batchStatus = document.querySelector("#history-batch-status");
+  const batchRefresh = document.querySelector("#history-batch-refresh");
 
-  function syncBatchRerun() {
-    if (!batchRerun) return;
-    batchRerun.disabled = !rerunSelects().some((box) => box.checked);
+  function rowItems() {
+    return Array.from(document.querySelectorAll(".history-select")).map((box) => ({
+      id: box.value,
+      checked: box.checked,
+      canRerun: box.dataset.canRerun === "true",
+      canCancel: box.dataset.canCancel === "true",
+    }));
   }
 
-  rerunSelects().forEach((box) => {
-    box.addEventListener("change", syncBatchRerun);
-  });
-  syncBatchRerun();
+  function syncToolbar() {
+    if (!window.HistoryBatch) return;
+    const boxes = Array.from(document.querySelectorAll(".history-select"));
+    const summary = window.HistoryBatch.selectionSummary(rowItems());
+    if (selectAll) {
+      selectAll.disabled = boxes.length === 0;
+      const checkable = boxes.length;
+      const checkedCount = boxes.filter((box) => box.checked).length;
+      selectAll.checked = checkable > 0 && checkedCount === checkable;
+      selectAll.indeterminate = checkedCount > 0 && checkedCount < checkable;
+    }
+    if (selectedLabel) {
+      selectedLabel.textContent = `已选 ${summary.selected} 项`;
+    }
+    if (batchRerunBtn) {
+      const n = summary.rerun;
+      batchRerunBtn.textContent = `重新分析（${n}）`;
+      batchRerunBtn.disabled = n === 0;
+    }
+    if (batchCancelBtn) {
+      const n = summary.cancel;
+      batchCancelBtn.textContent = `取消（${n}）`;
+      batchCancelBtn.disabled = n === 0;
+    }
+  }
 
-  if (batchRerun) {
+  document.querySelectorAll(".history-select").forEach((box) => {
+    box.addEventListener("change", syncToolbar);
+  });
+
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      const checked = selectAll.checked;
+      document.querySelectorAll(".history-select").forEach((box) => {
+        box.checked = checked;
+      });
+      syncToolbar();
+    });
+  }
+  syncToolbar();
+
+  async function runBatchAction(action) {
+    if (!window.HistoryBatch) {
+      throw new Error("history_batch.js 未加载。");
+    }
     if (!window.FINISHED_JOB_STATUSES || !window.FINISHED_JOB_STATUSES.length) {
       throw new Error("job_status.js 未加载：缺少 FINISHED_JOB_STATUSES。");
     }
-    const terminalStatuses = new Set(window.FINISHED_JOB_STATUSES);
-    const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
-
-    async function waitJobTerminal(jobId, onTick) {
-      for (;;) {
-        const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
-        });
-        if (response.status === 401) {
-          window.location.assign("/login");
-          return null;
-        }
-        const payload = await response.json().catch(() => ({}));
-        const status = payload.job && payload.job.status;
-        const label = (payload.job && payload.job.status_label) || status;
-        if (onTick) onTick(label || "");
-        if (terminalStatuses.has(status)) return status;
-        await sleep(2500);
-      }
+    const ids = window.HistoryBatch.eligibleIds(rowItems(), action);
+    if (!ids.length) return;
+    const label = window.HistoryBatch.ACTIONS[action].label;
+    if (window.confirmAction) {
+      const accepted = await window.confirmAction(`${label} ${ids.length} 条任务`);
+      if (!accepted) return;
     }
+    if (batchRerunBtn) batchRerunBtn.disabled = true;
+    if (batchCancelBtn) batchCancelBtn.disabled = true;
+    if (batchStatus) batchStatus.textContent = "";
+    if (batchRefresh) batchRefresh.hidden = true;
 
-    batchRerun.addEventListener("click", async () => {
-      // querySelectorAll order = list top → bottom
-      const ids = rerunSelects().filter((box) => box.checked).map((box) => box.value);
-      if (!ids.length) return;
-      if (window.confirmAction) {
-        const accepted = await window.confirmAction("重新分析");
-        if (!accepted) return;
-      }
-      batchRerun.disabled = true;
-      if (batchRerunError) batchRerunError.textContent = "";
-      const failures = [];
-      let succeeded = 0;
-      const total = ids.length;
-      for (let index = 0; index < ids.length; index += 1) {
-        const id = ids[index];
-        const step = index + 1;
-        if (batchRerunError) {
-          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：正在创建…`;
-        }
-        const response = await fetch(`/api/jobs/${encodeURIComponent(id)}/rerun`, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "X-CSRF-Token": csrf || "", Accept: "application/json" },
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (response.status === 401) {
-          window.location.assign("/login");
-          return;
-        }
-        if (!response.ok) {
-          failures.push(`${id.slice(0, 8)}：${payload.error || "不能重新分析。"}`);
-          continue;
-        }
-        const newId = payload.job && payload.job.id;
-        if (!newId) {
-          failures.push(`${id.slice(0, 8)}：没有返回新任务。`);
-          continue;
-        }
-        if (batchRerunError) {
-          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：等待 ${newId.slice(0, 8)} 结束…`;
-        }
-        const finalStatus = await waitJobTerminal(newId, (status) => {
-          if (!batchRerunError) return;
-          batchRerunError.textContent = `顺序重新分析 ${step}/${total}：${newId.slice(0, 8)} ${status || "排队中"}…`;
-        });
-        if (finalStatus === null) return;
-        succeeded += 1;
-      }
-      if (succeeded > 0) {
-        window.location.reload();
-        return;
-      }
-      if (batchRerunError) batchRerunError.textContent = failures.join(" ");
-      syncBatchRerun();
+    const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const result = await window.HistoryBatch.run(action, ids, {
+      fetchImpl: fetch,
+      csrf,
+      sleep,
+      terminalStatuses: window.FINISHED_JOB_STATUSES,
+      onProgress: (text) => {
+        if (batchStatus) batchStatus.textContent = text;
+      },
     });
+
+    if (result.unauthorized) {
+      window.location.assign("/login");
+      return;
+    }
+    if (batchStatus) {
+      batchStatus.textContent = window.HistoryBatch.summarize(action, result);
+    }
+    if (result.succeeded > 0) {
+      if (batchRefresh) batchRefresh.hidden = false;
+      window.setTimeout(() => window.location.reload(), 800);
+      return;
+    }
+    if (batchRefresh) batchRefresh.hidden = result.failures.length === 0;
+    syncToolbar();
+  }
+
+  if (batchRerunBtn) {
+    batchRerunBtn.addEventListener("click", () => runBatchAction("rerun"));
+  }
+  if (batchCancelBtn) {
+    batchCancelBtn.addEventListener("click", () => runBatchAction("cancel"));
+  }
+  if (batchRefresh) {
+    batchRefresh.addEventListener("click", () => window.location.reload());
   }
 
   document.querySelectorAll("[data-delete-job]").forEach((button) => {
@@ -171,7 +188,7 @@
 
   const filterForm = document.querySelector("form.history-filters");
   if (filterForm) {
-    let sampleTimer = null;
+    let searchTimer = null;
     let lastSubmitted = new URLSearchParams(new FormData(filterForm)).toString();
     const submitFilters = () => {
       const next = new URLSearchParams(new FormData(filterForm)).toString();
@@ -179,17 +196,17 @@
       lastSubmitted = next;
       filterForm.submit();
     };
-    filterForm.querySelectorAll("select, input[type='date']").forEach((field) => {
+    filterForm.querySelectorAll("select, input[type='date'], input[type='checkbox']").forEach((field) => {
       field.addEventListener("change", submitFilters);
     });
-    const sampleInput = filterForm.querySelector("input[name='sample']");
-    if (sampleInput) {
-      sampleInput.addEventListener("input", () => {
-        window.clearTimeout(sampleTimer);
-        sampleTimer = window.setTimeout(submitFilters, 400);
+    const searchInput = filterForm.querySelector("input[name='q']");
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(submitFilters, 400);
       });
-      sampleInput.addEventListener("blur", () => {
-        window.clearTimeout(sampleTimer);
+      searchInput.addEventListener("blur", () => {
+        window.clearTimeout(searchTimer);
         submitFilters();
       });
     }

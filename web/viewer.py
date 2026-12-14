@@ -27,6 +27,9 @@ ROLE_ADMIN = "admin"
 ROLES = (ROLE_USER, ROLE_ADMIN)
 ROLE_LABELS = {ROLE_USER: "普通用户", ROLE_ADMIN: "管理员"}
 
+# Statuses the 任务列表 offers a cancel action for (matches the per-row button).
+CANCELLABLE_LISTED_STATUSES = frozenset({"queued", "running"})
+
 GateDecision = Literal["allow", "redirect", "api_forbid"]
 ALLOWED_ENDPOINTS_WHEN_MUST_CHANGE = frozenset(
     {"change_password", "change_password_post", "logout"}
@@ -138,6 +141,12 @@ class Viewer:
         from web.job_artifacts import inputs_ready
 
         return bool(inputs_ready(job) and job["owner"] == self.username)
+
+    def can_cancel(self, job: Mapping) -> bool:
+        """任务取消 applies to 排队中 / 分析中 jobs; administrators may cancel anyone's."""
+        if job["status"] not in CANCELLABLE_LISTED_STATUSES:
+            return False
+        return self.is_admin or job["owner"] == self.username
 
     def gate(self, endpoint: str | None, path_is_api: bool) -> GateDecision:
         """改密门禁: while a password change is due, only change/logout are open."""
