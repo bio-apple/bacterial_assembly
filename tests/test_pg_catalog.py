@@ -30,7 +30,7 @@ if not os.environ.get("DATABASE_URL", "").strip():
 
 from werkzeug.security import generate_password_hash
 
-from web import cancel, pg
+from web import pg, task_cancel as cancel
 from web.analysis_task_intake import (
     insert_new_job_catalog,
     insert_rerun_job_catalog,

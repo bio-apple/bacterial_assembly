@@ -22,7 +22,7 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 from scripts.resource_budget import read_runtime_limits
-from web.cancel import CANCELLABLE_STATUSES
+from web.task_cancel import CANCELLABLE_STATUSES
 from web.analysis_task_intake import (
     AnalysisIntakeError,
     commit_rerun_analysis,
@@ -160,7 +160,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         # PostgreSQL is authoritative: request_cancel locks the job row, moves it to
         # cancelling, stops tool containers, and only then marks it cancelled.
         try:
-            from web.cancel import request_cancel
+            from web.task_cancel import request_cancel
 
             outcome = request_cancel(job_id, owner=owner)
         except Exception:
@@ -220,7 +220,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         row = owned_job(job_id)
         if row["status"] in CANCELLABLE_STATUSES:
             try:
-                from web.cancel import request_cancel
+                from web.task_cancel import request_cancel
 
                 outcome = request_cancel(job_id, owner=row["owner"])
             except Exception:

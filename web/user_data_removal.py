@@ -6,7 +6,7 @@ from web.pg import connection
 
 
 def stop_active_jobs(*, owner: str | None, blocked: type[Exception], message: str) -> None:
-    from web.cancel import CANCELLABLE_STATUSES, request_cancel
+    from web.task_cancel import CANCELLABLE_STATUSES, request_cancel
 
     query = "SELECT id, owner FROM jobs WHERE status = ANY(%s)"
     params: tuple = (list(CANCELLABLE_STATUSES),)

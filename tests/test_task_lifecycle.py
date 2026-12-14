@@ -62,3 +62,38 @@ class CancelInvalidatesRqTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingTableTests(unittest.TestCase):
+    """A missing lifecycle table is a broken deployment: surface it, never skip."""
+
+    def test_missing_tables_raise_instead_of_silently_skipping(self):
+        from psycopg import errors as pg_errors
+        from unittest import mock
+
+        from web import task_lifecycle
+
+        cur = mock.Mock()
+        cur.execute.side_effect = pg_errors.UndefinedTable("relation missing")
+        calls = (
+            lambda: task_lifecycle.record_transition(
+                cur,
+                subject_type="job",
+                subject_id="j",
+                job_id="j",
+                from_status=None,
+                to_status="queued",
+                actor="user:alice",
+            ),
+            lambda: task_lifecycle.mark_outbox_delivered(cur, "s"),
+            lambda: task_lifecycle.list_undelivered_outbox(cur),
+            lambda: task_lifecycle.find_fresh_idempotent_job(
+                cur, owner="alice", idempotency_key="k"
+            ),
+            lambda: task_lifecycle.store_idempotency_key(
+                cur, owner="alice", idempotency_key="k", job_id="j"
+            ),
+        )
+        for call in calls:
+            with self.assertRaises(pg_errors.UndefinedTable):
+                call()

@@ -98,7 +98,7 @@ class FactoryResetTests(unittest.TestCase):
             with (
                 mock.patch("web.user_data_removal.connection", return_value=FakeConnection(cursor)),
                 mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)),
-                mock.patch("web.cancel.request_cancel", return_value=outcome),
+                mock.patch("web.task_cancel.request_cancel", return_value=outcome),
             ):
                 with self.assertRaises(FactoryResetBlocked):
                     reset_user_data(root)

@@ -53,7 +53,7 @@ def _end_recovery_leadership(conn) -> None:
 def _stop_job_containers(job_id: str) -> None:
     """Best-effort stop; unlike cancel,断点续跑 continues even if stop fails."""
     try:
-        from web.cancel import stop_job_containers
+        from web.task_cancel import stop_job_containers
 
         stopped, error = stop_job_containers(job_id)
         if not stopped:
@@ -67,7 +67,7 @@ def _stop_job_containers(job_id: str) -> None:
 
 
 def _finish_cancelling_jobs() -> list[str]:
-    from web.cancel import request_cancel
+    from web.task_cancel import request_cancel
 
     with connection() as conn:
         with conn.cursor() as cur:

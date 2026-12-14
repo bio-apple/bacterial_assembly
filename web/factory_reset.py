@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from web.cancel import CANCELLABLE_STATUSES
+from web.task_cancel import CANCELLABLE_STATUSES
 from web.pg import connection
 from web.viewer import PLATFORM_ADMIN_USERNAME
 from web.storage_paths import is_inside

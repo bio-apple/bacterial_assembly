@@ -8,7 +8,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from psycopg import errors as pg_errors
 
 from web.api_contract import FINISHED_JOB_STATUSES, JOB_STATUSES as _JOB_STATUS_VALUES
 from web.pg import connection
@@ -118,25 +117,22 @@ def record_transition(
     actor: str,
     reason: str | None = None,
 ) -> None:
-    try:
-        cur.execute(
-            """
-            INSERT INTO status_transitions
-                (subject_type, subject_id, job_id, from_status, to_status, actor, reason)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                subject_type,
-                subject_id,
-                job_id,
-                from_status,
-                to_status,
-                actor,
-                reason,
-            ),
-        )
-    except pg_errors.UndefinedTable:
-        logger.debug("status_transitions table missing; audit row skipped")
+    cur.execute(
+        """
+        INSERT INTO status_transitions
+            (subject_type, subject_id, job_id, from_status, to_status, actor, reason)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            subject_type,
+            subject_id,
+            job_id,
+            from_status,
+            to_status,
+            actor,
+            reason,
+        ),
+    )
 
 
 def transition_job(
@@ -375,89 +371,74 @@ def renew_step_lease(
 
 
 def enqueue_outbox(cur, *, step_id: str, job_id: str, worker_type: str) -> None:
-    try:
-        cur.execute(
-            """
-            INSERT INTO step_delivery_outbox (step_id, job_id, worker_type)
-            SELECT %s, %s, %s
-            WHERE NOT EXISTS (
-                SELECT 1 FROM step_delivery_outbox
-                WHERE step_id = %s AND delivered_at IS NULL
-            )
-            """,
-            (step_id, job_id, worker_type, step_id),
+    cur.execute(
+        """
+        INSERT INTO step_delivery_outbox (step_id, job_id, worker_type)
+        SELECT %s, %s, %s
+        WHERE NOT EXISTS (
+            SELECT 1 FROM step_delivery_outbox
+            WHERE step_id = %s AND delivered_at IS NULL
         )
-    except pg_errors.UndefinedTable:
-        return
+        """,
+        (step_id, job_id, worker_type, step_id),
+    )
 
 
 def mark_outbox_delivered(cur, step_id: str) -> None:
-    try:
-        cur.execute(
-            """
-            UPDATE step_delivery_outbox
-            SET delivered_at = %s
-            WHERE step_id = %s AND delivered_at IS NULL
-            """,
-            (utc_now(), step_id),
-        )
-    except pg_errors.UndefinedTable:
-        return
+    cur.execute(
+        """
+        UPDATE step_delivery_outbox
+        SET delivered_at = %s
+        WHERE step_id = %s AND delivered_at IS NULL
+        """,
+        (utc_now(), step_id),
+    )
 
 
 def list_undelivered_outbox(cur, *, limit: int = 100) -> list[dict[str, Any]]:
-    try:
-        cur.execute(
-            """
-            SELECT o.step_id, o.job_id, o.worker_type, s.status AS step_status, j.status AS job_status
-            FROM step_delivery_outbox o
-            JOIN job_steps s ON s.id = o.step_id
-            JOIN jobs j ON j.id = o.job_id
-            WHERE o.delivered_at IS NULL
-            ORDER BY o.created_at, o.id
-            LIMIT %s
-            """,
-            (limit,),
-        )
-        return list(cur.fetchall())
-    except pg_errors.UndefinedTable:
-        return []
+    cur.execute(
+        """
+        SELECT o.step_id, o.job_id, o.worker_type, s.status AS step_status, j.status AS job_status
+        FROM step_delivery_outbox o
+        JOIN job_steps s ON s.id = o.step_id
+        JOIN jobs j ON j.id = o.job_id
+        WHERE o.delivered_at IS NULL
+        ORDER BY o.created_at, o.id
+        LIMIT %s
+        """,
+        (limit,),
+    )
+    return list(cur.fetchall())
 
 
 def find_fresh_idempotent_job(
     cur, *, owner: str, idempotency_key: str
 ) -> dict[str, Any] | None:
-    try:
-        cur.execute(
-            """
-            SELECT j.*
-            FROM job_idempotency_keys k
-            JOIN jobs j ON j.id = k.job_id
-            WHERE k.owner = %s
-              AND k.idempotency_key = %s
-              AND k.created_at >= (NOW() - INTERVAL '24 hours')
-            """,
-            (owner, idempotency_key),
-        )
-        return cur.fetchone()
-    except pg_errors.UndefinedTable:
-        return None
+    cur.execute(
+        """
+        SELECT j.*
+        FROM job_idempotency_keys k
+        JOIN jobs j ON j.id = k.job_id
+        WHERE k.owner = %s
+          AND k.idempotency_key = %s
+          AND k.created_at >= (NOW() - INTERVAL '24 hours')
+        """,
+        (owner, idempotency_key),
+    )
+    return cur.fetchone()
 
 
 def store_idempotency_key(
     cur, *, owner: str, idempotency_key: str, job_id: str
 ) -> None:
-    try:
-        cur.execute(
-            """
-            INSERT INTO job_idempotency_keys (owner, idempotency_key, job_id)
-            VALUES (%s, %s, %s)
-            ON CONFLICT (owner, idempotency_key) DO NOTHING
-            """,
-            (owner, idempotency_key, job_id),
-        )
-    except pg_errors.UndefinedTable:
-        return
+    cur.execute(
+        """
+        INSERT INTO job_idempotency_keys (owner, idempotency_key, job_id)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (owner, idempotency_key) DO NOTHING
+        """,
+        (owner, idempotency_key, job_id),
+    )
 
 
 def list_expired_leases(cur) -> list[dict[str, Any]]:

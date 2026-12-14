@@ -554,7 +554,7 @@ if PG_SUITE:
         def test_delete_stops_when_a_task_cannot_be_stopped(self):
             from web.account_delete import AccountDeleteBlocked, delete_account
             from web.analysis_task_intake import insert_new_job_catalog
-            from web.cancel import CancelOutcome
+            from web.task_cancel import CancelOutcome
 
             job_id = str(uuid.uuid4())
             job_dir = self.root / "jobs" / job_id
@@ -577,7 +577,7 @@ if PG_SUITE:
                     claimed=None,
                 )
             blocked = CancelOutcome("cancelling", "queued", True, False, "still running")
-            with mock.patch("web.cancel.request_cancel", return_value=blocked):
+            with mock.patch("web.task_cancel.request_cancel", return_value=blocked):
                 with self.assertRaises(AccountDeleteBlocked):
                     delete_account(self.user, self.root)
             self.assertIsNotNone(fetch_user(self.user))

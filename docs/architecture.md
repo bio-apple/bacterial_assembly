@@ -83,7 +83,7 @@ Flask / API
 | 任务内步骤图与依赖 | `web/orchestrator.py` |
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
-| 任务取消 | `web/task_cancel.py`（`web/cancel` 兼容 re-export） |
+| 任务取消 | `web/task_cancel.py` |
 | 改密门禁 | `web/viewer.py`（`Viewer.gate`） |
 | 步骤读模型（含聚合进度） | `web/step_read_model.py` |
 | 任务列表 / overview 读模型 | `web/job_list_read.py` |
