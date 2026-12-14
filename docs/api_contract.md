@@ -1,4 +1,4 @@
-# API 契约（P0-03）
+# API 契约
 
 权威实现：`web/api_contract.py`（唯一真源）。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。决策见 [ADR-0006](adr/0006-api-contract-shape.md)。
 
@@ -55,8 +55,3 @@
 ## 业务错误码（字符串）
 
 见 `web.api_contract.ERROR_CODES`（与现网 `fail()` / intake 对齐，不另造数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`forbidden`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
-
-## 明确不在本 P0
-
-- JSON 列表标准分页结构
-- 监视器与机器视图 `progress` 形状统一

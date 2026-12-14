@@ -24,7 +24,9 @@
 
 硬件信息页还提供仅管理员可用的 **应用服务重启**：可在有活动任务时重启 Web 与两个 Worker，启动后按断点续跑恢复；不重启 PostgreSQL、Redis 或 Docker；此操作需由部署脚本安装的受限 helper 执行。
 
-其他登录用户也能看见「用户管理」，但只能前往修改自己的密码。任务、日志和结果只对提交该任务的账号开放（跨账号活动任务可见性见 CONTEXT）。
+普通用户的侧栏不显示「用户管理」；直接访问该页面也只能前往修改自己的密码。任务、日志和结果只对提交该任务的账号开放；管理员可打开全部任务，但重新分析仅限任务所有者。
+
+首页的「本机运行任务」面板列出所有账号的排队中、分析中和取消中任务（跨账号活动任务可见性，见 [CONTEXT.md](../CONTEXT.md)）。接口 `GET /api/machine/active-jobs` 只返回 `label`、`username`、`status`、`queued_at`、`started_at` 与汇总 `progress`，不含样本名、文件名、日志或结果链接，也不提供跨账号的详情或操作。
 
 ## 上传与校验
 
@@ -53,7 +55,7 @@
 
 全部组装方法成功为已完成；至少一种成功且至少一种失败为部分完成（可下载已有结果）。可取消 `queued` 或 `running`。任务状态描述整次分析；单方法成败见 `assembly_outcome.json` 与步骤记录（步骤读模型见 [architecture.md](architecture.md) / CONTEXT）。
 
-`/history` 普通账号按归属隔离；平台管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。HTML/TSV 附件下载走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析经 intake 写入后由 `web/task_scheduler` 按全局 FIFO 准入。
+`/history` 普通账号按归属隔离；管理员可看全部任务并按「所属用户」筛选。表列在分析模块后含所属用户。操作列为查看结果（`/jobs/<id>?tab=results`）、下载日志、删除；可批量重新分析（仅自己的任务）。`/jobs/<id>` 单页内切换「分析结果 / 任务详情」；默认分析结果；顶栏取消（进行中）。HTML/TSV 附件下载走 `/api/jobs/<id>/reports/*`，TSV 带 UTF-8 BOM 便于 Excel。重新分析新建任务；创建与重新分析经 intake 写入后由 `web/task_scheduler` 按全局 FIFO 准入。
 
 ## 模块扩展
 

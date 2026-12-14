@@ -71,6 +71,8 @@ Flask / API
 | 职责 | 路径 |
 | --- | --- |
 | 原子创建任务与目录（对外 create/rerun） | `web/analysis_task_intake.py` |
+| 暂存（受理期间磁盘动作，失败整体回滚） | `web/task_staging.py` |
+| 提交契约（样本编号、k-mer、样本档案字段） | `web/submission_contract.py` |
 | 任务受理出口（admission/delivery 真源） | `web/task_acceptance.py` |
 | 全局任务排队（准入、终态放槽） | `web/task_scheduler.py` |
 | 分析任务步骤计划 | `web/job_plan.py` |

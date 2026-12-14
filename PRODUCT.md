@@ -26,7 +26,7 @@ web
 ## Brand Commitments
 
 - 产品名：微生物 NGS 数据分析系统（MICROBIAL NGS）。
-- 品牌色沿用仓库约定的 NCBI 启发蓝紫主色（ADR 0027）：主色约 `#3C4F9C`，侧栏深蓝，浅纸面背景。
+- 品牌色沿用仓库约定的 NCBI 启发蓝紫主色：主色约 `#3C4F9C`，侧栏深蓝，浅纸面背景。
 - 术语以 `CONTEXT.md` 为准（样本编号 vs 样本名称、排队中 vs 工作项投递、部分完成等）。
 - 视觉关键词（用户指定）：Scientific, Professional, Clean, Precise, Trustworthy, Data-driven, Modern, Minimal。
 - 禁止：大面积紫蓝渐变、卡片套卡片、无意义图标堆砌、用红绿暗示生物学优劣、编造进度百分比或未提供的指标。
@@ -46,7 +46,3 @@ web
 ## Voice
 
 精确、克制、科研口吻。错误说明问题与可采取的下一步。不夸大、不替用户做生物学结论。
-
-## Open Decisions
-
-- Impeccable `context` / `concept-seed` 引擎在本会话未能安装运行；PRODUCT/DESIGN 依据用户任务简报与仓库现状推断并标注。若后续需更换视觉世界，应重新跑 Impeccable init/new-work。

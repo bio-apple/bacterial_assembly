@@ -19,7 +19,7 @@
 | `web/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_plan.py` | 分析任务步骤计划（intake 事务内写入） |
-| `web/task_cancel.py` | `request_cancel` / `job_is_cancelling`（PostgreSQL 权威；`web/cancel` 兼容出口） |
+| `web/task_cancel.py` | `request_cancel` / `job_is_cancelling`（PostgreSQL 权威） |
 | `web/viewer.py` | 查看者：管理员判定、任务可见范围、重新分析资格、改密门禁；`ViewerDirectory` 有 PostgreSQL / 内存两个 adapter，由 `create_app` 选定 |
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发（后继投递失败不回写已终态步骤） |
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |

@@ -80,17 +80,9 @@ python3 run_pipeline.py \
 
 字段与口径说明见 [docs/output.md](docs/output.md)。
 
-## 注意事项
-
-- 工具镜像构建平台：`--platform` > `PLATFORM` > 宿主机判定；支持 `linux/amd64` 与 `linux/arm64`
-- 资源预算按宿主机与 cgroup 可用限制计算；Docker 内存预算还会考虑 Engine 可见内存
-- 命令行与 Web 均不提供手动线程数/内存参数
-- 部分组装方法失败时其余方法继续；Web 为部分完成，CLI 退出码为 3
-- 不根据 N50 推荐「最佳」组装
-
 ## 引用与许可
 
-软件文档链接见 [docs/references.md](docs/references.md)。仓库根目录当前未附带 `LICENSE` 文件；许可条款以维护者声明为准（无法从代码自动确认）。
+软件文档链接见 [docs/assembly_methods.md](docs/assembly_methods.md)。仓库未附带 `LICENSE` 文件，许可条款以维护者声明为准。
 
 ## 详细文档
 
@@ -103,8 +95,7 @@ python3 run_pipeline.py \
 | [docs/web_deployment.md](docs/web_deployment.md) | Web 账号与任务状态 |
 | [docs/developer_guide.md](docs/developer_guide.md) | 开发扩展 |
 | [docs/usage.md](docs/usage.md) | 命令行用法与资源 |
-| [docs/assembly_methods.md](docs/assembly_methods.md) | 组装方法与参数 |
+| [docs/assembly_methods.md](docs/assembly_methods.md) | 组装方法、参数与软件文档链接 |
 | [docs/output.md](docs/output.md) | 结果与指标 |
 | [docs/security.md](docs/security.md) | 安全与数据清理 |
-| [docs/references.md](docs/references.md) | 软件文档链接 |
 | [CONTEXT.md](CONTEXT.md) | 领域术语 |
