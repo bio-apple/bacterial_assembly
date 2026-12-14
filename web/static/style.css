@@ -149,7 +149,9 @@ h1, h2, h3 {
 .admin-form-panel { margin-top: 14px; }
 .admin-form { max-width: 420px; }
 .admin-create-form { margin-top: 12px; }
-.admin-accounts-columns { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1.4fr); }
+@media (min-width: 901px) {
+  .history-columns.admin-accounts-columns, .history-entry.admin-accounts-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1.4fr); }
+}
 .admin-accounts-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .admin-inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .admin-reset-label input { min-width: 140px; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); }

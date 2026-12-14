@@ -21,6 +21,11 @@ from web.account_validation import (
 from web.platform_admin import (
     PLATFORM_ADMIN_INITIAL_PASSWORD,
     PLATFORM_ADMIN_USERNAME,
+    ROLE_ADMIN,
+    ROLE_LABELS,
+    ROLE_USER,
+    ROLES,
+    is_builtin_admin,
     is_platform_admin,
 )
 
@@ -33,6 +38,23 @@ class PlatformAdminTests(unittest.TestCase):
             self.assertFalse(is_platform_admin("demo"))
             self.assertFalse(is_platform_admin(None))
             self.assertFalse(is_platform_admin(""))
+
+
+class RoleConceptTests(unittest.TestCase):
+    def test_roles_and_labels(self):
+        self.assertEqual(ROLES, (ROLE_USER, ROLE_ADMIN))
+        self.assertEqual(ROLE_LABELS[ROLE_USER], "普通用户")
+        self.assertEqual(ROLE_LABELS[ROLE_ADMIN], "管理员")
+
+    def test_builtin_admin_is_fixed_username(self):
+        self.assertTrue(is_builtin_admin(PLATFORM_ADMIN_USERNAME))
+        self.assertFalse(is_builtin_admin("ops"))
+        self.assertFalse(is_builtin_admin(None))
+
+    def test_without_database_only_builtin_admin_is_admin(self):
+        with mock.patch.dict(os.environ, {"DATABASE_URL": ""}, clear=False):
+            self.assertFalse(is_platform_admin("ops"))
+            self.assertTrue(is_platform_admin(PLATFORM_ADMIN_USERNAME))
 
 
 class PasswordPolicyTests(unittest.TestCase):
@@ -64,6 +86,7 @@ if PG_SUITE:
     from web.migrate_pg import apply_migrations
     from web.pg import connection
     from web.users_store import (
+        account_role,
         create_account,
         ensure_platform_admin,
         fetch_user,
@@ -140,8 +163,8 @@ if PG_SUITE:
             self.assertEqual(response.status_code, 200)
             body = response.get_data(as_text=True)
             self.assertIn("修改密码", body)
-            self.assertIn("只对账号 admin 开放", body)
-            self.assertIn(">用户管理</span>", body)
+            self.assertIn("只对管理员开放", body)
+            self.assertNotIn(">用户管理</span>", body)
             self.assertNotIn("创建用户", body)
             denied = self.client.post(
                 "/admin/accounts/create",
@@ -194,10 +217,139 @@ if PG_SUITE:
                 follow_redirects=True,
             )
             self.assertEqual(denied.status_code, 200)
-            self.assertIn("不能禁用平台管理员", denied.get_data(as_text=True))
+            self.assertIn("不能禁用内置管理员", denied.get_data(as_text=True))
             admin = fetch_user(PLATFORM_ADMIN_USERNAME)
             self.assertIsNotNone(admin)
             self.assertFalse(admin["disabled"])
+
+        def _post_create(self, username: str, role: str | None):
+            data = {
+                "csrf_token": "test-csrf",
+                "username": username,
+                "password": self.password,
+            }
+            if role is not None:
+                data["role"] = role
+            return self.client.post(
+                "/admin/accounts/create", data=data, follow_redirects=True
+            )
+
+        def test_admin_page_has_role_field_and_column(self):
+            self.login(PLATFORM_ADMIN_USERNAME)
+            body = self.client.get("/admin/accounts").get_data(as_text=True)
+            self.assertIn('name="role"', body)
+            self.assertIn("普通用户", body)
+            self.assertIn("管理员", body)
+            self.assertIn('data-label="角色"', body)
+
+        def test_create_defaults_to_normal_user(self):
+            created = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, created)
+            self.login(PLATFORM_ADMIN_USERNAME)
+            response = self._post_create(created, None)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(fetch_user(created)["role"], ROLE_USER)
+            self.assertFalse(is_platform_admin(created))
+            self.assertIn("普通用户", response.get_data(as_text=True))
+
+        def test_create_normal_user_and_admin_roles(self):
+            normal = "new_" + uuid.uuid4().hex[:8]
+            admin = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, normal)
+            self.addCleanup(self._delete_user, admin)
+            self.login(PLATFORM_ADMIN_USERNAME)
+            self._post_create(normal, ROLE_USER)
+            self._post_create(admin, ROLE_ADMIN)
+            self.assertEqual(account_role(normal), ROLE_USER)
+            self.assertEqual(account_role(admin), ROLE_ADMIN)
+            self.assertFalse(is_platform_admin(normal))
+            self.assertTrue(is_platform_admin(admin))
+            self.assertTrue(user_must_change_password(admin))
+
+        def test_create_rejects_unknown_role(self):
+            created = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, created)
+            self.login(PLATFORM_ADMIN_USERNAME)
+            response = self._post_create(created, "superuser")
+            self.assertIn("角色无效", response.get_data(as_text=True))
+            self.assertIsNone(fetch_user(created))
+
+        def test_non_admin_cannot_create_admin(self):
+            created = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, created)
+            self.login(self.user)
+            response = self.client.post(
+                "/admin/accounts/create",
+                data={
+                    "csrf_token": "test-csrf",
+                    "username": created,
+                    "password": self.password,
+                    "role": ROLE_ADMIN,
+                },
+            )
+            self.assertEqual(response.status_code, 404)
+            self.assertIsNone(fetch_user(created))
+
+        def test_admin_role_account_gets_admin_features(self):
+            admin = "new_" + uuid.uuid4().hex[:8]
+            target = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, admin)
+            self.addCleanup(self._delete_user, target)
+            create_account(admin, self.password, role=ROLE_ADMIN)
+            self._clear_must_change(admin)
+            self.login(admin)
+            page = self.client.get("/admin/accounts").get_data(as_text=True)
+            self.assertIn("创建用户", page)
+            self._post_create(target, ROLE_USER)
+            self.assertEqual(account_role(target), ROLE_USER)
+
+        def test_disabled_admin_role_loses_admin_features(self):
+            admin = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, admin)
+            create_account(admin, self.password, role=ROLE_ADMIN)
+            self.assertTrue(is_platform_admin(admin))
+            set_account_disabled(admin, True)
+            self.assertFalse(is_platform_admin(admin))
+
+        def test_admin_role_account_cannot_disable_or_delete_self_or_builtin(self):
+            admin = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, admin)
+            create_account(admin, self.password, role=ROLE_ADMIN)
+            self._clear_must_change(admin)
+            self.login(admin)
+            for path, field in (
+                ("/admin/accounts/set-disabled", {"disabled": "1"}),
+                ("/admin/accounts/delete", {}),
+            ):
+                response = self.client.post(
+                    path,
+                    data={"csrf_token": "test-csrf", "username": admin, **field},
+                    follow_redirects=True,
+                )
+                self.assertIn("不能", response.get_data(as_text=True))
+                self.assertIsNotNone(fetch_user(admin))
+            builtin = self.client.post(
+                "/admin/accounts/delete",
+                data={"csrf_token": "test-csrf", "username": PLATFORM_ADMIN_USERNAME},
+                follow_redirects=True,
+            )
+            self.assertIn("不能删除内置管理员", builtin.get_data(as_text=True))
+            self.assertIsNotNone(fetch_user(PLATFORM_ADMIN_USERNAME))
+
+        def test_builtin_admin_row_has_admin_role(self):
+            ensure_platform_admin()
+            self.assertEqual(fetch_user(PLATFORM_ADMIN_USERNAME)["role"], ROLE_ADMIN)
+
+        def test_admin_role_sees_all_owners_in_history_scope(self):
+            from web.ownership import jobs_owner_clause
+
+            admin = "new_" + uuid.uuid4().hex[:8]
+            self.addCleanup(self._delete_user, admin)
+            create_account(admin, self.password, role=ROLE_ADMIN)
+            self.assertEqual(jobs_owner_clause(admin), ("TRUE", []))
+            self.assertEqual(
+                jobs_owner_clause(self.user), ("owner = %s", [self.user])
+            )
 
         def test_ensure_platform_admin_does_not_replace_password(self):
             ensure_platform_admin()
@@ -460,7 +612,7 @@ if PG_SUITE:
                 data={"csrf_token": "test-csrf", "username": PLATFORM_ADMIN_USERNAME},
                 follow_redirects=True,
             )
-            self.assertIn("不能删除平台管理员", kept.get_data(as_text=True))
+            self.assertIn("不能删除内置管理员", kept.get_data(as_text=True))
             self.assertIsNotNone(fetch_user(PLATFORM_ADMIN_USERNAME))
             removed = self.client.post(
                 "/admin/accounts/delete",

@@ -93,6 +93,14 @@ class StaticPreviewParityTests(unittest.TestCase):
         self.assertIn("user-tag\">admin", accounts)
         self.assertIn('type="button" disabled>开通账号', accounts)
         self.assertIn('data-label="账号"><strong>admin</strong>', accounts)
+        live_accounts = (ROOT / "web" / "templates" / "admin_accounts.html").read_text(
+            encoding="utf-8"
+        )
+        for html in (accounts, live_accounts):
+            self.assertIn('name="role"', html)
+            self.assertIn("普通用户", html)
+            self.assertIn("<span>角色</span>", html)
+        self.assertIn("管理员", accounts)
         for page in (
             "overview.html", "modules.html", "history.html", "accounts.html",
             "device.html", "dashboard.html", "job.html", "report.html", "password.html",

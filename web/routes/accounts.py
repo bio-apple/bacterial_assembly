@@ -20,7 +20,14 @@ from flask import (
 from web.account_delete import AccountDeleteBlocked, delete_account
 from web.factory_reset import FactoryResetBlocked, reset_user_data
 from web.pg import DatabaseError, IntegrityError, UniqueViolation
-from web.platform_admin import PLATFORM_ADMIN_USERNAME, is_platform_admin
+from web.platform_admin import (
+    PLATFORM_ADMIN_USERNAME,
+    ROLE_LABELS,
+    ROLE_USER,
+    ROLES,
+    is_builtin_admin,
+    is_platform_admin,
+)
 from web.service_restart import (
     ServiceRestartError,
     request_service_restart,
@@ -117,6 +124,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
             accounts=list_user_accounts() if admin else [],
             manage_accounts=admin,
             platform_admin=PLATFORM_ADMIN_USERNAME,
+            roles=ROLES,
+            role_labels=ROLE_LABELS,
+            default_role=ROLE_USER,
             min_length=MIN_PASSWORD_LENGTH,
             messages=[],
         )
@@ -127,10 +137,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
         require_csrf()
         username_raw = request.form.get("username", "").strip()
         password = request.form.get("password", "")
+        role = request.form.get("role", ROLE_USER).strip() or ROLE_USER
         try:
             normalize_username(username_raw)
             require_password_policy(password, username=username_raw)
-            create_account(username_raw, password)
+            create_account(username_raw, password, role=role)
         except ValueError as error:
             flash(str(error))
             return redirect(url_for("admin_accounts"))
@@ -143,7 +154,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         except RuntimeError:
             flash("账号名格式无效。")
             return redirect(url_for("admin_accounts"))
-        flash(f"已开通账号 {username_raw}。")
+        flash(f"已开通账号 {username_raw}（{ROLE_LABELS[role]}）。")
         return redirect(url_for("admin_accounts"))
 
     @bp.post("/admin/accounts/reset-password")
@@ -175,8 +186,8 @@ def register_routes(bp: Blueprint, hooks) -> None:
         disabled_raw = request.form.get("disabled", "").strip().lower()
         disabled = disabled_raw in {"1", "true", "yes", "on"}
         actor = session["username"]
-        if disabled and target == PLATFORM_ADMIN_USERNAME:
-            flash("不能禁用平台管理员。")
+        if disabled and is_builtin_admin(target):
+            flash("不能禁用内置管理员 admin。")
             return redirect(url_for("admin_accounts"))
         if target == actor and disabled:
             flash("不能禁用当前登录账号。")
@@ -200,8 +211,11 @@ def register_routes(bp: Blueprint, hooks) -> None:
     def admin_delete_account():
         require_csrf()
         target = request.form.get("username", "").strip()
-        if target == PLATFORM_ADMIN_USERNAME:
-            flash("不能删除平台管理员。")
+        if is_builtin_admin(target):
+            flash("不能删除内置管理员 admin。")
+            return redirect(url_for("admin_accounts"))
+        if target == session["username"]:
+            flash("不能删除当前登录账号。")
             return redirect(url_for("admin_accounts"))
         try:
             delete_account(target, Path(current_app.config["DATA_ROOT"]))
@@ -240,7 +254,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
             flash("恢复出厂设置未能完成；部分文件可能已清除，请联系管理员检查数据目录。")
             return redirect(url_for("device_info"))
         current_app.logger.warning("Factory reset requested by platform admin")
-        flash("已恢复出厂设置：用户账号、样本、上传、任务记录及分析文件已清除；平台管理员账号和部署配置已保留。")
+        flash("已恢复出厂设置：用户账号、样本、上传、任务记录及分析文件已清除；内置管理员 admin 和部署配置已保留，其他管理员账号已一并清除。")
         return redirect(url_for("device_info"))
 
     @bp.post("/admin/services/restart", endpoint="restart_application_services")

@@ -12,12 +12,14 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from web.account_validation import require_password_policy
 from web.pg import connection
+from web.platform_admin import ROLE_ADMIN, ROLE_USER, ROLES
 
 logger = logging.getLogger(__name__)
 
 _USERNAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _USER_COLUMNS = (
-    "username, password_hash, created_at, updated_at, disabled, must_change_password"
+    "username, password_hash, created_at, updated_at, disabled, "
+    "must_change_password, role"
 )
 
 
@@ -42,9 +44,18 @@ def ensure_platform_admin() -> None:
     from web.platform_admin import (
         PLATFORM_ADMIN_INITIAL_PASSWORD,
         PLATFORM_ADMIN_USERNAME,
+        ROLE_ADMIN,
     )
 
-    if fetch_user(PLATFORM_ADMIN_USERNAME):
+    existing = fetch_user(PLATFORM_ADMIN_USERNAME)
+    if existing:
+        if existing.get("role") != ROLE_ADMIN:
+            with connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET role = %s WHERE username = %s",
+                        (ROLE_ADMIN, PLATFORM_ADMIN_USERNAME),
+                    )
         return
     password_hash = generate_password_hash(
         PLATFORM_ADMIN_INITIAL_PASSWORD, method="scrypt"
@@ -57,12 +68,12 @@ def ensure_platform_admin() -> None:
             cur.execute(
                 """
                 INSERT INTO users (
-                    username, password_hash, disabled, must_change_password
+                    username, password_hash, disabled, must_change_password, role
                 )
-                VALUES (%s, %s, false, true)
+                VALUES (%s, %s, false, true, %s)
                 ON CONFLICT (username) DO NOTHING
                 """,
-                (username, password_hash),
+                (username, password_hash, ROLE_ADMIN),
             )
 
 
@@ -105,12 +116,41 @@ def list_user_accounts() -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT username, created_at, updated_at, disabled, "
-                "must_change_password FROM users ORDER BY username"
+                "must_change_password, role FROM users ORDER BY username"
             )
             return [dict(row) for row in cur.fetchall()]
 
 
-def create_account(username: str, password: str) -> None:
+def normalize_role(role: object) -> str:
+    """Return ``role`` when it is a known role, else raise ValueError."""
+    if role not in ROLES:
+        raise ValueError("角色无效，请选择普通用户或管理员。")
+    return role  # type: ignore[return-value]
+
+
+def account_role(username: str) -> str | None:
+    """Role of any account (enabled or not), or None when it does not exist."""
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT role FROM users WHERE username = %s", (username,))
+            row = cur.fetchone()
+    return row["role"] if row else None
+
+
+def account_role_if_enabled(username: str) -> str | None:
+    """Role of an enabled account, or None when missing or disabled."""
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT role FROM users WHERE username = %s AND disabled = false",
+                (username,),
+            )
+            row = cur.fetchone()
+    return row["role"] if row else None
+
+
+def create_account(username: str, password: str, role: str = ROLE_USER) -> None:
+    role = normalize_role(role)
     password_hash = hash_password(password, username=username)
     username, password_hash = validate_user_entry(username, password_hash)
     with connection() as conn:
@@ -118,11 +158,11 @@ def create_account(username: str, password: str) -> None:
             cur.execute(
                 """
                 INSERT INTO users (
-                    username, password_hash, disabled, must_change_password
+                    username, password_hash, disabled, must_change_password, role
                 )
-                VALUES (%s, %s, false, true)
+                VALUES (%s, %s, false, true, %s)
                 """,
-                (username, password_hash),
+                (username, password_hash, role),
             )
 
 

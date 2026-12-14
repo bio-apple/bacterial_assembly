@@ -17,7 +17,7 @@ Schema：`migrations/*.sql`，应用：`python -m web.migrate_pg`（Web 启动�
 
 主要表：
 
-- `users`：username、password_hash（scrypt/pbkdf2）、disabled、must_change_password、时间戳
+- `users`：username、password_hash（scrypt/pbkdf2）、disabled、must_change_password、role（`user`/`admin`，默认 `user`，开通后不可更改；内置 `admin` 恒为 `admin`）、时间戳
 - `samples`：`name` 是样本编号，同一账号下唯一。选填列为 display_name、species_name、strain_code、sample_type、submitter、collected_on、notes
 - `sequencing_batches`：一对 R1/R2 的文件名与 SHA-256，以及选填的 batch_label（测序批次）、platform（测序平台）
 - `jobs`：id、owner、status、assemblers、threads、sample（样本编号）、SPAdes 选项、input/output/log 路径、sample_id、sequencing_batch_id、取消与时间戳等

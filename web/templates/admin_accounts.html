@@ -14,9 +14,9 @@
       <div>
         <h1 id="admin-title">用户管理</h1>
         {% if manage_accounts %}
-        <p>账号 admin 开通预配置账号，重置密码、禁用/启用或删除账号。删除会去掉该账号名下的样本、测序数据、上传、分析任务和通知，以及数据目录里的对应文件。不能删除 admin。不提供注册。</p>
+        <p>管理员开通预配置账号并指定角色（普通用户或管理员），重置密码、禁用/启用或删除账号。删除会去掉该账号名下的样本、测序数据、上传、分析任务和通知，以及数据目录里的对应文件。不能禁用或删除 admin，也不能禁用或删除当前登录账号。角色在开通时选定，之后不可更改。不提供注册。</p>
         {% else %}
-        <p>开通、重置他人密码、禁用和删除只对账号 admin 开放。你可以修改自己的密码。</p>
+        <p>开通、重置他人密码、禁用和删除只对管理员开放。你可以修改自己的密码。</p>
         {% endif %}
       </div>
     </section>
@@ -42,6 +42,13 @@
         <label>初始密码 (*)
           <input name="password" type="password" autocomplete="new-password" required minlength="{{ min_length }}">
         </label>
+        <label>角色 (*)
+          <select name="role" required>
+            {% for role in roles %}
+            <option value="{{ role }}"{% if role == default_role %} selected{% endif %}>{{ role_labels[role] }}</option>
+            {% endfor %}
+          </select>
+        </label>
         <div class="history-filter-actions">
           <button class="button button-primary" type="submit">开通账号</button>
         </div>
@@ -52,6 +59,7 @@
     <section class="history-panel admin-accounts-panel" aria-label="实验室账号列表">
       <div class="history-columns admin-accounts-columns" aria-hidden="true">
         <span>账号</span>
+        <span>角色</span>
         <span>开通时间</span>
         <span>最近更新</span>
         <span>状态</span>
@@ -63,6 +71,9 @@
         <article class="history-entry admin-accounts-row">
           <div class="history-cell" data-label="账号">
             <strong>{{ row.username }}</strong>
+          </div>
+          <div class="history-cell" data-label="角色">
+            {{ role_labels.get(row.role, row.role) }}
           </div>
           <div class="history-cell" data-label="开通时间">
             <time class="local-time" data-timestamp="{{ row.created_at }}" datetime="{{ row.created_at }}">{{ row.created_at }}</time>
@@ -97,7 +108,7 @@
               <button class="button button-ghost" type="submit">禁用</button>
               {% endif %}
             </form>
-            {% if row.username != platform_admin %}
+            {% if row.username != platform_admin and row.username != username %}
             <form class="admin-inline-form" method="post" action="{{ url_for('admin_delete_account') }}" onsubmit="return confirm('删除这个账号及其样本、任务和文件？此操作不能恢复。');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="username" value="{{ row.username }}">

@@ -9,7 +9,7 @@ from pathlib import Path
 from web.job_delete import artifact_paths
 from web.user_data_removal import stop_active_jobs
 from web.pg import connection
-from web.platform_admin import PLATFORM_ADMIN_USERNAME
+from web.platform_admin import is_builtin_admin
 from web.storage_paths import contained_path, is_inside
 from web.upload_io import session_directory
 from web.users_store import fetch_user
@@ -28,8 +28,8 @@ def delete_account(username: str, data_root: Path) -> None:
     such as users.json is left untouched. If any active task cannot be stopped,
     no rows or files are removed.
     """
-    if username == PLATFORM_ADMIN_USERNAME:
-        raise PermissionError("不能删除平台管理员。")
+    if is_builtin_admin(username):
+        raise PermissionError("不能删除内置管理员 admin。")
     if fetch_user(username) is None:
         raise LookupError(username)
     root = data_root.resolve()
