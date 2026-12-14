@@ -34,6 +34,8 @@
 | `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[ADR-0006](adr/0006-api-contract-shape.md)；[api_contract.md](api_contract.md)） |
 | `web/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
 | `scripts/generate_frontend_assets.py` | 从 `api_contract.py` 生成 `job_status.js`、同步 OpenAPI 状态枚举，并生成薄 `fastq_pairing.js` 客户端 |
+| `web/submission_contract.py` | 提交契约：样本编号、k-mer、样本档案字段的唯一来源；由生成脚本写入 `web/static/submission_contract.js` |
+| `web/static/upload_client.js` | 可续传上传客户端（分块 PUT、SHA-256、上传会话）；用 `node --test tests/js/*.test.js` 测试 |
 | `web/static/batch_rows.js` | 多样本有序任务受理客户端 module（合并已受理行、字典序、`admitOrderedRows`） |
 | `web/http_errors.py` | JSON 错误助手（`fail` + `meta`） |
 | `web/runtime_config.py` | 启动期环境校验与 Docker 钩子 |

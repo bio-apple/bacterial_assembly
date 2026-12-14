@@ -12,7 +12,11 @@ from typing import Any
 from web.modules import GENOME_ASSEMBLY_MODULE_ID
 from web.notices import note_job
 from web.pg import execute
-from web.submission_contract import SAMPLE_PROFILE_FIELDS, sample_id_valid
+from web.submission_contract import (
+    SAMPLE_PROFILE_FIELDS,
+    kmer_text_valid,
+    sample_id_valid,
+)
 from web.task_staging import Staging
 from web.task_acceptance import (
     MSG_ADMISSION_DEFERRED,
@@ -339,13 +343,8 @@ def parse_spades_options(
             "parameter_invalid",
             parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
         )
-    if kmers_text:
-        from scripts.run_spades import kmer_list
-
-        try:
-            kmer_list(kmers_text)
-        except ValueError:
-            raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER) from None
+    if kmers_text and not kmer_text_valid(kmers_text):
+        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
     if careful and "spades" not in assembler_list:
         raise AnalysisIntakeError(
             "parameter_invalid",

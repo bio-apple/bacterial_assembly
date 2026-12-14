@@ -46,9 +46,17 @@ def render_submission_contract_js() -> str:
   const SAMPLE_ID_RE = new RegExp("^" + SAMPLE_ID_PATTERN + "$");
   const SAMPLE_PROFILE_FIELDS = {json.dumps(list(c.SAMPLE_PROFILE_FIELDS), indent=2)};
   const BATCH_FIELDS = {json.dumps(list(c.BATCH_FIELDS))};
+  const KMER_MAX = {c.KMER_MAX};
+  const KMER_LIST_RE = new RegExp("^" + {json.dumps(c.KMER_LIST_PATTERN)} + "$");
 
   function sampleIdValid(value) {{
     return SAMPLE_ID_RE.test(String(value || ""));
+  }}
+
+  function kmerTextValid(text) {{
+    const value = String(text || "");
+    if (!KMER_LIST_RE.test(value)) return false;
+    return value.split(",").every((part) => Number(part) <= KMER_MAX && Number(part) % 2 === 1);
   }}
 
   global.SubmissionContract = {{
@@ -56,6 +64,7 @@ def render_submission_contract_js() -> str:
     SAMPLE_PROFILE_FIELDS,
     BATCH_FIELDS,
     sampleIdValid,
+    kmerTextValid,
   }};
 }})(window);
 """

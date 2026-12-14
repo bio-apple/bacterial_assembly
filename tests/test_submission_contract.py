@@ -48,6 +48,18 @@ class ContractConsumersTests(unittest.TestCase):
             with self.assertRaises(AnalysisIntakeError):
                 parse_sample_name(value)
 
+    def test_kmer_rule_agrees_with_the_spades_runner(self):
+        from scripts.run_spades import kmer_list
+        from web.submission_contract import kmer_text_valid
+
+        for text in ("21", "21,33,127", "", "22", "129", "21,", "0", "21,32", "a", "1,3"):
+            try:
+                kmer_list(text)
+                runner_ok = True
+            except ValueError:
+                runner_ok = False
+            self.assertEqual(kmer_text_valid(text), runner_ok, text)
+
     def test_changing_the_contract_changes_validation_and_generated_js(self):
         import re
 

@@ -28,5 +28,17 @@ SAMPLE_PROFILE_FIELDS = (
 BATCH_FIELDS = ("batch_label", "platform")
 
 
+# SPAdes k-mer list: comma-separated positive integers, each odd and at most 127.
+KMER_MAX = 127
+KMER_LIST_PATTERN = r"[1-9][0-9]*(,[1-9][0-9]*)*"
+KMER_LIST_RE = re.compile(KMER_LIST_PATTERN)
+
+
+def kmer_text_valid(text: object) -> bool:
+    if not isinstance(text, str) or not KMER_LIST_RE.fullmatch(text):
+        return False
+    return all(int(item) <= KMER_MAX and int(item) % 2 == 1 for item in text.split(","))
+
+
 def sample_id_valid(value: object) -> bool:
     return isinstance(value, str) and bool(SAMPLE_ID_RE.fullmatch(value))

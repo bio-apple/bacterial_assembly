@@ -46,6 +46,30 @@
     return out;
   }
 
+  /**
+   * Form body for one row's POST /api/jobs. Pure: everything comes from `ctx`
+   * ({defaults, assemblerOrder, r1Id, r2Id, spadesKmers, spadesCareful}).
+   */
+  function buildSubmissionBody(row, ctx) {
+    const body = new URLSearchParams();
+    body.set("sample", row.sampleId);
+    const profile = mergeInheritedProfile(ctx.defaults, ensureOverrides(row));
+    for (const [name, value] of Object.entries(profile)) {
+      body.set(name, value);
+    }
+    const order = ctx.assemblerOrder || [];
+    body.set("assembler_order", JSON.stringify(order));
+    for (const name of order) body.append("assembler", name);
+    body.set("r1_session", ctx.r1Id);
+    body.set("r2_session", ctx.r2Id);
+    if (order.includes("spades")) {
+      const kmers = String(ctx.spadesKmers || "").trim();
+      if (kmers) body.set("spades_kmers", kmers);
+      if (ctx.spadesCareful) body.set("spades_careful", "on");
+    }
+    return body;
+  }
+
   function compareAsciiLower(left, right) {
     const a = String(left || "").toLowerCase();
     const b = String(right || "").toLowerCase();
@@ -144,6 +168,7 @@
     emptyOverrides,
     ensureOverrides,
     mergeInheritedProfile,
+    buildSubmissionBody,
     compareAsciiLower,
     sortBySampleId,
     rowKey,

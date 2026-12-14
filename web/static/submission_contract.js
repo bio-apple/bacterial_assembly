@@ -12,9 +12,17 @@
   "notes"
 ];
   const BATCH_FIELDS = ["batch_label", "platform"];
+  const KMER_MAX = 127;
+  const KMER_LIST_RE = new RegExp("^" + "[1-9][0-9]*(,[1-9][0-9]*)*" + "$");
 
   function sampleIdValid(value) {
     return SAMPLE_ID_RE.test(String(value || ""));
+  }
+
+  function kmerTextValid(text) {
+    const value = String(text || "");
+    if (!KMER_LIST_RE.test(value)) return false;
+    return value.split(",").every((part) => Number(part) <= KMER_MAX && Number(part) % 2 === 1);
   }
 
   global.SubmissionContract = {
@@ -22,5 +30,6 @@
     SAMPLE_PROFILE_FIELDS,
     BATCH_FIELDS,
     sampleIdValid,
+    kmerTextValid,
   };
 })(window);
