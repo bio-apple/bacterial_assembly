@@ -1,5 +1,54 @@
 /* Multi-sample pair-row helpers (ordered admit / merge). */
 (function (global) {
+  const SAMPLE_OVERRIDE_FIELDS = [
+    "display_name",
+    "species_name",
+    "strain_code",
+    "sample_type",
+    "submitter",
+    "collected_on",
+    "notes",
+  ];
+  const SHARED_BATCH_FIELDS = ["batch_label", "platform"];
+
+  function emptyOverrides() {
+    const out = {};
+    for (const name of SAMPLE_OVERRIDE_FIELDS) out[name] = "";
+    return out;
+  }
+
+  function ensureOverrides(row) {
+    if (!row.overrides || typeof row.overrides !== "object") {
+      row.overrides = emptyOverrides();
+    } else {
+      for (const name of SAMPLE_OVERRIDE_FIELDS) {
+        if (typeof row.overrides[name] !== "string") row.overrides[name] = "";
+      }
+    }
+    return row.overrides;
+  }
+
+  /**
+   * Merge 本批默认 with 行覆盖. Blank override inherits default; blank does not clear.
+   * Shared batch fields are taken only from defaults.
+   */
+  function mergeInheritedProfile(defaults, overrides) {
+    const srcDefaults = defaults || {};
+    const srcOverrides = overrides || {};
+    const out = {};
+    for (const name of SAMPLE_OVERRIDE_FIELDS) {
+      const over = String(srcOverrides[name] || "").trim();
+      const base = String(srcDefaults[name] || "").trim();
+      const value = over || base;
+      if (value) out[name] = value;
+    }
+    for (const name of SHARED_BATCH_FIELDS) {
+      const value = String(srcDefaults[name] || "").trim();
+      if (value) out[name] = value;
+    }
+    return out;
+  }
+
   function compareAsciiLower(left, right) {
     const a = String(left || "").toLowerCase();
     const b = String(right || "").toLowerCase();
@@ -24,7 +73,10 @@
     const previous = new Map((previousRows || []).map((row) => [rowKey(row), row]));
     return nextRows.map((row) => {
       const prior = previous.get(rowKey(row));
-      if (!prior) return row;
+      if (!prior) {
+        ensureOverrides(row);
+        return row;
+      }
       if (prior.jobId) {
         return {
           ...row,
@@ -33,6 +85,7 @@
           idempotencyKey: prior.idempotencyKey,
           status: prior.status,
           message: prior.message,
+          overrides: { ...emptyOverrides(), ...(prior.overrides || {}) },
         };
       }
       return {
@@ -41,6 +94,7 @@
         idempotencyKey: prior.idempotencyKey || row.idempotencyKey,
         status: prior.status || row.status,
         message: prior.message || row.message,
+        overrides: { ...emptyOverrides(), ...(prior.overrides || {}) },
       };
     });
   }
@@ -88,6 +142,11 @@
   }
 
   global.BatchRows = {
+    SAMPLE_OVERRIDE_FIELDS,
+    SHARED_BATCH_FIELDS,
+    emptyOverrides,
+    ensureOverrides,
+    mergeInheritedProfile,
     compareAsciiLower,
     sortBySampleId,
     rowKey,

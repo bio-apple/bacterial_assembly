@@ -79,7 +79,7 @@
             <b>01</b><span><strong>上传 FASTQ</strong><small>配对推断</small></span>
           </button>
           <button type="button" class="wizard-tab" data-wizard-tab="2" role="tab" aria-selected="false">
-            <b>02</b><span><strong>样本信息</strong><small>共享选填</small></span>
+            <b>02</b><span><strong>样本信息</strong><small>默认与覆盖</small></span>
           </button>
           <button type="button" class="wizard-tab" data-wizard-tab="3" role="tab" aria-selected="false">
             <b>03</b><span><strong>组装配置</strong><small>组装方法</small></span>
@@ -102,8 +102,9 @@
           </div>
 
           <div class="wizard-panel" data-wizard-panel="2" role="tabpanel" hidden>
-            <p class="resource-policy">样本编号在上一步核对表中按行填写。以下选填信息会套用到本批全部样本。</p>
-            <div class="sample-fields">
+            <p class="resource-policy">样本编号在上一步核对表中按行填写。上方为本批默认；下方可按行覆盖按样本字段。行内空白表示继承本批默认，不表示清空。测序批次与测序平台仅本批共享。已受理行不可再改。</p>
+            <h3 class="sample-section-title">本批默认</h3>
+            <div class="sample-fields" id="batch-defaults">
               <label class="field"><span>样本名称</span><input name="display_name" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>菌种名称</span><input name="species_name" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>菌株编号</span><input name="strain_code" maxlength="200" autocomplete="off"></label>
@@ -113,6 +114,25 @@
               <label class="field"><span>测序批次</span><input name="batch_label" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>测序平台</span><input name="platform" maxlength="200" autocomplete="off"></label>
               <label class="field field-wide"><span>备注</span><input name="notes" maxlength="500" autocomplete="off"></label>
+            </div>
+            <h3 class="sample-section-title">行覆盖</h3>
+            <p class="resource-policy" id="override-empty-hint">完成上一步配对后，将按样本编号列出可覆盖字段。</p>
+            <div class="pair-table-wrap override-table-wrap" id="override-table-wrap" hidden>
+              <table class="pair-table override-table" id="override-table">
+                <thead>
+                  <tr>
+                    <th scope="col">样本编号</th>
+                    <th scope="col">样本名称</th>
+                    <th scope="col">菌种名称</th>
+                    <th scope="col">菌株编号</th>
+                    <th scope="col">样本类型</th>
+                    <th scope="col">送检单位</th>
+                    <th scope="col">采样日期</th>
+                    <th scope="col">备注</th>
+                  </tr>
+                </thead>
+                <tbody id="override-table-body"></tbody>
+              </table>
             </div>
             <p class="resource-policy">所有账号共享全局队列：一次只运行一个完整分析任务，按提交顺序依次执行。默认一个组装 Worker，同一任务的方法按选择顺序逐个运行；单个方法失败不阻止其余方法。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。</p>
             <div class="wizard-nav">

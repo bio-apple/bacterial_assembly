@@ -67,31 +67,85 @@
     <section class="panel submit-panel">
       <div class="panel-heading"><div><h2>准备样本</h2></div><span class="step-mark">四步提交流程</span></div>
       <div class="wizard-tabs" aria-label="提交流程">
-        <div class="wizard-tab is-active"><b>01</b><span><strong>上传 FASTQ</strong><small>R1 / R2</small></span></div>
-        <div class="wizard-tab"><b>02</b><span><strong>样本信息</strong><small>样本编号</small></span></div>
+        <div class="wizard-tab is-active"><b>01</b><span><strong>上传 FASTQ</strong><small>配对推断</small></span></div>
+        <div class="wizard-tab"><b>02</b><span><strong>样本信息</strong><small>默认与覆盖</small></span></div>
         <div class="wizard-tab"><b>03</b><span><strong>组装配置</strong><small>组装方法</small></span></div>
         <div class="wizard-tab"><b>04</b><span><strong>审查提交</strong><small>确认后排队</small></span></div>
       </div>
-      <div class="sample-lane">
-        <div class="file-lane"><span class="lane-tag">R1</span><span class="lane-content"><b>Read 1 (*)</b><small class="file-name">静态预览 · 不可选择文件</small></span><span class="file-pick">浏览</span></div>
-        <div class="lane-link"><i></i><span>PAIRED</span><i></i></div>
-        <div class="file-lane"><span class="lane-tag lane-tag-alt">R2</span><span class="lane-content"><b>Read 2 (*)</b><small class="file-name">静态预览 · 不可选择文件</small></span><span class="file-pick">浏览</span></div>
+      <p class="form-message">（*）为必填 · 静态预览不会实际上传、校验或入队</p>
+      <div class="pair-table-wrap">
+        <table class="pair-table">
+          <thead>
+            <tr><th scope="col">样本编号 (*)</th><th scope="col">R1</th><th scope="col">R2</th><th scope="col">状态</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input class="pair-sample-input" value="isolate_01" disabled></td>
+              <td>isolate_01_R1.fastq.gz · 12.0 MB</td>
+              <td>isolate_01_R2.fastq.gz · 11.8 MB</td>
+              <td>待提交</td>
+            </tr>
+            <tr>
+              <td><input class="pair-sample-input" value="isolate_02" disabled></td>
+              <td>isolate_02_R1.fastq.gz · 9.4 MB</td>
+              <td>isolate_02_R2.fastq.gz · 9.1 MB</td>
+              <td>待提交</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div class="sample-fields" style="margin-top:16px">
-        <p class="form-message">（*）为必填</p>
-        <label class="field field-wide"><span>样本编号 (*)</span><input value="isolate_01" disabled></label>
-        <small class="field-wide">同一账号下样本编号不能重复。再次使用已有编号会沿用样本信息；本次仍会创建新的测序数据。</small>
+      <h3 class="sample-section-title">本批默认</h3>
+      <div class="sample-fields">
         <label class="field"><span>样本名称</span><input disabled></label>
-        <label class="field"><span>菌种名称</span><input disabled></label>
+        <label class="field"><span>菌种名称</span><input value="Escherichia coli" disabled></label>
         <label class="field"><span>菌株编号</span><input disabled></label>
         <label class="field"><span>样本类型</span><input disabled></label>
         <label class="field"><span>送检单位</span><input disabled></label>
         <label class="field"><span>采样日期</span><input type="date" disabled></label>
-        <label class="field"><span>测序批次</span><input disabled></label>
-        <label class="field"><span>测序平台</span><input disabled></label>
+        <label class="field"><span>测序批次</span><input value="RUN-2026-12" disabled></label>
+        <label class="field"><span>测序平台</span><input value="Illumina" disabled></label>
         <label class="field field-wide"><span>备注</span><input disabled></label>
       </div>
-      <p class="resource-policy">测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。样本信息中留空的选填项不会清除已有内容。</p>
+      <h3 class="sample-section-title">行覆盖</h3>
+      <div class="pair-table-wrap override-table-wrap">
+        <table class="pair-table override-table">
+          <thead>
+            <tr>
+              <th scope="col">样本编号</th>
+              <th scope="col">样本名称</th>
+              <th scope="col">菌种名称</th>
+              <th scope="col">菌株编号</th>
+              <th scope="col">样本类型</th>
+              <th scope="col">送检单位</th>
+              <th scope="col">采样日期</th>
+              <th scope="col">备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="override-sample-id">isolate_01</td>
+              <td><input class="override-input" value="一号分离株" disabled></td>
+              <td><input class="override-input" disabled title="留空则继承本批默认"></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" type="date" disabled></td>
+              <td><input class="override-input" disabled></td>
+            </tr>
+            <tr>
+              <td class="override-sample-id">isolate_02</td>
+              <td><input class="override-input" value="二号分离株" disabled></td>
+              <td><input class="override-input" value="Klebsiella pneumoniae" disabled></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" disabled></td>
+              <td><input class="override-input" type="date" disabled></td>
+              <td><input class="override-input" disabled></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="resource-policy">行内空白表示继承本批默认。测序批次与测序平台仅本批共享。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。</p>
       <fieldset class="assembler-select">
         <legend>组装方法 (*) <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
         <div class="assembler-card-list">
@@ -120,13 +174,10 @@
       </fieldset>
       <p class="resource-policy">所有账号共享全局队列：一次只运行一个完整分析任务，按提交顺序依次执行。默认一个组装 Worker，同一任务的方法按选择顺序逐个运行。</p>
       <ul class="review-list">
-        <li><strong>样本编号</strong><span>isolate_01</span></li>
-        <li><strong>R1 / R2</strong><span>静态预览 · 未选择文件</span></li>
-        <li><strong>校验</strong><span>未执行</span></li>
+        <li><strong>样本行</strong><span>isolate_01 → isolate_02</span></li>
         <li><strong>组装方法</strong><span>未选择</span></li>
-        <li><strong>后续流程</strong><span>fastp 质控 → 所选组装 → QUAST 评估</span></li>
+        <li><strong>后续流程</strong><span>每行各一次任务受理 · 全局队列 FIFO · fastp → 组装 → QUAST</span></li>
       </ul>
-      <p class="form-message">静态预览不会实际上传、校验或入队。</p>
       <p><a class="button" href="job.html">查看任务监控示意 →</a></p>
     </section>
     <aside class="queue-column">

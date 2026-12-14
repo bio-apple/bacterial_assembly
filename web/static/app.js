@@ -33,10 +33,13 @@
   const unpairedList = document.querySelector("#unpaired-list");
   const batchHint = document.querySelector("#batch-upload-hint");
   const batchResult = document.querySelector("#batch-result");
+  const overrideTableWrap = document.querySelector("#override-table-wrap");
+  const overrideTableBody = document.querySelector("#override-table-body");
+  const overrideEmptyHint = document.querySelector("#override-empty-hint");
   let selected = new URLSearchParams(window.location.search).get("job");
   let jobsById = new Map();
   let assemblerOrder = [];
-  /** @type {Array<{key:string,sampleId:string,stem:string,r1File:File,r2File:File,r1Name:string,r2Name:string,status:string,message:string,jobId:?string}>} */
+  /** @type {Array<{key:string,sampleId:string,stem:string,r1File:File,r2File:File,r1Name:string,r2Name:string,status:string,message:string,jobId:?string,overrides?:Record<string,string>}>} */
   let pairRows = [];
   let submitting = false;
   let uploadGeneration = 0;
@@ -321,10 +324,68 @@
     return completed.upload.id;
   }
 
+  function readBatchDefaults() {
+    const defaults = {};
+    for (const name of [
+      ...batchRows.SAMPLE_OVERRIDE_FIELDS,
+      ...batchRows.SHARED_BATCH_FIELDS,
+    ]) {
+      const field = form.elements[name];
+      defaults[name] = field && typeof field.value === "string" ? field.value : "";
+    }
+    return defaults;
+  }
+
+  function renderOverrideTable() {
+    if (!overrideTableBody || !overrideTableWrap) return;
+    overrideTableBody.replaceChildren();
+    const hasRows = pairRows.length > 0;
+    overrideTableWrap.hidden = !hasRows;
+    if (overrideEmptyHint) {
+      overrideEmptyHint.hidden = hasRows;
+      if (!hasRows) {
+        overrideEmptyHint.textContent = "完成上一步配对后，将按样本编号列出可覆盖字段。";
+      }
+    }
+    pairRows.forEach((row) => {
+      const overrides = batchRows.ensureOverrides(row);
+      const locked = Boolean(row.jobId);
+      const tr = document.createElement("tr");
+      tr.dataset.pairKey = row.key;
+      const sampleCell = document.createElement("td");
+      sampleCell.className = "override-sample-id";
+      sampleCell.textContent = row.sampleId || "—";
+      tr.append(sampleCell);
+      for (const name of batchRows.SAMPLE_OVERRIDE_FIELDS) {
+        const td = document.createElement("td");
+        const input = document.createElement("input");
+        input.className = "override-input";
+        input.dataset.overrideField = name;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        if (name === "collected_on") input.type = "date";
+        else input.type = "text";
+        if (name === "notes") input.maxLength = 500;
+        else if (name !== "collected_on") input.maxLength = 200;
+        input.value = overrides[name] || "";
+        input.disabled = locked;
+        input.title = locked ? "已受理行不可修改" : "留空则继承本批默认";
+        input.addEventListener("input", () => {
+          overrides[name] = input.value;
+        });
+        td.append(input);
+        tr.append(td);
+      }
+      tr.classList.toggle("is-admitted", locked);
+      overrideTableBody.append(tr);
+    });
+  }
+
   function renderPairTable() {
     pairTableBody.replaceChildren();
     pairTable.hidden = pairRows.length === 0;
     pairRows.forEach((row, index) => {
+      batchRows.ensureOverrides(row);
       const tr = document.createElement("tr");
       tr.dataset.pairKey = row.key;
       const sampleCell = document.createElement("td");
@@ -338,6 +399,7 @@
         input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
         updateReady();
         updateReviewSummary();
+        renderOverrideTable();
       });
       input.addEventListener("change", () => {
         row.sampleId = input.value.trim();
@@ -360,6 +422,7 @@
       pairTableBody.append(tr);
       void index;
     });
+    renderOverrideTable();
     updateReady();
   }
 
@@ -406,6 +469,7 @@
       message: "待提交",
       jobId: null,
       idempotencyKey: newIdempotencyKey(`${pair.stem}-${index}`),
+      overrides: batchRows.emptyOverrides(),
     })).filter((row) => row.r1File && row.r2File);
     pairRows = batchRows.mergePreservingAdmitted(pairRows, nextRows);
     sortPairRowsBySampleId();
@@ -449,6 +513,7 @@
     row.message = messageText;
     const cell = pairTableBody.querySelector(`[data-pair-status="${row.key}"]`);
     if (cell) cell.textContent = messageText;
+    if (statusText === "admitted") renderOverrideTable();
   }
 
   function renderJobs(jobs) {
@@ -717,10 +782,7 @@
       if (row.jobId) skipped += 1;
     }
 
-    const profileFields = [
-      "display_name", "species_name", "strain_code", "sample_type",
-      "submitter", "collected_on", "batch_label", "platform", "notes",
-    ];
+    const batchDefaults = readBatchDefaults();
     const result = await batchRows.admitOrderedRows(rows, {
       ensureIdempotencyKey: (row) => newIdempotencyKey(row.key),
       setRowStatus,
@@ -728,9 +790,12 @@
       buildBody: (row, r1Id, r2Id) => {
         const body = new URLSearchParams();
         body.set("sample", row.sampleId);
-        for (const name of profileFields) {
-          const field = form.elements[name];
-          if (field && field.value.trim()) body.set(name, field.value.trim());
+        const profile = batchRows.mergeInheritedProfile(
+          batchDefaults,
+          batchRows.ensureOverrides(row)
+        );
+        for (const [name, value] of Object.entries(profile)) {
+          body.set(name, value);
         }
         body.set("assembler_order", JSON.stringify(assemblerOrder));
         for (const name of assemblerOrder) body.append("assembler", name);
@@ -793,6 +858,7 @@
     wizardPanels.forEach((panel) => {
       panel.hidden = Number(panel.dataset.wizardPanel) !== step;
     });
+    if (step === 2) renderOverrideTable();
     if (step === 4) updateReviewSummary();
   }
 
@@ -803,17 +869,7 @@
     button.addEventListener("click", () => showWizardStep(Math.min(4, wizardStep + 1)));
   });
   document.querySelectorAll("[data-wizard-prev]").forEach((button) => {
-    button.addEventListener("click", () => {
-      wizardStep = Math.max(1, wizardStep - 1);
-      wizardTabs.forEach((tab) => {
-        const active = Number(tab.dataset.wizardTab) === wizardStep;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", String(active));
-      });
-      wizardPanels.forEach((panel) => {
-        panel.hidden = Number(panel.dataset.wizardPanel) !== wizardStep;
-      });
-    });
+    button.addEventListener("click", () => showWizardStep(Math.max(1, wizardStep - 1)));
   });
 
   updateReady();

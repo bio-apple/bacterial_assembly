@@ -372,6 +372,29 @@ h1, h2, h3 {
 .field-row { display: grid; grid-template-columns: minmax(180px, .75fr) minmax(0, 1.25fr); align-items: end; gap: 12px; }
 .sample-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .sample-fields .field-wide { grid-column: 1 / -1; }
+.sample-section-title {
+  margin: 18px 0 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.override-table-wrap { margin-top: 4px; }
+.override-table .override-sample-id {
+  font: 11px var(--mono);
+  white-space: nowrap;
+}
+.override-table .override-input {
+  width: min(140px, 100%);
+  min-width: 96px;
+  padding: 6px 8px;
+  border: 1px solid #cfd5e4;
+  border-radius: 8px;
+  font: 11px var(--mono);
+}
+.override-table tr.is-admitted .override-input {
+  background: #F3F5FA;
+  color: var(--muted);
+}
 .resource-policy { margin: 0 0 2px; color: var(--muted); font-size: 10px; line-height: 1.7; }
 .field { display: grid; gap: 7px; color: var(--muted); font-size: 11px; }
 .field small, .assembler-select legend small { color: var(--faint); font: 9px var(--mono); }
