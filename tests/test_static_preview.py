@@ -120,3 +120,33 @@ class StaticPreviewParityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaticPreviewDriftTests(unittest.TestCase):
+    """Cheap guards so the static preview cannot silently drift from the live app."""
+
+    # Preview-only ids that intentionally have no live counterpart.
+    PREVIEW_ONLY_IDS = {
+        "job": {"comparison-title", "detail-preview", "pipeline-title", "qc-title", "result-preview"},
+    }
+
+    def test_shared_stylesheet_copies_are_identical(self):
+        self.assertEqual(
+            (ROOT / "assets" / "style.css").read_text(encoding="utf-8"),
+            (ROOT / "web" / "static" / "style.css").read_text(encoding="utf-8"),
+        )
+
+    def test_preview_element_ids_exist_in_live_templates(self):
+        import re
+
+        templates = ROOT / "web" / "templates"
+
+        def ids(path: Path) -> set[str]:
+            return set(re.findall(r'\bid="([^"{}]+)"', path.read_text(encoding="utf-8")))
+
+        shell_ids = ids(templates / "_topbar.html")
+        for page in ("dashboard", "job", "history", "overview", "modules", "device", "login", "report"):
+            preview_ids = ids(ROOT / "{}.html".format(page))
+            live_ids = ids(templates / "{}.html".format(page)) | shell_ids
+            missing = preview_ids - live_ids - self.PREVIEW_ONLY_IDS.get(page, set())
+            self.assertEqual(missing, set(), "{}.html has ids missing from the live page".format(page))
