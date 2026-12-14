@@ -29,7 +29,7 @@ class LabFixedHostAppDefaultsTests(unittest.TestCase):
                 {
                     "SECRET_KEY": "x" * 32,
                     "DATA_ROOT": "/tmp/bacterial-assembly-lab-profile-test",
-                    "USERS": {"admin": {"password_hash": "x", "disabled": False}},
+                    "USERS": {"admin": "scrypt:test"},
                     "TESTING": True,
                 }
             )
@@ -44,7 +44,7 @@ class LabFixedHostAppDefaultsTests(unittest.TestCase):
             {
                 "SECRET_KEY": "x" * 32,
                 "DATA_ROOT": "/tmp/bacterial-assembly-lab-profile-test",
-                "USERS": {"admin": {"password_hash": "x", "disabled": False}},
+                "USERS": {"admin": "scrypt:test"},
                 "TESTING": True,
                 "TRUST_PROXY": True,
             }
