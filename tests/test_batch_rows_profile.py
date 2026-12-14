@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BATCH_ROWS_JS = ROOT / "web" / "static" / "batch_rows.js"
+CONTRACT_JS = ROOT / "web" / "static" / "submission_contract.js"
 
 
 @unittest.skipUnless(shutil.which("node"), "node not available")
@@ -18,10 +19,11 @@ class BatchRowsProfileMergeTests(unittest.TestCase):
         script = f"""
 const fs = require('fs');
 const vm = require('vm');
-const code = fs.readFileSync({json.dumps(str(BATCH_ROWS_JS))}, 'utf8');
 const sandbox = {{ window: {{}}, console }};
 vm.createContext(sandbox);
-vm.runInContext(code, sandbox);
+for (const file of [{json.dumps(str(CONTRACT_JS))}, {json.dumps(str(BATCH_ROWS_JS))}]) {{
+  vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+}}
 const out = sandbox.window.BatchRows.mergeInheritedProfile(
   {json.dumps(defaults)},
   {json.dumps(overrides)}

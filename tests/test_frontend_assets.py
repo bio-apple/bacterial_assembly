@@ -14,6 +14,7 @@ class FrontendAssetsTests(unittest.TestCase):
             render_fastq_pairing_js,
             render_job_status_js,
             render_openapi_status_enums,
+            render_submission_contract_js,
         )
 
         static = ROOT / "web" / "static"
@@ -24,6 +25,10 @@ class FrontendAssetsTests(unittest.TestCase):
         self.assertEqual(
             (static / "fastq_pairing.js").read_text(encoding="utf-8"),
             render_fastq_pairing_js(),
+        )
+        self.assertEqual(
+            (static / "submission_contract.js").read_text(encoding="utf-8"),
+            render_submission_contract_js(),
         )
         openapi = (ROOT / "docs" / "api_contract.openapi.yaml").read_text(encoding="utf-8")
         self.assertEqual(openapi, render_openapi_status_enums(openapi))

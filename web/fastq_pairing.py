@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from web.submission_contract import SAMPLE_ID_MAX_LENGTH
+from web.submission_contract import sample_id_valid as _contract_sample_id_valid
 from web.upload_io import FASTQ_SUFFIXES
 
 _EXT_RE = re.compile(
@@ -14,7 +16,6 @@ _EXT_RE = re.compile(
 # Prefer Illumina-style _R1_001 / _R2 before bare _1/_2.
 _MATE_R_RE = re.compile(r"^(.*)_(R[12])(?:_001)?$", re.IGNORECASE)
 _MATE_NUM_RE = re.compile(r"^(.*)_([12])$")
-_SAMPLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 @dataclass(frozen=True)
@@ -58,11 +59,11 @@ def default_sample_id(stem: str) -> str:
         cleaned = "sample"
     if cleaned[0] in "._-":
         cleaned = "s" + cleaned
-    return cleaned[:64]
+    return cleaned[:SAMPLE_ID_MAX_LENGTH]
 
 
 def sample_id_valid(value: str) -> bool:
-    return bool(_SAMPLE_RE.fullmatch(value or ""))
+    return _contract_sample_id_valid(value or "")
 
 
 def infer_pairs(filenames: list[str]) -> PairingResult:

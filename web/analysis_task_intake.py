@@ -12,6 +12,7 @@ from typing import Any
 from web.modules import GENOME_ASSEMBLY_MODULE_ID
 from web.notices import note_job
 from web.pg import execute
+from web.submission_contract import SAMPLE_PROFILE_FIELDS, sample_id_valid
 from web.task_staging import Staging
 from web.task_acceptance import (
     MSG_ADMISSION_DEFERRED,
@@ -38,15 +39,7 @@ def checksum_or_none(value) -> str | None:
     return None
 
 
-_SAMPLE_PROFILE_COLUMNS = (
-    "display_name",
-    "species_name",
-    "strain_code",
-    "sample_type",
-    "submitter",
-    "collected_on",
-    "notes",
-)
+_SAMPLE_PROFILE_COLUMNS = SAMPLE_PROFILE_FIELDS
 
 
 def apply_sample_profile(db: Any, sample_id: str, profile: Mapping | None) -> None:
@@ -325,7 +318,7 @@ def parse_assembler_order(
 def parse_sample_name(sample: str) -> str:
     from web.errors import parameter_message
 
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", sample):
+    if not sample_id_valid(sample):
         raise AnalysisIntakeError(
             "parameter_invalid",
             parameter_message("样本编号包含不支持的字符。"),

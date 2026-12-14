@@ -1,15 +1,12 @@
 /* Multi-sample pair-row helpers (ordered admit / merge). */
 (function (global) {
-  const SAMPLE_OVERRIDE_FIELDS = [
-    "display_name",
-    "species_name",
-    "strain_code",
-    "sample_type",
-    "submitter",
-    "collected_on",
-    "notes",
-  ];
-  const SHARED_BATCH_FIELDS = ["batch_label", "platform"];
+  // Field lists come from the generated 提交契约 (web/submission_contract.py).
+  const contract = global.SubmissionContract;
+  if (!contract) {
+    throw new Error("submission_contract.js must load before batch_rows.js");
+  }
+  const SAMPLE_OVERRIDE_FIELDS = contract.SAMPLE_PROFILE_FIELDS;
+  const SHARED_BATCH_FIELDS = contract.BATCH_FIELDS;
 
   function emptyOverrides() {
     const out = {};
