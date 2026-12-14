@@ -1,0 +1,6 @@
+Latin-subset woff2 files, taken unmodified from npm packages:
+  @fontsource-variable/source-sans-3 5.3.2  -> source-sans-3-latin-wght-normal.woff2 (weights 200-900)
+  @fontsource/ibm-plex-mono          5.3.2  -> ibm-plex-mono-latin-{400,500,600}-normal.woff2
+Chinese text uses the system sans-serif stack; no CJK font is bundled.
+Licensed under the SIL Open Font License 1.1, see OFL.txt.
+web/static/fonts is the source of truth; assets/fonts is a mirror (scripts/sync_pages_style.sh).

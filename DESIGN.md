@@ -126,7 +126,7 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 
 ## Components
 
-- **Button**：primary（实心 brand）、ghost（描边）、cancel（coral 描边）、danger（实心危险）。禁用态降低透明度并 `cursor: not-allowed`/`wait`。
+- **Button**：primary（实心 brand）、ghost（描边）、cancel（danger 描边）、danger（实心危险）。禁用态降低透明度并 `cursor: not-allowed`/`wait`。
 - **Input / Select**：明确 label、焦点 3px brand outline；错误用 `role="alert"` 文案关联。
 - **Status pill**：色点 + 中文状态名；partial_success / cancelling 不得伪装成 succeeded / cancelled。
 - **Data table**：表头 soft 底、行 hover 轻底；空状态一句说明 + 可选 CTA。
