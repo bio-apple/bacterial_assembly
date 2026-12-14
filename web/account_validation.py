@@ -22,7 +22,7 @@ def require_password_length(password: str) -> None:
 
 def require_password_policy(password: str, *, username: str | None = None) -> None:
     require_password_length(password)
-    from web.platform_admin import PLATFORM_ADMIN_INITIAL_PASSWORD
+    from web.viewer import PLATFORM_ADMIN_INITIAL_PASSWORD
 
     if password == PLATFORM_ADMIN_INITIAL_PASSWORD:
         raise ValueError("密码不能使用初始口令。")

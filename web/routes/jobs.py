@@ -409,9 +409,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
             return rerun_response(
                 rerun_error("forbidden", "只能重新分析自己账号下的任务。"), 403
             )
-        from web.ownership import can_rerun_job
+        from web.viewer import current_viewer
 
-        if not can_rerun_job(row, session["username"]):
+        if not current_viewer().can_rerun(row):
             return rerun_response(
                 rerun_error("not_found", "原来的测序文件已经不在，不能重新分析。"), 409
             )

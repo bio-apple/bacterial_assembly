@@ -20,13 +20,14 @@ from flask import (
 from web.account_delete import AccountDeleteBlocked, delete_account
 from web.factory_reset import FactoryResetBlocked, reset_user_data
 from web.pg import DatabaseError, IntegrityError, UniqueViolation
-from web.platform_admin import (
+from web.viewer import (
     PLATFORM_ADMIN_USERNAME,
     ROLE_LABELS,
     ROLE_USER,
     ROLES,
+    current_viewer,
+    forget_viewer,
     is_builtin_admin,
-    is_platform_admin,
 )
 from web.service_restart import (
     ServiceRestartError,
@@ -42,7 +43,6 @@ from web.users_store import (
     list_user_accounts,
     set_account_disabled,
     set_account_password,
-    user_must_change_password,
     verify_credentials,
 )
 
@@ -57,7 +57,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
-            if not is_platform_admin(session.get("username")):
+            if not current_viewer().is_admin:
                 abort(404)
             return view(*args, **kwargs)
 
@@ -65,7 +65,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
 
     def _change_password_page(*, error: str | None = None, status: int = 200):
         username = session["username"]
-        must_change = user_must_change_password(username)
+        must_change = current_viewer().must_change_password
         return (
             render_template(
                 "change_password.html",
@@ -93,7 +93,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         new_password = request.form.get("new_password", "")
         confirm = request.form.get("confirm_password", "")
         username = session["username"]
-        must_change = user_must_change_password(username)
+        must_change = current_viewer().must_change_password
         if not must_change and not verify_credentials(username, old_password):
             body, status = _change_password_page(
                 error="当前密码不正确。", status=400
@@ -107,6 +107,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         try:
             require_password_policy(new_password, username=username)
             set_account_password(username, new_password, must_change=False)
+            forget_viewer(username)
         except ValueError as error:
             body, status = _change_password_page(error=str(error), status=400)
             return body, status
@@ -116,7 +117,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
     @bp.get("/admin/accounts")
     @login_required
     def admin_accounts():
-        admin = is_platform_admin(session.get("username"))
+        admin = current_viewer().is_admin
         return render_template(
             "admin_accounts.html",
             username=session["username"],

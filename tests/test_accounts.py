@@ -18,15 +18,15 @@ from web.account_validation import (
     require_password_length,
     require_password_policy,
 )
-from web.platform_admin import (
+from web.viewer import (
     PLATFORM_ADMIN_INITIAL_PASSWORD,
     PLATFORM_ADMIN_USERNAME,
     ROLE_ADMIN,
     ROLE_LABELS,
     ROLE_USER,
     ROLES,
+    is_admin as is_platform_admin,
     is_builtin_admin,
-    is_platform_admin,
 )
 
 
@@ -341,14 +341,14 @@ if PG_SUITE:
             self.assertEqual(fetch_user(PLATFORM_ADMIN_USERNAME)["role"], ROLE_ADMIN)
 
         def test_admin_role_sees_all_owners_in_history_scope(self):
-            from web.ownership import jobs_owner_clause
+            from web.viewer import viewer_for
 
             admin = "new_" + uuid.uuid4().hex[:8]
             self.addCleanup(self._delete_user, admin)
             create_account(admin, self.password, role=ROLE_ADMIN)
-            self.assertEqual(jobs_owner_clause(admin), ("TRUE", []))
+            self.assertEqual(viewer_for(admin).job_scope(), ("TRUE", []))
             self.assertEqual(
-                jobs_owner_clause(self.user), ("owner = %s", [self.user])
+                viewer_for(self.user).job_scope(), ("owner = %s", [self.user])
             )
 
         def test_ensure_platform_admin_does_not_replace_password(self):

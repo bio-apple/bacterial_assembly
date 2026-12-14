@@ -20,7 +20,7 @@
 | `web/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/job_plan.py` | 分析任务步骤计划（intake 事务内写入） |
 | `web/task_cancel.py` | `request_cancel` / `job_is_cancelling`（PostgreSQL 权威；`web/cancel` 兼容出口） |
-| `web/password_gate.py` | 改密门禁：`gate` / `session_must_change` |
+| `web/viewer.py` | 查看者：管理员判定、任务可见范围、重新分析资格、改密门禁；`ViewerDirectory` 有 PostgreSQL / 内存两个 adapter，由 `create_app` 选定 |
 | `web/orchestrator.py` | 步骤依赖、终态、发布触发（后继投递失败不回写已终态步骤） |
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |
 | `web/rq_jobs.py` | RQ 领取、租约心跳、超时遗弃、资源环境变量 |
@@ -29,7 +29,8 @@
 | `web/job_list_read.py` | 任务列表与 overview 读模型 |
 | `web/job_presentation.py` | 分析结果与任务监视器 payload |
 | `web/users_store.py` | 账号读写 PostgreSQL |
-| `web/ownership.py` | 任务归属与可分析上传校验 |
+| `web/upload_access.py` | 上传归属与可分析上传校验 |
+| `web/task_staging.py` | 暂存：任务受理期间的磁盘动作，失败整体回滚 |
 | `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[ADR-0006](adr/0006-api-contract-shape.md)；[api_contract.md](api_contract.md)） |
 | `web/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
 | `scripts/generate_frontend_assets.py` | 从 `api_contract.py` 生成 `job_status.js`、同步 OpenAPI 状态枚举，并生成薄 `fastq_pairing.js` 客户端 |

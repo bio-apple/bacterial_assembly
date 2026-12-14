@@ -84,14 +84,14 @@ Flask / API
 | 步骤执行 | `web/step_runners.py` |
 | RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
 | 任务取消 | `web/task_cancel.py`（`web/cancel` 兼容 re-export） |
-| 改密门禁 | `web/password_gate.py` |
+| 改密门禁 | `web/viewer.py`（`Viewer.gate`） |
 | 步骤读模型（含聚合进度） | `web/step_read_model.py` |
 | 任务列表 / overview 读模型 | `web/job_list_read.py` |
 | 分析结果 / 监视器 payload | `web/job_presentation.py` |
 | PostgreSQL 访问 | `web/pg.py`（`%s` 占位符；`connection` / `execute`） |
 | 任务状态词与耗时 | `web/job_serialize.py` |
 | 账号 | `web/users_store.py` |
-| 任务归属 | `web/ownership.py` |
+| 任务归属 / 查看者 | `web/viewer.py`；上传归属 `web/upload_access.py` |
 | HTTP 错误助手 | `web/http_errors.py` |
 | 发布 / 归档 | `web/job_publish.py` |
 | 路径解析 | `web/job_paths.py` |

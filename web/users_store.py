@@ -12,7 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from web.account_validation import require_password_policy
 from web.pg import connection
-from web.platform_admin import ROLE_ADMIN, ROLE_USER, ROLES
+from web.viewer import ROLE_ADMIN, ROLE_USER, ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ def hash_password(password: str, *, username: str | None = None) -> str:
 
 def ensure_platform_admin() -> None:
     """Create the admin account once. An existing row keeps its password."""
-    from web.platform_admin import (
+    from web.viewer import (
         PLATFORM_ADMIN_INITIAL_PASSWORD,
         PLATFORM_ADMIN_USERNAME,
         ROLE_ADMIN,

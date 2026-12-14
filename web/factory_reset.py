@@ -7,7 +7,7 @@ from pathlib import Path
 
 from web.cancel import CANCELLABLE_STATUSES
 from web.pg import connection
-from web.platform_admin import PLATFORM_ADMIN_USERNAME
+from web.viewer import PLATFORM_ADMIN_USERNAME
 from web.storage_paths import is_inside
 from web.user_data_removal import stop_active_jobs
 

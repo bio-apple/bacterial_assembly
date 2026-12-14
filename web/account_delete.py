@@ -9,7 +9,7 @@ from pathlib import Path
 from web.job_delete import artifact_paths
 from web.user_data_removal import stop_active_jobs
 from web.pg import connection
-from web.platform_admin import is_builtin_admin
+from web.viewer import is_builtin_admin
 from web.storage_paths import contained_path, is_inside
 from web.upload_io import session_directory
 from web.users_store import fetch_user

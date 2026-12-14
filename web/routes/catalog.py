@@ -30,7 +30,7 @@ from web.job_serialize import (
 from web.machine_task_read import list_machine_active_jobs
 from web.modules import group_enabled_modules
 from web.pg import execute
-from web.platform_admin import is_platform_admin
+from web.viewer import current_viewer
 
 
 def register_routes(bp: Blueprint, hooks) -> None:
@@ -130,7 +130,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
         if page is None:
             abort(400, description="page must be a positive integer")
         viewer = session["username"]
-        admin_view = is_platform_admin(viewer)
+        admin_view = current_viewer().is_admin
         known_modules = {module["id"] for module in current_app.config["ANALYSIS_MODULES"]}
         filters = history_filters(
             request.args,

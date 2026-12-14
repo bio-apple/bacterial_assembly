@@ -42,7 +42,8 @@ from web.pg import connection as pg_connection, execute as pg_execute
 from web.fastq_check import FastqCheckUnavailable, FastqRecordError
 from web.http_errors import fail, storage_error, upload_value_error
 from web.modules import ANALYSIS_MODULES
-from web.ownership import load_owned_upload, owned_job, require_completed_upload
+from web.upload_access import load_owned_upload, require_completed_upload
+from web.viewer import current_viewer, default_directory, owned_job
 from web.job_serialize import elapsed_seconds, format_duration
 from web.storage_paths import contained_path, is_inside
 from web.upload_io import (
@@ -170,6 +171,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         if not isinstance(configured_users, dict) or not configured_users:
             raise RuntimeError("test_config must provide a non-empty USERS map without DATABASE_URL")
         app.config["USERS"] = configured_users
+    # 查看者 adapter: chosen once here so no caller branches on DATABASE_URL.
+    app.extensions["viewer_directory"] = default_directory(app.config["USERS"])
 
     if app.config.get("TRUST_PROXY"):
         # Only when a trusted reverse proxy strips/sets X-Forwarded-*.
@@ -228,8 +231,6 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.context_processor
     def analysis_module_context():
         from web.job_serialize import JOB_STATUS_LABELS, STEP_STATE_LABELS
-        from web.platform_admin import is_platform_admin
-
         modules = app.config["ANALYSIS_MODULES"]
         active_module_id = next(
             (module["id"] for module in modules if module["endpoint"] == request.endpoint),
@@ -239,7 +240,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         return {
             "analysis_modules": modules,
             "active_module_id": active_module_id,
-            "is_platform_admin": is_platform_admin(username) if username else False,
+            "is_platform_admin": current_viewer().is_admin if username else False,
             "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
             "STEP_STATE_LABELS": STEP_STATE_LABELS,
             "active_page": {
@@ -271,19 +272,12 @@ def create_app(test_config: dict | None = None) -> Flask:
             abort(400, description="Invalid CSRF token")
 
     def session_account_active() -> bool:
-        username = session.get("username")
-        if not username:
+        if not session.get("username"):
             return False
-        if os.environ.get("DATABASE_URL", "").strip():
-            from web.users_store import is_user_enabled
-
-            return is_user_enabled(username)
-        return username in app.config.get("USERS", {})
+        return current_viewer().enabled
 
     def session_must_change_password() -> bool:
-        from web.password_gate import session_must_change
-
-        return session_must_change(session.get("username"))
+        return current_viewer().must_change_password
 
     def post_login_redirect():
         if session_must_change_password():
@@ -302,12 +296,8 @@ def create_app(test_config: dict | None = None) -> Flask:
                 if request.path.startswith("/api/"):
                     return fail("authentication_required", "需要登录。", 401)
                 return redirect(url_for("login"))
-            from web.password_gate import gate
-
-            decision = gate(
-                request.endpoint,
-                request.path.startswith("/api/"),
-                username=session.get("username"),
+            decision = current_viewer().gate(
+                request.endpoint, request.path.startswith("/api/")
             )
             if decision == "api_forbid":
                 return fail("must_change_password", "须先修改密码。", 403)

@@ -16,9 +16,8 @@ from web.job_serialize import (
     format_duration,
     serialize_job,
 )
-from web.ownership import can_rerun_job, jobs_owner_clause
+from web.viewer import viewer_for
 from web.pg import execute
-from web.platform_admin import is_platform_admin
 from web.users_store import list_user_accounts
 
 
@@ -76,7 +75,7 @@ def history_filters(
 
 
 def history_where(viewer: str, filters: Mapping[str, Any]) -> tuple[str, list]:
-    scope_sql, params = jobs_owner_clause(viewer, owner_filter=filters.get("owner") or "")
+    scope_sql, params = viewer_for(viewer).job_scope(filters.get("owner") or "")
     clauses: list[str] = []
     params = list(params)
     if scope_sql != "TRUE":
@@ -115,7 +114,7 @@ def present_history_job(
     job["log_available"] = data_file(row["log_path"]) is not None
     job["result_available"] = data_file(row["archive_path"]) is not None
     job["inputs_available"] = inputs_ready(row)
-    job["can_rerun"] = can_rerun_job(row, viewer)
+    job["can_rerun"] = viewer_for(viewer).can_rerun(row)
     job["runtime_seconds"] = elapsed_seconds(
         job["started_at"], job["completed_at"], current_time
     )
@@ -157,7 +156,7 @@ def fetch_history_page(
     view_filters = {
         key: filters[key] for key in ("sample", "module", "status", "owner", "start", "end")
     }
-    admin_view = is_platform_admin(viewer)
+    admin_view = viewer_for(viewer).is_admin
     owner_choices: list[str] = []
     if admin_view:
         known = {account["username"] for account in list_user_accounts()}
@@ -186,7 +185,7 @@ def list_jobs_for_viewer(
     limit: int = 100,
 ) -> list[dict]:
     """Dashboard/API job list: same visibility scope as 任务列表, no filters."""
-    scope_sql, params = jobs_owner_clause(viewer)
+    scope_sql, params = viewer_for(viewer).job_scope()
     where = scope_sql if scope_sql != "TRUE" else "TRUE"
     query_params: list = list(params)
     with connection() as db:
