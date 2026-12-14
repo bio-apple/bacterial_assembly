@@ -60,6 +60,9 @@ def register_routes(bp: Blueprint, hooks) -> None:
     require_completed_upload = hooks.require_completed_upload
     path_fields = hooks.PATH_FIELDS
 
+    def rerun_error(code: str, message: str) -> dict:
+        return {"code": code, "message": message, "error": message}
+
     def rerun_response(payload: dict, status_code: int):
         wants_json = bool(request.headers.get("X-CSRF-Token")) or (
             "application/json" in request.headers.get("Accept", "")
@@ -89,7 +92,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
         r1_session = request.form.get("r1_session", "").strip()
         r2_session = request.form.get("r2_session", "").strip()
         claimed = None
-        upload_files = None
         if r1_session or r2_session:
             if not r1_session or not r2_session or r1_session == r2_session:
                 return fail(
@@ -114,8 +116,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
                     "FASTQ 格式错误。R1 和 R2 必须是两个不同的已完成上传。",
                     400,
                 )
-        else:
-            upload_files = (request.files.get("r1"), request.files.get("r2"))
 
         idempotency_key = (
             request.headers.get("Idempotency-Key")
@@ -128,7 +128,6 @@ def register_routes(bp: Blueprint, hooks) -> None:
                 owner=session["username"],
                 form=request.form,
                 claimed=claimed,
-                upload_files=upload_files,
                 config=current_app.config,
                 allowed_assemblers=ASSEMBLERS,
                 threads=threads,
@@ -407,16 +406,20 @@ def register_routes(bp: Blueprint, hooks) -> None:
         require_csrf()
         row = owned_job(job_id)
         if row["owner"] != session["username"]:
-            return rerun_response({"error": "只能重新分析自己账号下的任务。"}, 403)
+            return rerun_response(
+                rerun_error("forbidden", "只能重新分析自己账号下的任务。"), 403
+            )
         from web.ownership import can_rerun_job
 
         if not can_rerun_job(row, session["username"]):
-            return rerun_response({"error": "原来的测序文件已经不在，不能重新分析。"}, 409)
+            return rerun_response(
+                rerun_error("not_found", "原来的测序文件已经不在，不能重新分析。"), 409
+            )
         try:
             threads = read_runtime_limits()["method_threads"]
         except (OSError, RuntimeError, ValueError):
             current_app.logger.exception("Could not read CPU allocation")
-            return rerun_response({"error": RESOURCE_START}, 503)
+            return rerun_response(rerun_error("resource_unavailable", RESOURCE_START), 503)
         try:
             accepted = commit_rerun_analysis(
                 connection=connection,
@@ -427,7 +430,7 @@ def register_routes(bp: Blueprint, hooks) -> None:
                 temp_root=current_app.config["TEMP_ROOT"],
             )
         except AnalysisIntakeError as error:
-            return rerun_response({"error": error.message}, error.status)
+            return rerun_response(rerun_error(error.code, error.message), error.status)
         except DatabaseError:
             raise
         payload = accepted.as_api_dict()

@@ -54,7 +54,7 @@
 
 ## 业务错误码（字符串）
 
-见 `web.api_contract.ERROR_CODES`（与现网 `fail()` / intake 对齐，不另造数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
+见 `web.api_contract.ERROR_CODES`（与现网 `fail()` / intake 对齐，不另造数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`forbidden`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
 
 ## 明确不在本 P0
 

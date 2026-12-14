@@ -73,6 +73,7 @@ ERROR_CODES = (
     "parameter_invalid",
     "path_rejected",
     "not_found",
+    "forbidden",
     "conflict",
     "fastq_invalid",
     "checksum_mismatch",
