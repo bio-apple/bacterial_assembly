@@ -38,7 +38,7 @@ class StaticPreviewParityTests(unittest.TestCase):
         )
 
         for text in ("分析结果", "任务详情", "任务状态", "当前阶段", "步骤进度", "阶段进度",
-                     "组装流水线", "分析步骤", "分析参数", "运行日志"):
+                     "队列位次", "组装流水线", "分析步骤", "分析参数", "运行日志"):
             self.assertIn(text, preview)
             self.assertIn(text, live)
         self.assertIn("report.html", preview)
@@ -78,6 +78,8 @@ class StaticPreviewParityTests(unittest.TestCase):
         )
         self.assertIn("本机运行任务", overview)
         self.assertIn("本机运行任务", live_overview)
+        self.assertIn("全局任务排队", overview)
+        self.assertIn("全局任务排队", live_overview)
         for title in ("流水线现状", "天提交", "任务状态分布", "本机资源"):
             self.assertIn(title, overview)
             self.assertIn(title, live_overview)

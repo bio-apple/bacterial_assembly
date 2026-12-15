@@ -1,8 +1,6 @@
 # 系统架构
 
-## 包布局
-
-Web 代码按包划分：`infra`（PG/RQ/路径）、`tasks`（生命周期与执行）、`intake`（受理与上传）、`accounts`（账号与查看者）、`read_models`（只读聚合）、`http`（认证、安全头、`routes/pages` 与 `routes/api`）。依赖方向为 `http → 业务包 → infra`；只读包不依赖写侧。进程入口仍为 `web.app:app` 与 `python -m web.rq_worker`。
+包布局与关键模块职责表见 [developer_guide.md](developer_guide.md)（代码地图的唯一真源）。本文只描述运行时拓扑、调度与状态。
 
 ## 拓扑
 
@@ -62,7 +60,7 @@ Flask / API
   → 发布 output、可选归档
 ```
 
-命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/task_scheduler` 独占准入与放槽（`admit_next_queued_job` / `release_run_slot`）；活动任务上的**工作项投递**由 `web/work_item_delivery`（`deliver_step` / `pump` / `ensure_active_deliveries`，在放槽与断点续跑路径触发，不绑在每次 Worker claim；RQ 经 `web/rq_adapter`）。`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖由 `web/orchestrator` 推进；步骤计划写入由 `web/job_plan.attach_job_plan`（intake 事务内调用）。**任务受理**机读字段由 `web/task_acceptance.build_accept_result` 从 PostgreSQL（任务状态 + 首工作项 + 待投递记录）生成。
+命令行入口：仓库根目录 `run_pipeline.py`。长度口径在 `scripts/length_scopes`，一次组装方法运行（组装、过滤、三个口径的 QUAST）在 `scripts/method_run`。CLI 与 RQ 各自记录结果。Web 的**全局任务排队**由 `web/tasks/task_scheduler` 独占准入与放槽（`admit_next_queued_job` / `release_run_slot`）；活动任务上的**工作项投递**由 `web/tasks/work_item_delivery`（`deliver_step` / `pump` / `ensure_active_deliveries`，在放槽与断点续跑路径触发，不绑在每次 Worker claim；RQ 经 `web/infra/rq_adapter`）。`claim_step` 只领取已占运行槽的任务步骤。单任务步骤依赖由 `web/tasks/orchestrator` 推进；步骤计划写入由 `web/tasks/job_plan.attach_job_plan`（intake 事务内调用）。**任务受理**机读字段由 `web/intake/task_acceptance.build_accept_result` 从 PostgreSQL（任务状态 + 首工作项 + 待投递记录）生成。模块路径总表见 [developer_guide.md](developer_guide.md)。
 
 ## 工作项
 
@@ -73,44 +71,6 @@ Flask / API
 | assembly | assembly | `scripts/run_<method>.py` + `filter_contigs.py` |
 | quast | qc | 同一工作项内三次 `run_quast.py` |
 | summary | qc | `summarize_quast.py` + `assembly_outcome.json` |
-
-| 职责 | 路径 |
-| --- | --- |
-| 原子创建任务与目录（对外 create/rerun） | `web/intake/analysis_task_intake.py` |
-| 暂存（受理期间磁盘动作，失败整体回滚） | `web/intake/task_staging.py` |
-| 提交契约（样本编号、k-mer、样本档案字段） | `web/intake/submission_contract.py` |
-| 任务受理出口（admission/delivery 真源） | `web/intake/task_acceptance.py` |
-| 全局任务排队（准入、终态放槽） | `web/tasks/task_scheduler.py` |
-| 分析任务步骤计划 | `web/tasks/job_plan.py` |
-| 工作项投递（deliver / pump / compensate） | `web/tasks/work_item_delivery.py` |
-| 断点续跑编排（启动恢复） | `web/tasks/job_recovery.py` |
-| 任务生命周期（合法转移、转换记录、租约、待投递、幂等键） | `web/tasks/task_lifecycle.py` |
-| 工作项薄封装（领取、可投递、续跑重置、超时遗弃、skip） | `web/tasks/step_store.py` |
-| 工作项磁盘布局 | `web/tasks/work_item_layout.py` |
-| RQ adapter（无主 STARTED 作废） | `web/infra/rq_adapter.py` |
-| 任务内步骤图与依赖 | `web/tasks/orchestrator.py` |
-| 步骤执行 | `web/tasks/step_runners.py` |
-| RQ 入口 | `web/tasks/rq_jobs.py`、`web/rq_worker.py` |
-| 任务取消 | `web/tasks/task_cancel.py` |
-| 改密门禁 | `web/accounts/viewer.py`（`Viewer.gate`） |
-| 步骤读模型（含聚合进度、任务列表批量步骤进度） | `web/read_models/step_read_model.py` |
-| 任务列表 / overview 读模型 | `web/read_models/job_list_read.py` |
-| 首页聚合（近 14 天提交、状态分布、流水线站点） | `web/read_models/overview_read.py` |
-| 分析结果 / 监视器 payload | `web/read_models/job_presentation.py` |
-| PostgreSQL 访问 | `web/infra/pg.py`（`%s` 占位符；`connection` / `execute`） |
-| 任务状态词与耗时 | `web/read_models/job_serialize.py` |
-| 账号 | `web/accounts/users_store.py` |
-| 任务归属 / 查看者 | `web/accounts/viewer.py`；上传归属 `web/intake/upload_access.py` |
-| HTTP 错误助手 | `web/http/errors.py` |
-| 发布 / 归档 | `web/tasks/job_publish.py` |
-| 路径解析 | `web/infra/job_paths.py` |
-| 工具容器 | `scripts/docker_executor.py` |
-| 运行时配置 | `web/infra/runtime_config.py` |
-| 长度口径 | `scripts/length_scopes.py` |
-| 组装指标行 | `scripts/assembly_metrics.py` |
-| 组装方法运行 | `scripts/method_run.py` |
-| 先停再删 | `web/accounts/user_data_removal.py` |
-| 组装常量 | `scripts/pipeline_core.py`、`scripts/assembly_outcome.py` |
 
 Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 与磁盘为准。
 

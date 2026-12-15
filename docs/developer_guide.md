@@ -17,7 +17,7 @@
 | `web/intake/` | 任务受理、上传、FASTQ 校验、配对、分析模块表 |
 | `web/accounts/` | 账号、查看者、通知、恢复出厂 |
 | `web/read_models/` | 列表、overview、步骤进度、展示 DTO |
-| `web/http/` | 认证、安全头、JSON 错误、契约常量、`routes/{pages,api}/` |
+| `web/http/` | 认证、安全头、JSON 错误、契约常量、启动装配、模板上下文、`routes/{pages,api}/` |
 
 顶层入口（部署与 `python -m` 保持不变）：`web/app.py`、`web/rq_worker.py`、`web/migrate_pg.py`、`web/migrate_users_json.py`、`web/password_hash.py`。
 
@@ -25,44 +25,54 @@
 
 | 模块 | 作用 |
 | --- | --- |
-| `web/tasks/task_lifecycle.py` | 任务/工作项合法状态转移、状态转换记录、租约、待投递 outbox、提交幂等键 |
+| `web/intake/analysis_task_intake.py` | 原子创建任务与目录（对外 create/rerun） |
+| `web/intake/task_staging.py` | 暂存：任务受理期间的磁盘动作，失败整体回滚 |
+| `web/intake/submission_contract.py` | 提交契约：样本编号、k-mer、样本档案字段；生成 `web/static/submission_contract.js` |
 | `web/intake/task_acceptance.py` | 任务受理出口：`AnalysisAcceptResult` / `build_accept_result`（PG 真源） |
+| `web/intake/upload_access.py` | 上传归属与可分析上传校验 |
+| `web/intake/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
+| `web/tasks/task_lifecycle.py` | 任务/工作项合法状态转移、状态转换记录、租约、待投递 outbox、提交幂等键 |
 | `web/tasks/task_scheduler.py` | 全局任务排队：准入、终态放槽（投递交给 `work_item_delivery`） |
 | `web/tasks/work_item_delivery.py` | 工作项投递：`deliver_step` / `pump` / `compensate_failed_enqueue` / `ensure_active_deliveries` |
 | `web/tasks/job_recovery.py` | 断点续跑编排：取消收尾 → PG 整项重置 → `ensure_active_deliveries` / 准入（单进程抢锁） |
 | `web/tasks/step_store.py` | 工作项薄封装：领取、可投递、续跑重置、超时遗弃（状态转移走 lifecycle） |
-| `web/infra/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/tasks/work_item_layout.py` | 工作项输出路径（整项重做时清理） |
 | `web/tasks/job_plan.py` | 分析任务步骤计划（intake 事务内写入） |
 | `web/tasks/task_cancel.py` | `request_cancel` / `job_is_cancelling`（PostgreSQL 权威） |
-| `web/accounts/viewer.py` | 查看者：管理员判定、任务可见范围、重新分析资格、改密门禁；`ViewerDirectory` 有 PostgreSQL / 内存两个 adapter，由 `create_app` 选定 |
 | `web/tasks/orchestrator.py` | 步骤依赖、终态、发布触发（后继投递失败不回写已终态步骤） |
 | `web/tasks/step_runners.py` | 按步调用 `scripts/run_*.py` |
 | `web/tasks/rq_jobs.py` | RQ 领取、租约心跳、超时遗弃、资源环境变量 |
+| `web/tasks/job_publish.py` | work→output 发布与 tar 归档 |
+| `web/tasks/runtime_hooks.py` | 工具运行时 cancel/container 钩子 |
+| `web/infra/rq_adapter.py` | Redis/RQ adapter（含无主 STARTED 作废） |
 | `web/infra/pg.py` | 唯一 PostgreSQL 适配器：连接池、`execute`、`DatabaseError` / `IntegrityError`、`json_safe` |
-| `web/read_models/step_read_model.py` | 步骤读模型：任务页步骤列表；`aggregate_step_progress` 供跨账号进度；`batch_step_progress` 为任务列表页批量加载步骤进度 |
-| `web/read_models/job_list_read.py` | 任务列表与 overview 读模型；筛选参数 `q` / `assembler` / `sort` / `dir` / `size`；`GET /history/export.csv` 任务导出（非 `/api/` JSON） |
-| `web/read_models/overview_read.py` | 首页只读聚合：近 14 天提交柱图、状态分布、流水线站点（`job_steps` 中 status=running 的聚合） |
-| `web/read_models/queue_wait_read.py` | 队列位次、等待原因、本机排队深度计数、任务最近恢复通知（只读） |
-| `web/read_models/job_presentation.py` | 分析结果与任务监视器 payload |
+| `web/infra/job_paths.py` | work / stages / outcome 路径 |
+| `web/infra/runtime_config.py` | 启动期环境校验 |
+| `web/accounts/viewer.py` | 查看者：管理员判定、任务可见范围、重新分析资格、改密门禁；`ViewerDirectory` adapter |
 | `web/accounts/users_store.py` | 账号读写 PostgreSQL |
-| `web/intake/upload_access.py` | 上传归属与可分析上传校验 |
-| `web/intake/task_staging.py` | 暂存：任务受理期间的磁盘动作，失败整体回滚 |
-| `web/http/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[api_contract.md](api_contract.md)） |
-| `web/intake/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
-| `scripts/generate_frontend_assets.py` | 从 `api_contract.py` 生成 `job_status.js`、同步 OpenAPI 状态枚举，并生成薄 `fastq_pairing.js` 客户端 |
-| `web/intake/submission_contract.py` | 提交契约：样本编号、k-mer、样本档案字段的唯一来源；由生成脚本写入 `web/static/submission_contract.js` |
-| `web/static/upload_client.js` | 可续传上传客户端（分块 PUT、SHA-256、上传会话）；用 `node --test tests/js/*.test.js` 测试 |
-| `web/static/batch_rows.js` | 多样本有序任务受理客户端 module（合并已受理行、字典序、`admitOrderedRows`） |
+| `web/accounts/user_data_removal.py` | 先停再删（账号/出厂清理） |
+| `web/read_models/step_read_model.py` | 步骤读模型：任务页步骤列表；`aggregate_step_progress`；`batch_step_progress` |
+| `web/read_models/job_list_read.py` | 任务列表与 overview 读模型；筛选与 CSV 导出 |
+| `web/read_models/overview_read.py` | 首页只读聚合：近 14 天提交、状态分布、流水线站点 |
+| `web/read_models/queue_wait_read.py` | 队列位次、等待原因、本机排队深度、最近恢复通知 |
+| `web/read_models/job_presentation.py` | 分析结果与任务监视器 payload |
+| `web/read_models/job_serialize.py` | 任务状态词与耗时等行 DTO |
+| `web/read_models/machine_task_read.py` | 跨账号活动任务最小化只读视图 |
+| `web/http/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta` |
 | `web/http/errors.py` | JSON 错误助手（`fail` + `meta`） |
 | `web/http/auth.py` | 登录、CSRF、`login_required`；`ViewerDirectory.verify` |
+| `web/http/bootstrap.py` | 应用装配：存储目录、运行时钩子、迁移/用户/恢复、ProxyFix |
+| `web/http/template_context.py` | 模板上下文：侧栏模块、`is_platform_admin`、状态标签、`active_page` |
 | `web/http/routes/pages/` | HTML 页面路由（endpoint 名保持平） |
 | `web/http/routes/api/` | `/api/*` JSON 路由 |
-| `web/infra/runtime_config.py` | 启动期环境校验 |
-| `web/tasks/runtime_hooks.py` | 工具运行时 cancel/container 钩子 |
-| `web/tasks/job_publish.py` | work→output 发布与 tar 归档 |
-| `web/infra/job_paths.py` | work / stages / outcome 路径 |
+| `web/static/upload_client.js` | 可续传上传客户端；`node --test tests/js/*.test.js` |
+| `web/static/batch_rows.js` | 多样本有序任务受理客户端 |
+| `scripts/generate_frontend_assets.py` | 生成 `job_status.js`、同步 OpenAPI 枚举、薄 `fastq_pairing.js` |
 | `scripts/pipeline_core.py` | 组装方法名、contig 文件名、QUAST 目标 |
+| `scripts/assembly_outcome.py` | 组装结果常量 |
+| `scripts/length_scopes.py` | 长度口径 |
+| `scripts/assembly_metrics.py` | 组装指标行 |
+| `scripts/method_run.py` | 一次组装方法运行（组装、过滤、QUAST） |
 | `scripts/docker_executor.py` | 白名单工具容器 |
 | `config/software_registry.yaml` | 镜像与可执行文件 |
 

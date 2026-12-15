@@ -26,6 +26,8 @@ FORBIDDEN_BUSINESS_HTTP = frozenset(
         "http.auth",
         "http.security",
         "http.errors",
+        "http.bootstrap",
+        "http.template_context",
         "http.routes",
         "http.path_fields",
         "http.upload_payload",
