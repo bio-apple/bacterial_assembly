@@ -190,6 +190,19 @@ def recover_interrupted_analysis() -> dict:
                 logger.exception("Could not record resume notice for job %s", job_id)
 
         _advance_queue_after_recovery()
+        from web.infra.ops_counters import bump
+        from web.infra.ops_log import ops_log
+
+        bump("recovery_runs")
+        ops_log(
+            logger,
+            logging.INFO,
+            "breakpoint resume finished cancelled=%s resumed_jobs=%s steps=%s",
+            len(summary["cancelled"]),
+            len(summary["resumed_jobs"]),
+            len(summary["redelivered_steps"]),
+            reason="breakpoint resume",
+        )
         return summary
     finally:
         _end_recovery_leadership(leader)

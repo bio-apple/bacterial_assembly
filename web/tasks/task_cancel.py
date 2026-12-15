@@ -78,13 +78,33 @@ class CancelOutcome:
 
 def stop_job_containers(job_id: str) -> tuple[bool, str | None]:
     """Adapter: stop tool containers for a job."""
+    from web.infra.ops_counters import bump
+    from web.infra.ops_log import ops_log
+
     try:
         from scripts.docker_executor import get_executor, tool_runtime
 
         tool_runtime()
-        return get_executor().stop_job(str(job_id))
+        stopped, error = get_executor().stop_job(str(job_id))
+        if not stopped:
+            bump("docker_stop_failures")
+            ops_log(
+                logger,
+                logging.WARNING,
+                "could not stop containers for job %s",
+                job_id,
+                job_id=job_id,
+                reason=error,
+            )
+        return stopped, error
     except Exception as error:  # noqa: BLE001
-        logger.exception("could not stop containers for job %s", job_id)
+        bump("docker_stop_failures")
+        logger.exception(
+            "could not stop containers for job %s job_id=%s reason=%s",
+            job_id,
+            job_id,
+            type(error).__name__,
+        )
         return False, "无法停止分析容器（{}）".format(type(error).__name__)
 
 

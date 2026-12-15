@@ -39,7 +39,7 @@ Flask / API
 - 一个任务从 ValidateFastq 开始，直至结果汇总、发布/归档后才释放运行槽。成功、失败或确认取消都会推进队列；取消未能确认停止容器时仍保持 `cancelling`，后续任务不会启动。
 - 新任务的任务记录、初始步骤计划和上传文件消费状态在同一 PostgreSQL 事务中提交；准备失败时整体回滚，已上传文件仍可重试。
 - 更新部署或应用服务重启可不终止已有运行任务；启动时按断点续跑恢复（见 `web/tasks/job_recovery.py`）。
-- 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做（仅 PostgreSQL 重置）→ 投递补偿 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
+- 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做（仅 PostgreSQL 重置）→ 投递补偿 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。运维只读快照见 `GET /api/admin/metrics` 与首页管理员「调度运维」区块（进程内计数 + PostgreSQL 聚合）。
 - **断点续跑**（`resume_reset_interrupted_step` + `web/job_recovery` 编排）、**工作项租约**（领取后心跳续约；过期按断点续跑回收；取消中禁止回收）与 **超时遗弃**（`abandon_timeout_running_steps`，最终保底）分工如下：工作项领取后持约 30 秒心跳的短租约，过期（数分钟宽限）按断点续跑整项回收而不是静默标失败；超时遗弃是最终保底。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可 `ensure_active_deliveries` / `admit_next_queued_job`。Worker 领取前也会跑超时遗弃与投递补偿；步骤已成功记账后，后继投递失败不得把该步骤改写成失败。
 - 任务/工作项合法状态转移与**状态转换记录**由 `web/tasks/task_lifecycle.py` 约束；**待投递记录**与关键状态变更同事务写入，泵送与 `ensure_active_deliveries` 共同保证 Redis 丢失后可从 PostgreSQL 恢复。首次投递失败不得作为主路径把分析任务标为失败。
 - **任务受理**后 `POST /api/jobs` 返回 **202**，并带机读字段 `admission`（`admitted` | `deferred`）与 `delivery`（`delivered` | `pending`）。目录已提交而 Redis 投递失败或取消门闩/槽位占用导致未准入时仍为 202（任务保持可恢复的排队中），不以「无法启动分析队列」类 503 否认已受理任务。提交向导在打开时生成一次 `Idempotency-Key`，重试复用同一键。

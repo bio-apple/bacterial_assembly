@@ -47,6 +47,7 @@ from web.read_models.overview_read import (
     pipeline_stations,
     status_distribution,
 )
+from web.read_models.ops_read import overview_ops_panels
 from web.read_models.queue_wait_read import machine_queue_counts
 from web.infra.pg import connection, execute
 from web.accounts.viewer import current_viewer
@@ -100,6 +101,8 @@ def register_routes(bp: Blueprint) -> None:
         }
         owner = session["username"]
         overview_data = overview_for_owner(connection, owner, modules)
+        admin = current_viewer().is_admin
+        ops_panels = overview_ops_panels(connection) if admin else None
         return render_template(
             "overview.html",
             username=owner,
@@ -111,6 +114,9 @@ def register_routes(bp: Blueprint) -> None:
             submissions=bar_chart(daily_submissions(connection, owner)),
             distribution=status_distribution(overview_data["counts"]),
             stations=pipeline_stations(connection, owner),
+            ops_cancelling=(ops_panels or {}).get("cancelling_jobs") or [],
+            ops_resumed=(ops_panels or {}).get("recent_resumed") or [],
+            show_ops_panel=admin,
             **overview_data,
         )
 

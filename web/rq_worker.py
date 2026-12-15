@@ -34,6 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     validate_worker_runtime(check_docker=True)
     wire_tool_runtime_hooks()
+    from web.infra.ops_counters import set_process_role
+
+    set_process_role("worker:{}".format(args.role))
     queue_name = ASSEMBLY_QUEUE if args.role == "assembly" else QC_QUEUE
     # Import jobs module so RQ can resolve callables.
     import web.tasks.rq_jobs  # noqa: F401

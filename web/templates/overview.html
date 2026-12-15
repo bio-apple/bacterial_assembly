@@ -154,6 +154,88 @@
       <p class="resource-state" id="queue-depth-summary">全局任务排队：排队中 <b>{{ queue_counts.queued }}</b> · 分析中 <b>{{ queue_counts.running }}</b> · 取消中 <b>{{ queue_counts.cancelling }}</b>。一次只运行一个分析任务。</p>
     </section>
 
+    {% if show_ops_panel %}
+    <section class="overview-panel" aria-labelledby="ops-panel-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="ops-panel-title">调度运维</h2>
+          <p class="panel-sub">仅管理员可见。卡在取消中的任务会挡住全局准入；最近恢复来自断点续跑通知。</p>
+        </div>
+        <a class="overview-more" href="{{ url_for('admin_metrics') }}">metrics JSON →</a>
+      </div>
+      <h3 id="ops-cancelling-title">取消中任务</h3>
+      {% if ops_cancelling %}
+      <div class="data-table-wrap">
+        <table class="data-table" aria-labelledby="ops-cancelling-title">
+          <thead>
+            <tr>
+              <th scope="col">任务</th>
+              <th scope="col">账号</th>
+              <th scope="col">样本</th>
+              <th scope="col">更新时间</th>
+              <th scope="col">说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for job in ops_cancelling %}
+            <tr>
+              <td><a href="{{ url_for('job_page', job_id=job.id) }}">{{ job.id }}</a></td>
+              <td>{{ job.owner }}</td>
+              <td>{{ job.sample or "—" }}</td>
+              <td>
+                {% if job.updated_at %}
+                <time class="local-time" data-timestamp="{{ job.updated_at }}" datetime="{{ job.updated_at }}">{{ job.updated_at }}</time>
+                {% else %}—{% endif %}
+              </td>
+              <td>{{ job.error or "取消未完成，槽位仍占用。" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-state">当前没有取消中的任务。</p>
+      {% endif %}
+      <h3 id="ops-resumed-title">最近恢复事件</h3>
+      {% if ops_resumed %}
+      <div class="data-table-wrap">
+        <table class="data-table" aria-labelledby="ops-resumed-title">
+          <thead>
+            <tr>
+              <th scope="col">时间</th>
+              <th scope="col">任务</th>
+              <th scope="col">账号</th>
+              <th scope="col">样本</th>
+              <th scope="col">说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in ops_resumed %}
+            <tr>
+              <td>
+                {% if item.created_at %}
+                <time class="local-time" data-timestamp="{{ item.created_at }}" datetime="{{ item.created_at }}">{{ item.created_at }}</time>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% if item.job_id %}
+                <a href="{{ url_for('job_page', job_id=item.job_id) }}">{{ item.job_id }}</a>
+                {% else %}—{% endif %}
+              </td>
+              <td>{{ item.username or "—" }}</td>
+              <td>{{ item.sample or "—" }}</td>
+              <td>{{ item.message or "任务已按断点续跑恢复。" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-state">暂无恢复事件。</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <section class="overview-panel" aria-labelledby="machine-jobs-title">
       <div class="panel-heading">
         <div>

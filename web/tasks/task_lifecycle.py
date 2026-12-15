@@ -211,6 +211,18 @@ def transition_job(
         actor=actor,
         reason=reason,
     )
+    from web.infra.ops_log import ops_log
+
+    ops_log(
+        logger,
+        logging.INFO,
+        "job status transition",
+        job_id=job_id,
+        from_status=from_status,
+        to_status=to_status,
+        actor=actor,
+        reason=reason,
+    )
     return updated
 
 
@@ -490,6 +502,19 @@ def reclaim_expired_leases(*, actor: str = "system:lease-reclaim") -> list[str]:
                     worker_type=str(updated.get("worker_type") or "qc"),
                 )
                 reclaimed.append(step_id)
+    if reclaimed:
+        from web.infra.ops_counters import bump
+        from web.infra.ops_log import ops_log
+
+        bump("lease_reclaims", len(reclaimed))
+        ops_log(
+            logger,
+            logging.INFO,
+            "reclaimed expired leases count=%s",
+            len(reclaimed),
+            reason="lease expired",
+            actor=actor,
+        )
     for step_id in reclaimed:
         try:
             clear_work_item_outputs(step_id)

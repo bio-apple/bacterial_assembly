@@ -38,6 +38,16 @@ def deliver_step(step_id: str, worker_type: str, *, job_timeout: int = 86400):
     else:
         raise ValueError("worker_type must be assembly or qc")
     rq_job_id = "step-{}-{}".format(step_id, step.get("attempt") or 0)
+    from web.infra.ops_log import ops_log
+
+    ops_log(
+        logger,
+        logging.INFO,
+        "deliver work item",
+        step_id=step_id,
+        job_id=step.get("job_id"),
+        delivery="delivered",
+    )
     result = rq_adapter.deliver(
         queue_name=qname,
         func=func,
@@ -219,10 +229,19 @@ def compensate_failed_enqueue(
                             job_id=job_id,
                             worker_type=str(first["worker_type"] or "qc"),
                         )
-        logger.warning(
+        from web.infra.ops_counters import bump
+        from web.infra.ops_log import ops_log
+
+        bump("compensate_enqueue")
+        ops_log(
+            logger,
+            logging.WARNING,
             "Enqueue failed for job %s; left recoverable in PostgreSQL (%s)",
             job_id,
             error,
+            job_id=job_id,
+            delivery="pending",
+            reason=error,
         )
     except Exception:
         logger.exception("Could not compensate Postgres job %s", job_id)

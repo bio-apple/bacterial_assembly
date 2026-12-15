@@ -76,6 +76,21 @@ def login_required(view):
     return wrapped
 
 
+def platform_admin_required(view):
+    """Platform-admin gate; missing/non-admin callers get 404 (pages) or JSON 404."""
+
+    @wraps(view)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if not current_viewer().is_admin:
+            if request.path.startswith("/api/"):
+                return fail("not_found", "未找到。", 404)
+            abort(404)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 def register_auth(app: Flask) -> None:
     @app.get("/login")
     def login():

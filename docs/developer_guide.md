@@ -55,6 +55,9 @@
 | `web/read_models/job_list_read.py` | 任务列表与 overview 读模型；筛选与 CSV 导出 |
 | `web/read_models/overview_read.py` | 首页只读聚合：近 14 天提交、状态分布、流水线站点 |
 | `web/read_models/queue_wait_read.py` | 队列位次、等待原因、本机排队深度、最近恢复通知 |
+| `web/read_models/ops_read.py` | 运维快照：状态计数、cancelling 列表、最近恢复、拼 metrics |
+| `web/infra/ops_counters.py` | 进程内运维计数（恢复/补偿/租约回收/Docker 停容器失败） |
+| `web/infra/ops_log.py` | 结构化运维日志字段（`job_id` / `step_id` / `admission` / `delivery` / `reason`） |
 | `web/read_models/job_presentation.py` | 分析结果与任务监视器 payload |
 | `web/read_models/job_serialize.py` | 任务状态词与耗时等行 DTO |
 | `web/read_models/machine_task_read.py` | 跨账号活动任务最小化只读视图 |
@@ -64,7 +67,7 @@
 | `web/http/bootstrap.py` | 应用装配：存储目录、运行时钩子、迁移/用户/恢复、ProxyFix |
 | `web/http/template_context.py` | 模板上下文：侧栏模块、`is_platform_admin`、状态标签、`active_page` |
 | `web/http/routes/pages/` | HTML 页面路由（endpoint 名保持平） |
-| `web/http/routes/api/` | `/api/*` JSON 路由 |
+| `web/http/routes/api/` | `/api/*` JSON 路由（含管理员 `GET /api/admin/metrics`） |
 | `web/static/upload_client.js` | 可续传上传客户端；`node --test tests/js/*.test.js` |
 | `web/static/batch_rows.js` | 多样本有序任务受理客户端 |
 | `scripts/generate_frontend_assets.py` | 生成 `job_status.js`、同步 OpenAPI 枚举、薄 `fastq_pairing.js` |

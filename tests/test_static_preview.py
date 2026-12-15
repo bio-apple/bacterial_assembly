@@ -80,6 +80,9 @@ class StaticPreviewParityTests(unittest.TestCase):
         self.assertIn("本机运行任务", live_overview)
         self.assertIn("全局任务排队", overview)
         self.assertIn("全局任务排队", live_overview)
+        for title in ("调度运维", "取消中任务", "最近恢复事件"):
+            self.assertIn(title, overview)
+            self.assertIn(title, live_overview)
         for title in ("流水线现状", "天提交", "任务状态分布", "本机资源"):
             self.assertIn(title, overview)
             self.assertIn(title, live_overview)

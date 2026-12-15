@@ -10,6 +10,7 @@ from flask import Blueprint
 from web.http.routes.api import catalog as api_catalog
 from web.http.routes.api import jobs as api_jobs
 from web.http.routes.api import notices as api_notices
+from web.http.routes.api import ops as api_ops
 from web.http.routes.api import uploads as api_uploads
 from web.http.routes.pages import accounts as pages_accounts
 from web.http.routes.pages import catalog as pages_catalog
@@ -25,6 +26,7 @@ def register_blueprints(app) -> None:
         api_jobs,
         api_catalog,
         api_notices,
+        api_ops,
     )
     http_bp = Blueprint("http_handlers", __name__)
     for module in modules:

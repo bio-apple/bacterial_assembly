@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from functools import wraps
 from pathlib import Path
 
 from flask import (
     Blueprint,
-    abort,
     current_app,
     flash,
     redirect,
@@ -17,7 +15,7 @@ from flask import (
     url_for,
 )
 
-from web.http.auth import csrf_token, login_required, require_csrf
+from web.http.auth import csrf_token, login_required, platform_admin_required, require_csrf
 
 from web.accounts.account_delete import AccountDeleteBlocked, delete_account
 from web.accounts.factory_reset import FactoryResetBlocked, reset_user_data
@@ -50,16 +48,6 @@ from web.accounts.users_store import (
 
 
 def register_routes(bp: Blueprint) -> None:
-
-    def platform_admin_required(view):
-        @wraps(view)
-        @login_required
-        def wrapped(*args, **kwargs):
-            if not current_viewer().is_admin:
-                abort(404)
-            return view(*args, **kwargs)
-
-        return wrapped
 
     def _change_password_page(*, error: str | None = None, status: int = 200):
         username = session["username"]

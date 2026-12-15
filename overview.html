@@ -89,6 +89,19 @@
       <div class="gauge-row"><div class="gauge-head"><span>数据盘</span><strong>—</strong></div><progress class="gauge" max="100" value="0" aria-label="数据盘" aria-disabled="true"></progress><small>静态预览无监控</small></div>
     </div>
   </section>
+  <section class="overview-panel" aria-labelledby="ops-panel-title">
+    <div class="panel-heading">
+      <div>
+        <h2 id="ops-panel-title">调度运维</h2>
+        <p class="panel-sub">仅管理员可见。卡在取消中的任务会挡住全局准入；最近恢复来自断点续跑通知。</p>
+      </div>
+      <span class="overview-more">静态预览</span>
+    </div>
+    <h3 id="ops-cancelling-title">取消中任务</h3>
+    <p class="empty-state">当前没有取消中的任务。</p>
+    <h3 id="ops-resumed-title">最近恢复事件</h3>
+    <p class="empty-state">暂无恢复事件。</p>
+  </section>
   <section class="overview-panel" aria-labelledby="machine-jobs-title">
     <p class="resource-state" id="queue-depth-summary">全局任务排队：排队中 <b>2</b> · 分析中 <b>1</b> · 取消中 <b>0</b>。一次只运行一个分析任务。</p>
     <div class="panel-heading"><div><h2 id="machine-jobs-title">本机运行任务</h2></div><span class="overview-more">当前活动任务</span></div>

@@ -6,10 +6,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from web.infra.pg import connection
 from web.tasks import task_lifecycle
 from web.tasks import work_item_delivery
 from web.tasks.task_lifecycle import mark_deliverable_on_cursor
+
+logger = logging.getLogger(__name__)
 
 # Compatibility re-exports (callers / tests may still import from here).
 compensate_failed_enqueue = work_item_delivery.compensate_failed_enqueue
@@ -133,6 +137,17 @@ def admit_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
             if cur.fetchone() is not None:
                 return None
             next_job_id, steps_to_enqueue = _admit_oldest_queued(cur)
+    if next_job_id is not None:
+        from web.infra.ops_log import ops_log
+
+        ops_log(
+            logger,
+            logging.INFO,
+            "admitted queued analysis task",
+            job_id=next_job_id,
+            admission="admitted",
+            reason="admit",
+        )
     # Pass module-level enqueue_step so tests can patch task_scheduler.enqueue_step.
     work_item_delivery.deliver_admitted_steps(
         steps_to_enqueue,
