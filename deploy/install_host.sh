@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lab Fixed-Host Profile installer (ADR-0003 / ADR-0004).
+# Lab Fixed-Host Profile installer.
 # Non-secret defaults come from deploy/config/*.yaml via configure_host.py.
 # Does not install a reverse proxy or modify firewalld/ufw.
 set -Eeuo pipefail
@@ -17,7 +17,7 @@ SKIP_MIGRATE=0
 usage() {
   cat <<EOF
 usage: $0 [options]
-  Lab Fixed-Host Profile — configuration center: deploy/config/ (ADR-0004)
+  Lab Fixed-Host Profile — configuration center: deploy/config/
   Install OS packages (Python, PostgreSQL, Redis, Docker Engine) with distro
   commands first — see docs/host_deployment.md. This script does not apt/dnf install.
   --repo PATH           Override paths.install_dir for first-time site config

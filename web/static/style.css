@@ -30,7 +30,7 @@
 }
 :root {
   color-scheme: light;
-  /* DESIGN.md + NCBI-inspired brand (ADR 0027) — scientific Operate workbench */
+  /* DESIGN.md + NCBI-inspired brand — scientific Operate workbench */
   --paper: #F4F6FA;
   --surface: #FFFFFF;
   --ink: #152038;

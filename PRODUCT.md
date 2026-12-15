@@ -28,16 +28,16 @@ web
 - 产品名：微生物 NGS 数据分析系统（MICROBIAL NGS）。
 - 品牌色沿用仓库约定的 NCBI 启发蓝紫主色：主色约 `#3C4F9C`，侧栏深蓝，浅纸面背景。
 - 术语以 `CONTEXT.md` 为准（样本编号 vs 样本名称、排队中 vs 工作项投递、部分完成等）。
-- 视觉关键词（用户指定）：Scientific, Professional, Clean, Precise, Trustworthy, Data-driven, Modern, Minimal。
-- 禁止：大面积紫蓝渐变、卡片套卡片、无意义图标堆砌、用红绿暗示生物学优劣、编造进度百分比或未提供的指标。
+- 视觉关键词：Scientific, Professional, Clean, Precise, Trustworthy, Data-driven, Modern, Minimal。
+- 禁止：大面积紫蓝渐变、卡片套卡片、无意义图标堆砌、用红绿暗示生物学优劣、编造进度百分比或未提供的指标。进度只用真实步骤计数（步骤进度）。
 
 ## Constraints
 
 - 前端：Flask + Jinja2 模板 + 静态 CSS/JS；不迁移 React/Vue/Next。
-- 后端契约：不改 API 请求/响应格式、任务状态机、FIFO 全局队列、PG/Redis 职责、Docker 工具执行、`run_pipeline.py`。
+- 后端契约：API 格式见 `docs/api_contract.md`；任务状态机、全局 FIFO 队列、PG 为真源、Redis 只做投递、工具只通过 Docker 运行。
 - 任务状态必须区分：queued / running / cancelling / cancelled / succeeded / partial_success / failed。
 - 无障碍目标：WCAG 2.1 AA。
-- 文案以简体中文为主；状态标签与导航对用户可见文案避免无必要英文 eyebrow。
+- 界面文案为简体中文；状态标签与导航不加无必要的英文 eyebrow。
 
 ## Accessibility
 

@@ -113,7 +113,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         PIPELINE_PATH=Path(__file__).resolve().parents[1] / "run_pipeline.py",
         ANALYSIS_MODULES=ANALYSIS_MODULES,
         SESSION_COOKIE_HTTPONLY=True,
-        # Lab Fixed-Host Profile defaults to plain HTTP (ADR-0003).
+        # Lab Fixed-Host Profile defaults to plain HTTP.
         SESSION_COOKIE_SECURE=env_flag("ASSEMBLY_SESSION_COOKIE_SECURE", False),
         SESSION_COOKIE_SAMESITE="Lax",
         TRUST_PROXY=env_flag("ASSEMBLY_TRUST_PROXY", False),
@@ -140,7 +140,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         wire_tool_runtime_hooks()
     configured_users = app.config.get("USERS")
     if not test_config or os.environ.get("DATABASE_URL", "").strip():
-        # PostgreSQL is the only business database (ADR 0029): ensure schema at startup.
+        # PostgreSQL is the only business database: ensure schema at startup.
         from web.migrate_pg import apply_migrations
 
         try:

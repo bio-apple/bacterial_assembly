@@ -1,4 +1,4 @@
-"""Lab Fixed-Host Profile defaults (ADR-0003)."""
+"""Lab Fixed-Host Profile defaults."""
 
 from __future__ import annotations
 

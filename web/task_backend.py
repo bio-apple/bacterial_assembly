@@ -1,4 +1,4 @@
-"""Task execution backend selection (ADR 0029: PostgreSQL + RQ only)."""
+"""Task execution backend selection."""
 
 from __future__ import annotations
 

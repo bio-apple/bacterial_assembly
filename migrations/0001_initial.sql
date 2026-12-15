@@ -1,4 +1,4 @@
--- Phase 3 initial PostgreSQL schema (ADR 0015 / 0017).
+-- Phase 3 initial PostgreSQL schema.
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()

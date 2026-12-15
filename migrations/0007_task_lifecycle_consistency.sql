@@ -1,4 +1,4 @@
--- ADR-0005: task lifecycle consistency (idempotency, transitions, lease, outbox).
+-- task lifecycle consistency (idempotency, transitions, lease, outbox).
 
 CREATE TABLE IF NOT EXISTS status_transitions (
     id BIGSERIAL PRIMARY KEY,

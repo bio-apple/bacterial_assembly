@@ -252,7 +252,7 @@ def run_quast_step(job: dict, step: dict) -> None:
         )
 
     failures = run_scope_evaluations(method, outdir, execute, on_failure=on_failure)
-    # ADR 0013/0018: mark this quast work item failed without touching assembly success.
+    # Mark this quast work item failed without touching assembly success.
     if failures:
         raise RuntimeError(
             "{} QUAST evaluation(s) failed for {}".format(failures, method)

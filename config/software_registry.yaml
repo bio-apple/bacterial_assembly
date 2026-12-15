@@ -1,6 +1,6 @@
 # Whitelist of bioinformatics tools runnable via TOOL_RUNTIME=docker.
 # Users cannot override image names or mounts.
-# Single image `bacterial:latest` from docker/Dockerfile (ADR 0031).
+# Single image `bacterial:latest` from docker/Dockerfile.
 # `bin` is the container directory prepended to executables when running in Docker.
 tools:
   validatefastq:

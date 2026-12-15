@@ -1,4 +1,4 @@
-"""ADR-0005 task lifecycle: transitions, idempotency, lease, outbox, integrity."""
+"""Task lifecycle: transitions, idempotency, lease, outbox, integrity."""
 
 from __future__ import annotations
 

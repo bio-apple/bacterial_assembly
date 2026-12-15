@@ -1,4 +1,4 @@
-# Lab Fixed-Host Profile overlay (ADR-0003 / ADR-0004).
+# Lab Fixed-Host Profile overlay.
 # Merged over host-deployment.defaults.yaml; site YAML wins last.
 
 deployment:

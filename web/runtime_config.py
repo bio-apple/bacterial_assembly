@@ -1,4 +1,4 @@
-"""Validate 应用运行时 environment at process start (ADR 0020)."""
+"""Validate 应用运行时 environment at process start."""
 
 from __future__ import annotations
 

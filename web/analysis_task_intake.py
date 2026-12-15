@@ -265,7 +265,7 @@ def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
     try:
         task_scheduler.start_job(job_id)
     except Exception:
-        # ADR-0005: leave job recoverable in PostgreSQL; do not mark failed.
+        # Leave job recoverable in PostgreSQL; do not mark failed.
         task_scheduler.compensate_failed_enqueue(job_id)
     return build_accept_result(job_id)
 

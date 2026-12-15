@@ -10,7 +10,7 @@
 
 | 模块 | 作用 |
 | --- | --- |
-| `web/task_lifecycle.py` | 任务/工作项合法状态转移、状态转换记录、租约、待投递 outbox、提交幂等键（[ADR-0005](adr/0005-task-lifecycle-consistency.md)） |
+| `web/task_lifecycle.py` | 任务/工作项合法状态转移、状态转换记录、租约、待投递 outbox、提交幂等键 |
 | `web/task_acceptance.py` | 任务受理出口：`AnalysisAcceptResult` / `build_accept_result`（PG 真源） |
 | `web/task_scheduler.py` | 全局任务排队：准入、终态放槽（投递交给 `work_item_delivery`） |
 | `web/work_item_delivery.py` | 工作项投递：`deliver_step` / `pump` / `compensate_failed_enqueue` / `ensure_active_deliveries` |
@@ -25,15 +25,14 @@
 | `web/step_runners.py` | 按步调用 `scripts/run_*.py` |
 | `web/rq_jobs.py` | RQ 领取、租约心跳、超时遗弃、资源环境变量 |
 | `web/pg.py` | 唯一 PostgreSQL 适配器：连接池、`execute`、`DatabaseError` / `IntegrityError`、`json_safe` |
-| `web/step_read_model.py` | 任务页步骤列表；`aggregate_step_progress` 供跨账号进度 |
+| `web/step_read_model.py` | 步骤读模型：任务页步骤列表；`aggregate_step_progress` 供跨账号进度；`batch_step_progress` 为任务列表页批量加载步骤进度 |
 | `web/job_list_read.py` | 任务列表与 overview 读模型；筛选参数 `q` / `assembler` / `sort` / `dir` / `size`；`GET /history/export.csv` 任务导出（非 `/api/` JSON） |
 | `web/overview_read.py` | 首页只读聚合：近 14 天提交柱图、状态分布、流水线站点（`job_steps` 中 status=running 的聚合） |
-| `web/step_read_model.py` | 步骤读模型；`batch_step_progress` 为任务列表页批量加载步骤进度 |
 | `web/job_presentation.py` | 分析结果与任务监视器 payload |
 | `web/users_store.py` | 账号读写 PostgreSQL |
 | `web/upload_access.py` | 上传归属与可分析上传校验 |
 | `web/task_staging.py` | 暂存：任务受理期间的磁盘动作，失败整体回滚 |
-| `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[ADR-0006](adr/0006-api-contract-shape.md)；[api_contract.md](api_contract.md)） |
+| `web/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta`（[api_contract.md](api_contract.md)） |
 | `web/fastq_pairing.py` | 文件名 **配对推断** 真源；浏览器经 `POST /api/pairing/infer` 消费 |
 | `scripts/generate_frontend_assets.py` | 从 `api_contract.py` 生成 `job_status.js`、同步 OpenAPI 状态枚举，并生成薄 `fastq_pairing.js` 客户端 |
 | `web/submission_contract.py` | 提交契约：样本编号、k-mer、样本档案字段的唯一来源；由生成脚本写入 `web/static/submission_contract.js` |

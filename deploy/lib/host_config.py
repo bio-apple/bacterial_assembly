@@ -1,4 +1,4 @@
-"""Centralized host deployment configuration (ADR-0004).
+"""Centralized host deployment configuration.
 
 Python is the only YAML parser. Shell must call configure_host.py.
 """
@@ -178,7 +178,7 @@ def write_site_config_if_missing(path: Path, data: Mapping[str, Any]) -> bool:
     payload = copy.deepcopy(dict(data))
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
     path.write_text(
-        "# Site host deployment overlay (ADR-0004). Upgrades must not overwrite this file.\n"
+        "# Site host deployment overlay. Upgrades must not overwrite this file.\n"
         + text,
         encoding="utf-8",
     )
@@ -204,7 +204,7 @@ def fill_missing_defaults(site_path: Path, defaults: Mapping[str, Any]) -> list[
     walk(defaults, site, "")
     if added:
         site_path.write_text(
-            "# Site host deployment overlay (ADR-0004). Upgrades must not overwrite this file.\n"
+            "# Site host deployment overlay. Upgrades must not overwrite this file.\n"
             + yaml.safe_dump(site, sort_keys=False, allow_unicode=True),
             encoding="utf-8",
         )
@@ -453,7 +453,7 @@ def write_env_file(
         "REDIS_URL",
     ]
     lines = [
-        "# Generated/maintained by deploy/configure_host.py (ADR-0004).",
+        "# Generated/maintained by deploy/configure_host.py.",
         "# Non-secret keys are synced from YAML on every write-env.",
         "# ASSEMBLY_WEB_SECRET and URL passwords are preserved; URL hosts must match YAML.",
         "",

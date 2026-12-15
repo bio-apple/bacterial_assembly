@@ -1,4 +1,4 @@
-"""分析任务产物目录：按 ADR 0009 解析 work / output / stages / outcome。"""
+"""分析任务产物目录：解析 work / output / stages / outcome。"""
 
 from __future__ import annotations
 

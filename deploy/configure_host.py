@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI for the host deployment configuration center (ADR-0004)."""
+"""CLI for the host deployment configuration center."""
 
 from __future__ import annotations
 

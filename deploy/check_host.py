@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host deployment checks (ADR-0004). Sole readiness policy; does not modify firewalls.
+"""Host deployment checks. Sole readiness policy; does not modify firewalls.
 
 Phases:
   infra — schema, PostgreSQL/Redis ports, Docker, tool image, security flags

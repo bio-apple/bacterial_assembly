@@ -1,4 +1,4 @@
-"""Shared HTTP JSON contract constants (P0-03 / ADR-0006).
+"""Shared HTTP JSON contract constants.
 
 Single source for 任务状态 / 上传状态 / 业务错误码 strings used by Web and docs.
 """

@@ -1,4 +1,4 @@
-"""工作项投递 module: deliver / pump / compensate (RQ via rq_adapter, ADR-0002).
+"""工作项投递 module: deliver / pump / compensate (RQ via rq_adapter).
 
 Outbox writes stay on ``task_lifecycle.enqueue_outbox``. This module owns Redis
 delivery, outbox pump, active-task scan compensation, and enqueue failure recover.
@@ -173,7 +173,7 @@ def ensure_active_deliveries() -> None:
 def compensate_failed_enqueue(
     job_id: str, error: str = "Could not start analysis queue"
 ) -> None:
-    """Keep the job recoverable in PostgreSQL when Redis delivery fails (ADR-0005)."""
+    """Keep the job recoverable in PostgreSQL when Redis delivery fails."""
     try:
         with connection() as conn:
             with conn.cursor() as cur:

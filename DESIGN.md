@@ -111,7 +111,7 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 
 组件只引用 token，不写新的十六进制色；`tests/test_design_system.py` 检查 `:root` 与本文件一致，并限制 `:root` 之外的十六进制色数量只减不增。禁止大面积紫蓝渐变与玻璃拟态。选中文本使用 brand-soft 底 + ink 字。
 
-**暗色扩展（尚未交付）**：所有颜色都是 `:root` 里的 token，页面里的 `color-scheme: light` 是唯一的主题声明。将来加暗色主题，只需要在 `[data-theme="dark"]` 下重写这些 token，并把 `color-scheme` 改成 `dark`；不要在组件里写十六进制色（测试里的棘轮保证这一点）。运行日志面板与侧栏本来就是深色，保持不变。
+**主题**：只有浅色主题。所有颜色都是 `:root` 里的 token，页面里的 `color-scheme: light` 是唯一的主题声明；组件里不写十六进制色（测试里的棘轮保证这一点）。运行日志面板与侧栏本来就是深色。
 
 ## Typography
 

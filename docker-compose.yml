@@ -1,4 +1,4 @@
-# Optional local dependencies for host Web/Workers (ADR 0020 / 0029).
+# Optional local dependencies for host Web/Workers.
 # Does not replace systemd host deploy; provides persistent PostgreSQL + Redis.
 #
 # Host port defaults avoid clashing with a local Postgres/Redis on 5432/6379:

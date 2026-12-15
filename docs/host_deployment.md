@@ -1,6 +1,6 @@
 # 宿主机部署（实验室固定机部署）
 
-默认部署剖面：**实验室固定机部署**（CONTEXT；[ADR-0003](adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](adr/0004-centralized-host-deployment-config.md)）。
+默认部署剖面：**实验室固定机部署**（术语见 [CONTEXT.md](../CONTEXT.md)）。
 
 - Flask / Gunicorn / RQ Worker 跑在 Linux 宿主机
 - PostgreSQL、Redis 使用**系统包**服务

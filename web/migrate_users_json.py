@@ -1,4 +1,4 @@
-"""Import accounts from users.json into PostgreSQL (ADR 0029)."""
+"""Import accounts from users.json into PostgreSQL."""
 
 from __future__ import annotations
 

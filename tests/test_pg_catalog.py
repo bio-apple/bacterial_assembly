@@ -1,4 +1,4 @@
-"""Real-PostgreSQL integration tests for the catalog / cancel path (ADR 0029).
+"""Real-PostgreSQL integration tests for the catalog / cancel path.
 
 These are integration tests against an actual PostgreSQL server, not a mocked database.
 They are skipped unless DATABASE_URL is set. Use a throwaway database:

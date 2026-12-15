@@ -1,4 +1,4 @@
-"""Load and persist application accounts in PostgreSQL (ADR 0029)."""
+"""Load and persist application accounts in PostgreSQL."""
 
 from __future__ import annotations
 

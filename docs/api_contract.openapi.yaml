@@ -4,7 +4,7 @@ info:
   version: "0.1"
   description: >
     Minimal OpenAPI companion to docs/api_contract.md. Success bodies keep
-    resource top-level keys; errors use string code. See ADR-0006.
+    resource top-level keys; errors use string code.
 paths:
   /api/jobs:
     post:

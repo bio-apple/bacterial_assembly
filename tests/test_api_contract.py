@@ -1,4 +1,4 @@
-"""P0-03 / ADR-0006 API contract helpers and /api JSON errors."""
+"""API contract helpers and /api JSON errors."""
 
 from __future__ import annotations
 

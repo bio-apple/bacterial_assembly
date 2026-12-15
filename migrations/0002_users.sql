@@ -1,4 +1,4 @@
--- Application accounts (ADR 0029 / P0-05). Passwords are Werkzeug scrypt/pbkdf2 hashes.
+-- Application accounts. Passwords are Werkzeug scrypt/pbkdf2 hashes.
 CREATE TABLE IF NOT EXISTS users (
     username TEXT PRIMARY KEY,
     password_hash TEXT NOT NULL,

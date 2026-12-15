@@ -1,4 +1,4 @@
-"""Tests for centralized host deployment configuration (ADR-0004)."""
+"""Tests for centralized host deployment configuration."""
 
 from __future__ import annotations
 

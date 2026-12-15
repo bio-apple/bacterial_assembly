@@ -1,6 +1,6 @@
 """任务取消 module: cancelling is authoritative; adapters stop containers / invalidate RQ.
 
-ADR-0005: PostgreSQL cancelling + verified container stop before slot release.
+PostgreSQL cancelling + verified container stop before slot release.
 ``cancel_requested`` column is retained but reads go through ``job_is_cancelling``
 so the flag is not a second truth leaked across claim/lease/workers.
 """
@@ -241,7 +241,7 @@ def request_cancel(job_id: str, *, owner: str | None = None) -> CancelOutcome:
     final_status = final["status"] if final else None
     notice = "cancelled" if final_status == "cancelled" else None
     if final_status == "cancelled":
-        # ADR-0005: release slot only after containers verified stopped.
+        # release slot only after containers verified stopped.
         task_scheduler.release_run_slot()
     logger.info("cancel finished job=%s status=%s", job_id, final_status)
     return CancelOutcome(

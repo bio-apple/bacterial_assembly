@@ -1,6 +1,6 @@
 # 安全与数据管理
 
-默认剖面为 **实验室固定机部署**（[ADR-0003](adr/0003-lab-lan-http-without-reverse-proxy.md)、[ADR-0004](adr/0004-centralized-host-deployment-config.md)）：应用服务在内网 HTTP 直出，无反向代理。部署非敏感默认值由 **统一配置中心** YAML 管理；密码与 `ASSEMBLY_WEB_SECRET` 只存在于 `assembly.env`，不得写入仓库 YAML。
+默认剖面为 **实验室固定机部署**：应用服务在内网 HTTP 直出，无反向代理。部署非敏感默认值由 **统一配置中心** YAML 管理；密码与 `ASSEMBLY_WEB_SECRET` 只存在于 `assembly.env`，不得写入仓库 YAML。
 
 ## 实验室内网访问与会话
 
