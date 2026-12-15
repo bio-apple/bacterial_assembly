@@ -261,6 +261,14 @@ class MachineOverviewTemplateTests(unittest.TestCase):
                 active_module_id=None,
                 is_platform_admin=False,
                 JOB_STATUS_LABELS={"running": "分析中"},
+                submissions={"days": 14, "width": 560, "height": 150, "baseline": 128,
+                            "label_y": 144, "bars": [], "total": 0, "peak": 0},
+                distribution={"total": 7, "segments": [
+                    {"status": "queued", "label": "排队中", "count": 1, "percent": 14, "x": 0, "width": 14.3},
+                    {"status": "succeeded", "label": "已完成", "count": 3, "percent": 43, "x": 14.3, "width": 42.9},
+                ]},
+                stations=[{"id": "fastp", "label": "fastp", "note": "质量过滤", "running": 0}],
+                host={"cpu": {"ok": False}, "memory": {"ok": False}, "disk": {"ok": False}},
             )
 
         self.assertIn("本机运行任务", body)
