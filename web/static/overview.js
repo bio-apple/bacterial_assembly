@@ -1,36 +1,44 @@
 (() => {
-  const instrument = document.querySelector("#host-instrument");
-  if (!instrument) return;
+  const instruments = document.querySelectorAll("[data-host-meters]");
+  if (!instruments.length) return;
+
+  function level(percent) {
+    if (percent >= 90) return "is-danger";
+    if (percent >= 75) return "is-warn";
+    return "";
+  }
 
   function paint(host) {
-    for (const meter of instrument.querySelectorAll("[data-meter]")) {
-      const metric = host[meter.dataset.meter];
-      const percent = meter.querySelector("[data-percent]");
-      const detail = meter.querySelector("[data-detail]");
-      const track = meter.querySelector(".host-track");
-      const bar = meter.querySelector(".host-track i");
-      if (!metric || !metric.ok) {
-        percent.textContent = "—";
-        detail.textContent = "无法读取";
-        bar.style.setProperty("--fill", "0%");
-        if (track) {
-          track.setAttribute("aria-valuenow", "0");
-          track.setAttribute("aria-disabled", "true");
+    for (const instrument of instruments) {
+      for (const meter of instrument.querySelectorAll("[data-meter]")) {
+        const metric = host[meter.dataset.meter];
+        const percent = meter.querySelector("[data-percent]");
+        const detail = meter.querySelector("[data-detail]");
+        const bar = meter.querySelector("progress");
+        if (bar) bar.classList.remove("is-warn", "is-danger");
+        if (!metric || !metric.ok) {
+          percent.textContent = "—";
+          detail.textContent = "无法读取";
+          if (bar) {
+            bar.value = 0;
+            bar.setAttribute("aria-disabled", "true");
+          }
+          continue;
         }
-        continue;
-      }
-      percent.textContent = `${metric.percent}%`;
-      bar.style.setProperty("--fill", `${metric.percent}%`);
-      if (track) {
-        track.setAttribute("aria-valuenow", String(metric.percent));
-        track.removeAttribute("aria-disabled");
-      }
-      if (meter.dataset.meter === "cpu") {
-        detail.textContent = `${metric.cores} 个逻辑 CPU`;
-      } else if (meter.dataset.meter === "disk") {
-        detail.textContent = `${metric.used} / ${metric.total} · ${metric.path}`;
-      } else {
-        detail.textContent = `${metric.used} / ${metric.total}`;
+        percent.textContent = `${metric.percent}%`;
+        if (bar) {
+          bar.value = metric.percent;
+          bar.removeAttribute("aria-disabled");
+          const tone = level(metric.percent);
+          if (tone) bar.classList.add(tone);
+        }
+        if (meter.dataset.meter === "cpu") {
+          detail.textContent = `${metric.cores} 个逻辑 CPU`;
+        } else if (meter.dataset.meter === "disk") {
+          detail.textContent = `${metric.used} / ${metric.total} · ${metric.path}`;
+        } else {
+          detail.textContent = `${metric.used} / ${metric.total}`;
+        }
       }
     }
   }

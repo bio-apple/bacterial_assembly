@@ -675,6 +675,30 @@ class FlaskPostgresTests(PgCatalogBase):
         self.assertIn("条符合条件的任务", failed_body)
         self.assertNotIn("样本处理记录", failed_body)
 
+    def test_overview_shows_stations_charts_and_gauges(self):
+        job_id = self.new_job(sample="station_sample")
+        self.set_status(job_id, "running")
+        with pg.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE job_steps SET status = 'running' "
+                    "WHERE job_id = %s AND step_type = 'fastp'",
+                    (job_id,),
+                )
+                self.assertEqual(cur.rowcount, 1)
+        body = self.client.get("/overview").get_data(as_text=True)
+        self.assertIn("流水线现状", body)
+        busy = re.findall(r'<li class="station is-busy">(.*?)</li>', body, re.S)
+        self.assertEqual(len(busy), 1)
+        self.assertIn("fastp", busy[0])
+        self.assertIn('<strong class="station-count">1</strong>', busy[0])
+        self.assertIn("近 14 天提交", body)
+        self.assertIn("单日最多 1 个", body)
+        self.assertIn("任务状态分布", body)
+        self.assertIn("本机资源", body)
+        self.assertIn("<progress", body)
+        self.assertNotIn('style="', body)
+
     def test_second_category_is_labeled(self):
         self.app.config["ANALYSIS_MODULES"] = (
             *self.app.config["ANALYSIS_MODULES"],

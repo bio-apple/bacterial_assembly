@@ -27,7 +27,7 @@
       </div>
     </section>
 
-    <section class="host-instrument" id="host-instrument" aria-label="服务器资源">
+    <section class="host-instrument" id="host-instrument" data-host-meters aria-label="服务器资源">
       {% set meters = [
         ("cpu", "CPU", host.cpu),
         ("memory", "内存", host.memory),
@@ -38,10 +38,7 @@
         <span id="meter-label-{{ key }}">{{ label }}</span>
         {% if metric.ok %}
         <strong data-percent>{{ metric.percent }}%</strong>
-        <div class="host-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-             aria-valuenow="{{ metric.percent }}" aria-labelledby="meter-label-{{ key }}">
-          <i style="--fill: {{ metric.percent }}%" aria-hidden="true"></i>
-        </div>
+        <progress class="host-track{{ ' is-danger' if metric.percent >= 90 else (' is-warn' if metric.percent >= 75 else '') }}" max="100" value="{{ metric.percent }}" aria-labelledby="meter-label-{{ key }}"></progress>
         {% if key == "cpu" %}
         <small data-detail>{{ metric.cores }} 个逻辑 CPU</small>
         {% else %}
@@ -49,10 +46,7 @@
         {% endif %}
         {% else %}
         <strong data-percent>—</strong>
-        <div class="host-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-             aria-valuenow="0" aria-labelledby="meter-label-{{ key }}" aria-disabled="true">
-          <i style="--fill: 0%" aria-hidden="true"></i>
-        </div>
+        <progress class="host-track" max="100" value="0" aria-labelledby="meter-label-{{ key }}" aria-disabled="true"></progress>
         <small data-detail>无法读取</small>
         {% endif %}
       </article>

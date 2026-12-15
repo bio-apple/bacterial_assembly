@@ -7,6 +7,8 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>首页 · 微生物 NGS 数据分析系统</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='local_time.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='overview.js') }}" defer></script>
 </head>
 <body class="workbench">
   {% include "_topbar.html" %}
@@ -58,6 +60,99 @@
       </a>
     </section>
 
+    <section class="overview-panel station-map" aria-labelledby="stations-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="stations-title">流水线现状</h2>
+          <p class="panel-sub">当前账号的活动任务此刻正在执行的步骤；没有任务在跑时各站显示 0。</p>
+        </div>
+        <a class="overview-more" href="{{ url_for('job_history', status='running') }}">分析中的任务 →</a>
+      </div>
+      <ol class="stations">
+        {% for station in stations %}
+        <li class="station{% if station.running %} is-busy{% endif %}">
+          <span class="station-label">{{ station.label }}</span>
+          <strong class="station-count">{{ station.running }}</strong>
+          <small>{{ station.note }} · {{ "个任务进行中" if station.running else "空闲" }}</small>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <div class="overview-charts">
+      <section class="overview-panel" aria-labelledby="submissions-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="submissions-title">近 {{ submissions.days }} 天提交</h2>
+            <p class="panel-sub">按本机日期统计当前账号提交的任务数。</p>
+          </div>
+        </div>
+        {% if submissions.total %}
+        <div class="chart-scroll" tabindex="0" role="group" aria-label="近 {{ submissions.days }} 天提交柱图">
+        <svg class="chart" viewBox="0 0 {{ submissions.width }} {{ submissions.height }}" role="img" aria-labelledby="submissions-svg-title">
+          <title id="submissions-svg-title">近 {{ submissions.days }} 天每天提交的任务数，共 {{ submissions.total }} 个，单日最多 {{ submissions.peak }} 个</title>
+          <line class="chart-baseline" x1="0" x2="{{ submissions.width }}" y1="{{ submissions.baseline }}" y2="{{ submissions.baseline }}"></line>
+          {% for bar in submissions.bars %}
+          <rect class="chart-bar{% if bar.empty %} is-empty{% endif %}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}" rx="2"><title>{{ bar.date }}：{{ bar.count }} 个</title></rect>
+          {% if bar.count %}<text class="chart-axis" x="{{ bar.label_x }}" y="{{ bar.y - 5 }}" text-anchor="middle">{{ bar.count }}</text>{% endif %}
+          {% if loop.revindex0 % 2 == 0 %}<text class="chart-axis" x="{{ bar.label_x }}" y="{{ submissions.label_y }}" text-anchor="middle">{{ bar.label }}</text>{% endif %}
+          {% endfor %}
+        </svg>
+        </div>
+        <p class="chart-caption">共 {{ submissions.total }} 个任务，单日最多 {{ submissions.peak }} 个。</p>
+        {% else %}
+        <p class="empty-state">近 {{ submissions.days }} 天没有提交过任务。</p>
+        {% endif %}
+      </section>
+
+      <section class="overview-panel" aria-labelledby="distribution-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="distribution-title">任务状态分布</h2>
+            <p class="panel-sub">当前账号全部任务，共 {{ distribution.total }} 个。</p>
+          </div>
+        </div>
+        {% if distribution.total %}
+        <svg class="dist-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-labelledby="distribution-svg-title">
+          <title id="distribution-svg-title">任务状态占比：{% for seg in distribution.segments %}{{ seg.label }} {{ seg.count }} 个{% if not loop.last %}，{% endif %}{% endfor %}</title>
+          {% for seg in distribution.segments %}
+          <rect class="dist-seg-{{ seg.status }}" x="{{ seg.x }}" y="0" width="{{ seg.width }}" height="10"></rect>
+          {% endfor %}
+        </svg>
+        <ul class="dist-legend">
+          {% for seg in distribution.segments %}
+          <li><i class="dist-dot is-{{ seg.status }}" aria-hidden="true"></i><span>{{ seg.label }}</span><b>{{ seg.count }}</b></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty-state">还没有分析任务。</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <section class="overview-panel overview-resources" id="host-gauges" data-host-meters aria-labelledby="resources-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="resources-title">本机资源</h2>
+          <p class="panel-sub">此刻的占用，每 8 秒刷新；历史曲线暂无。</p>
+        </div>
+        <a class="overview-more" href="{{ url_for('device_info') }}">硬件信息 →</a>
+      </div>
+      <div class="gauge-list">
+        {% for key, label, metric in [("cpu", "CPU", host.cpu), ("memory", "内存", host.memory), ("disk", "数据盘", host.disk)] %}
+        <div class="gauge-row" data-meter="{{ key }}">
+          <div class="gauge-head">
+            <span id="gauge-label-{{ key }}">{{ label }}</span>
+            <strong data-percent>{% if metric.ok %}{{ metric.percent }}%{% else %}—{% endif %}</strong>
+          </div>
+          <progress class="gauge{% if metric.ok and metric.percent >= 90 %} is-danger{% elif metric.ok and metric.percent >= 75 %} is-warn{% endif %}" max="100" value="{{ metric.percent if metric.ok else 0 }}" aria-labelledby="gauge-label-{{ key }}"{% if not metric.ok %} aria-disabled="true"{% endif %}></progress>
+          <small data-detail>{% if not metric.ok %}无法读取{% elif key == "cpu" %}{{ metric.cores }} 个逻辑 CPU{% elif key == "disk" %}{{ metric.used }} / {{ metric.total }} · {{ metric.path }}{% else %}{{ metric.used }} / {{ metric.total }}{% endif %}</small>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="resource-state">本机共有 <b>{{ machine_jobs|length }}</b> 个排队或运行中的任务（含其他账号）。</p>
+    </section>
+
     <section class="overview-panel" aria-labelledby="machine-jobs-title">
       <div class="panel-heading">
         <div>
@@ -84,10 +179,10 @@
               <td>{{ job.label }}</td>
               <td>{{ job.username }}</td>
               <td>{{ status_pill(job.status) }}</td>
-              <td><time class="local-time" datetime="{{ job.queued_at }}">{{ job.queued_at }}</time></td>
+              <td><time class="local-time" data-timestamp="{{ job.queued_at }}" datetime="{{ job.queued_at }}">{{ job.queued_at }}</time></td>
               <td>
                 {% if job.started_at %}
-                <time class="local-time" datetime="{{ job.started_at }}">{{ job.started_at }}</time>
+                <time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">{{ job.started_at }}</time>
                 {% else %}
                 —
                 {% endif %}

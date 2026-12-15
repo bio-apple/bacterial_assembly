@@ -40,6 +40,12 @@ from web.job_serialize import (
 )
 from web.machine_task_read import list_machine_active_jobs
 from web.modules import group_enabled_modules
+from web.overview_read import (
+    bar_chart,
+    daily_submissions,
+    pipeline_stations,
+    status_distribution,
+)
 from web.pg import execute
 from web.viewer import current_viewer
 
@@ -94,13 +100,19 @@ def register_routes(bp: Blueprint, hooks) -> None:
         modules = {
             module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]
         }
+        owner = session["username"]
+        overview_data = overview_for_owner(connection, owner, modules)
         return render_template(
             "overview.html",
-            username=session["username"],
+            username=owner,
             csrf_token=csrf_token(),
             modules=current_app.config["ANALYSIS_MODULES"],
             machine_jobs=list_machine_active_jobs(connection),
-            **overview_for_owner(connection, session["username"], modules),
+            host=host_view(current_app.config["DATA_ROOT"]),
+            submissions=bar_chart(daily_submissions(connection, owner)),
+            distribution=status_distribution(overview_data["counts"]),
+            stations=pipeline_stations(connection, owner),
+            **overview_data,
         )
 
     @bp.get("/device", endpoint="device_info")

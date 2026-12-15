@@ -61,6 +61,34 @@
     <a class="stat-card is-warn" href="history.html"><span>部分完成</span><strong>—</strong></a>
     <a class="stat-card is-danger" href="history.html"><span>失败</span><strong>—</strong></a>
   </section>
+  <section class="overview-panel station-map" aria-labelledby="stations-title">
+    <div class="panel-heading"><div><h2 id="stations-title">流水线现状</h2><p class="panel-sub">当前账号的活动任务此刻正在执行的步骤；静态预览不连接任务，只显示结构。</p></div><a class="overview-more" href="history.html">分析中的任务 →</a></div>
+    <ol class="stations">
+      <li class="station"><span class="station-label">ValidateFastq</span><strong class="station-count">—</strong><small>校验 R1 / R2</small></li>
+      <li class="station"><span class="station-label">fastp</span><strong class="station-count">—</strong><small>质量过滤</small></li>
+      <li class="station"><span class="station-label">组装</span><strong class="station-count">—</strong><small>所选组装方法</small></li>
+      <li class="station"><span class="station-label">QUAST</span><strong class="station-count">—</strong><small>组装评估</small></li>
+      <li class="station"><span class="station-label">分析汇总</span><strong class="station-count">—</strong><small>写出比较表</small></li>
+    </ol>
+  </section>
+  <div class="overview-charts">
+    <section class="overview-panel" aria-labelledby="submissions-title">
+      <div class="panel-heading"><div><h2 id="submissions-title">近 14 天提交</h2><p class="panel-sub">按本机日期统计当前账号提交的任务数。</p></div></div>
+      <p class="empty-state">静态预览不连接任务，不显示图表数据。</p>
+    </section>
+    <section class="overview-panel" aria-labelledby="distribution-title">
+      <div class="panel-heading"><div><h2 id="distribution-title">任务状态分布</h2><p class="panel-sub">当前账号全部任务。</p></div></div>
+      <p class="empty-state">静态预览不连接任务，不显示图表数据。</p>
+    </section>
+  </div>
+  <section class="overview-panel overview-resources" aria-labelledby="resources-title">
+    <div class="panel-heading"><div><h2 id="resources-title">本机资源</h2><p class="panel-sub">此刻的占用，每 8 秒刷新；历史曲线暂无。</p></div><a class="overview-more" href="device.html">硬件信息 →</a></div>
+    <div class="gauge-list">
+      <div class="gauge-row"><div class="gauge-head"><span>CPU</span><strong>—</strong></div><progress class="gauge" max="100" value="0" aria-label="CPU" aria-disabled="true"></progress><small>静态预览无监控</small></div>
+      <div class="gauge-row"><div class="gauge-head"><span>内存</span><strong>—</strong></div><progress class="gauge" max="100" value="0" aria-label="内存" aria-disabled="true"></progress><small>静态预览无监控</small></div>
+      <div class="gauge-row"><div class="gauge-head"><span>数据盘</span><strong>—</strong></div><progress class="gauge" max="100" value="0" aria-label="数据盘" aria-disabled="true"></progress><small>静态预览无监控</small></div>
+    </div>
+  </section>
   <section class="overview-panel" aria-labelledby="machine-jobs-title">
     <div class="panel-heading"><div><h2 id="machine-jobs-title">本机运行任务</h2></div><span class="overview-more">当前活动任务</span></div>
     <p class="history-filter-note">以下为虚构示例行，不代表真实主机任务；静态预览不连接共享任务队列。</p>
