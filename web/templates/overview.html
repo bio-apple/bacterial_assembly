@@ -151,6 +151,7 @@
         {% endfor %}
       </div>
       <p class="resource-state">本机共有 <b>{{ machine_jobs|length }}</b> 个排队或运行中的任务（含其他账号）。</p>
+      <p class="resource-state" id="queue-depth-summary">全局任务排队：排队中 <b>{{ queue_counts.queued }}</b> · 分析中 <b>{{ queue_counts.running }}</b> · 取消中 <b>{{ queue_counts.cancelling }}</b>。一次只运行一个分析任务。</p>
     </section>
 
     <section class="overview-panel" aria-labelledby="machine-jobs-title">

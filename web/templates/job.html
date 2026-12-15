@@ -12,6 +12,7 @@
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
   <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='local_time.js') }}" defer></script>
   <script src="{{ url_for('static', filename='job.js') }}" defer></script>
 </head>
 <body class="workbench">
@@ -59,8 +60,19 @@
           <dt>最后更新</dt>
           <dd><time id="stage-updated" datetime="{{ progress.updated_at or '' }}">{{ progress.updated_at or "—" }}</time></dd>
         </div>
+        <div id="queue-position-fact"{% if not job.queue_wait or job.queue_wait.queue_position is none %} hidden{% endif %}>
+          <dt>队列位次</dt>
+          <dd id="queue-position">{% if job.queue_wait and job.queue_wait.queue_position is not none %}第 {{ job.queue_wait.queue_position }} 位（前方 {{ job.queue_wait.ahead_count }} 个）{% else %}—{% endif %}</dd>
+        </div>
       </dl>
     </div>
+    <p id="queue-wait-note" class="monitor-note"{% if not job.queue_wait or not job.queue_wait.wait_reason_label %} hidden{% endif %} role="status">
+      <span id="queue-wait-label">{% if job.queue_wait %}{{ job.queue_wait.wait_reason_label or "" }}{% endif %}</span><span id="queue-slot-elapsed-wrap"{% if not job.queue_wait or not job.queue_wait.slot_elapsed_label %} hidden{% endif %}> · 占槽任务已运行 <span id="queue-slot-elapsed">{% if job.queue_wait and job.queue_wait.slot_elapsed_label %}{{ job.queue_wait.slot_elapsed_label }}{% endif %}</span></span>
+    </p>
+    <p id="job-resumed-note" class="monitor-note"{% if not job.queue_wait or not job.queue_wait.resumed_notice %} hidden{% endif %} role="status">
+      <time id="job-resumed-at" class="local-time" data-timestamp="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}" datetime="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}">{% if job.queue_wait and job.queue_wait.resumed_notice %}{{ job.queue_wait.resumed_notice.created_at }}{% endif %}</time>
+      · <span id="job-resumed-message">{% if job.queue_wait and job.queue_wait.resumed_notice %}{{ job.queue_wait.resumed_notice.message }}{% endif %}</span>
+    </p>
     <p id="job-cancelling-note" class="monitor-note state-cancelling"{% if job.status != "cancelling" %} hidden{% endif %} role="status">
       系统正在尝试停止该任务。取消确认前状态保持为「取消中」，不会显示为已取消。
     </p>

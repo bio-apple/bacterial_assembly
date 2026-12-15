@@ -14,6 +14,15 @@
   const rail = document.querySelector("#stage-rail");
   const errorNode = document.querySelector("#job-error");
   const cancellingNote = document.querySelector("#job-cancelling-note");
+  const queuePositionFact = document.querySelector("#queue-position-fact");
+  const queuePosition = document.querySelector("#queue-position");
+  const queueWaitNote = document.querySelector("#queue-wait-note");
+  const queueWaitLabel = document.querySelector("#queue-wait-label");
+  const queueSlotWrap = document.querySelector("#queue-slot-elapsed-wrap");
+  const queueSlotElapsed = document.querySelector("#queue-slot-elapsed");
+  const resumedNote = document.querySelector("#job-resumed-note");
+  const resumedAt = document.querySelector("#job-resumed-at");
+  const resumedMessage = document.querySelector("#job-resumed-message");
   const cancelButton = document.querySelector("#cancel-job");
   const log = document.querySelector("#job-log");
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
@@ -260,6 +269,34 @@
     }
     if (cancellingNote) {
       cancellingNote.hidden = job.status !== "cancelling";
+    }
+    const queueWait = job.queue_wait || {};
+    if (queuePositionFact && queuePosition) {
+      const showPosition = queueWait.queue_position !== null && queueWait.queue_position !== undefined;
+      queuePositionFact.hidden = !showPosition;
+      if (showPosition) {
+        queuePosition.textContent = `第 ${queueWait.queue_position} 位（前方 ${queueWait.ahead_count} 个）`;
+      }
+    }
+    if (queueWaitNote && queueWaitLabel) {
+      const label = queueWait.wait_reason_label || "";
+      queueWaitNote.hidden = !label;
+      queueWaitLabel.textContent = label;
+      const slotLabel = queueWait.slot_elapsed_label || "";
+      if (queueSlotWrap && queueSlotElapsed) {
+        queueSlotWrap.hidden = !slotLabel;
+        queueSlotElapsed.textContent = slotLabel;
+      }
+    }
+    if (resumedNote && resumedAt && resumedMessage) {
+      const notice = queueWait.resumed_notice;
+      resumedNote.hidden = !notice;
+      if (notice) {
+        resumedAt.dateTime = notice.created_at || "";
+        resumedAt.dataset.timestamp = notice.created_at || "";
+        resumedAt.textContent = formatTimestamp(notice.created_at);
+        resumedMessage.textContent = notice.message || "";
+      }
     }
     if (cancelButton) {
       if (!window.JOB_STATUS) {

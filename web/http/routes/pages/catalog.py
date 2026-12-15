@@ -47,6 +47,7 @@ from web.read_models.overview_read import (
     pipeline_stations,
     status_distribution,
 )
+from web.read_models.queue_wait_read import machine_queue_counts
 from web.infra.pg import connection, execute
 from web.accounts.viewer import current_viewer
 
@@ -105,6 +106,7 @@ def register_routes(bp: Blueprint) -> None:
             csrf_token=csrf_token(),
             modules=current_app.config["ANALYSIS_MODULES"],
             machine_jobs=list_machine_active_jobs(connection),
+            queue_counts=machine_queue_counts(connection),
             host=host_view(current_app.config["DATA_ROOT"]),
             submissions=bar_chart(daily_submissions(connection, owner)),
             distribution=status_distribution(overview_data["counts"]),

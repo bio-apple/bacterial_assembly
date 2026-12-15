@@ -253,6 +253,7 @@ class MachineOverviewTemplateTests(unittest.TestCase):
                     "started_at": "2026-12-01T10:01:00Z",
                     "progress": {"finished_steps": 1, "total_steps": 4, "percent": 25},
                 }],
+                queue_counts={"queued": 2, "running": 1, "cancelling": 0},
                 recent_jobs=[],
                 active_page="overview",
                 analysis_modules=[],
@@ -270,6 +271,8 @@ class MachineOverviewTemplateTests(unittest.TestCase):
             )
 
         self.assertIn("本机运行任务", body)
+        self.assertIn("全局任务排队", body)
+        self.assertIn("排队中", body)
         self.assertIn("&lt;img src=x onerror=alert(1)&gt;", body)
         self.assertNotIn("<img src=x onerror=alert(1)>", body)
         self.assertIn("全部任务", body)

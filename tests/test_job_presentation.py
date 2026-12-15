@@ -139,6 +139,15 @@ class AnalysisResultReadTests(unittest.TestCase):
                 __exit__=mock.Mock(return_value=False),
             )
 
+        queue_wait = {
+            "queue_position": None,
+            "ahead_count": None,
+            "wait_reason": None,
+            "wait_reason_label": None,
+            "slot_elapsed_seconds": None,
+            "slot_elapsed_label": None,
+            "resumed_notice": None,
+        }
         with mock.patch(
             "web.read_models.job_presentation.job_step_view", return_value=step_view
         ), mock.patch(
@@ -146,6 +155,9 @@ class AnalysisResultReadTests(unittest.TestCase):
         ), mock.patch(
             "web.read_models.job_presentation.serialize_job",
             side_effect=lambda _row: {"id": "job-1", "status": "running"},
+        ), mock.patch(
+            "web.read_models.queue_wait_read.queue_wait_for_job",
+            return_value=queue_wait,
         ):
             page = job_page_model(fake_connection, row)
             details = job_monitor_payload(fake_connection, row, view="details")
@@ -153,8 +165,10 @@ class AnalysisResultReadTests(unittest.TestCase):
         self.assertEqual(page["work_items"], step_view["work_items"])
         self.assertEqual(page["progress"], step_view["progress"])
         self.assertEqual(page["detail"], detail)
+        self.assertEqual(page["job"]["queue_wait"], queue_wait)
         self.assertEqual(details["work_items"], step_view["work_items"])
         self.assertEqual(details["detail"], detail)
+        self.assertEqual(details["queue_wait"], queue_wait)
         self.assertEqual(results["work_items"], [])
         self.assertIsNone(results["detail"])
 

@@ -168,9 +168,13 @@ def job_page_model(
     row: Mapping,
 ) -> dict[str, Any]:
     """SSR 分析任务页: job + work items + progress + detail."""
+    from web.read_models.queue_wait_read import queue_wait_for_job
+
     step_view = job_step_view(row)
+    job = serialize_job(row)
+    job["queue_wait"] = queue_wait_for_job(connection, row)
     return {
-        "job": serialize_job(row),
+        "job": job,
         "work_items": step_view["work_items"],
         "progress": step_view["progress"],
         "detail": job_detail(connection, row, step_view),
@@ -184,9 +188,12 @@ def job_monitor_payload(
     view: str = "details",
 ) -> dict:
     """Polling payload for 分析任务监视器 (details | results)."""
+    from web.read_models.queue_wait_read import queue_wait_for_job
+
     step_view = job_step_view(row)
     job = serialize_job(row)
     job["progress"] = step_view["progress"]
+    job["queue_wait"] = queue_wait_for_job(connection, row)
     if view == "details":
         job["work_items"] = step_view["work_items"]
         job["detail"] = job_detail(connection, row, step_view)
