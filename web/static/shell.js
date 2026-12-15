@@ -67,4 +67,22 @@
       setModulesOpen(!expanded);
     });
   }
+
+  // Tooltips: Esc dismisses the open one (WCAG 1.4.13); leaving or refocusing re-arms it.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const tip of document.querySelectorAll(".tip")) {
+      if (tip.matches(":hover, :focus-within")) tip.classList.add("is-dismissed");
+    }
+  });
+  for (const type of ["mouseleave", "focusout"]) {
+    document.addEventListener(
+      type,
+      (event) => {
+        const tip = event.target instanceof Element ? event.target.closest(".tip") : null;
+        if (tip) tip.classList.remove("is-dismissed");
+      },
+      true,
+    );
+  }
 })();

@@ -1,0 +1,4 @@
+{#- Inline alert. tone: info | success | warn | danger. Errors announce assertively. -#}
+{% macro alert(tone, message, element_id="", hidden=false) -%}
+<p class="alert alert-{{ tone }}" role="{{ 'alert' if tone == 'danger' else 'status' }}"{% if element_id %} id="{{ element_id }}"{% endif %}{% if hidden %} hidden{% endif %}>{{ message }}</p>
+{%- endmacro %}

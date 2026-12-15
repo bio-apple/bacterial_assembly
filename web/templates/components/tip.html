@@ -1,0 +1,4 @@
+{#- Tooltip: a focusable "?" trigger plus a role=tooltip text. `tip_id` must be unique on the page. -#}
+{% macro tip(tip_id, text, label="说明") -%}
+<span class="tip"><button type="button" class="tip-trigger" aria-label="{{ label }}" aria-describedby="{{ tip_id }}">?</button><span class="tip-text" role="tooltip" id="{{ tip_id }}">{{ text }}</span></span>
+{%- endmacro %}

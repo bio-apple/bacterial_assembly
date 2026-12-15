@@ -28,6 +28,8 @@ colors:
   danger: "#B83B3B"
   danger-soft: "#FCEAEA"
   info: "#3D56B8"
+  accent: "#1B7F79"
+  accent-soft: "#E3F2F0"
   focus: "#3C4F9C"
 typography:
   display:
@@ -104,9 +106,12 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 | brand | `#3C4F9C` | 主按钮、链接、焦点 |
 | sidebar | `#141B3A` | 主导航底；`sidebar-text` 文字、`sidebar-line` 分隔线、`sidebar-accent` 强调（均在深色底上使用） |
 | success / warn / danger / info | 见 frontmatter（各有 `-soft` 底色） | 状态；必须配合文字标签 |
+| accent / accent-soft | `#1B7F79` / `#E3F2F0` | 青绿辅助色，只用于图表数据色与指标强调（报告关键指标、首页柱图）；不用于按钮、导航、链接或状态。`accent` 在白底上对比度约 4.8:1，不要把它写在 `accent-soft` 底上 |
 | log-* | 见 frontmatter | 仅运行日志面板 |
 
 组件只引用 token，不写新的十六进制色；`tests/test_design_system.py` 检查 `:root` 与本文件一致，并限制 `:root` 之外的十六进制色数量只减不增。禁止大面积紫蓝渐变与玻璃拟态。选中文本使用 brand-soft 底 + ink 字。
+
+**暗色扩展（尚未交付）**：所有颜色都是 `:root` 里的 token，页面里的 `color-scheme: light` 是唯一的主题声明。将来加暗色主题，只需要在 `[data-theme="dark"]` 下重写这些 token，并把 `color-scheme` 改成 `dark`；不要在组件里写十六进制色（测试里的棘轮保证这一点）。运行日志面板与侧栏本来就是深色，保持不变。
 
 ## Typography
 
@@ -116,6 +121,7 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 - 小字号用三档 token：`--text-xs` 12px、`--text-sm` 13px、`--text-md` 15px（正文）；全站没有小于 12px 的文字，标题与大数字使用更大的尺寸。表格和数字加 `font-variant-numeric: tabular-nums`。
 - 等宽标签的字距不超过 `.04em`，不做英文大写 eyebrow。
 - 页面 H1 约 1.75–2rem，H2 约 1.125–1.25rem。
+- 触屏宽度（≤768px）下所有输入框、下拉框和文本域使用 16px，避免 iOS 聚焦时自动放大页面；桌面端控件保持 14px。
 - 不使用 Inter / Sora 作为品牌字体。
 
 ## Layout
@@ -144,6 +150,11 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 - **Data table**：表头 soft 底、行 hover 轻底；空状态一句说明 + 可选 CTA。
 - **Wizard tabs**：组装提交流程四步；当前步 `aria-selected`。
 - **运行日志面板**：唯一的深色终端风格表面，使用 `log-*` token（`log-bg` 底、`log-text` 字、`log-dim` / `log-faint` 次要文字、`log-line` 描边），其他位置不用深色块。
+- **Step bar（步骤进度）**：一段一个流水线阶段（ValidateFastq、fastp、各组装方法、分析汇总），色块表示该阶段的真实状态（成功 / 进行中 / 失败 / 取消或跳过 / 未开始），旁边必须有文字「已完成 N / 共 M 步 · 当前阶段」。没有后端上报的百分比时不画百分比。
+- **Alert**：行内提示，四种语气（info / success / warn / danger），整圈 1px 描边 + 对应 soft 底；错误用 `role="alert"`，其他用 `role="status"`。
+- **Tooltip**：`?` 触发钮（可聚焦）+ `role="tooltip"` 文本，悬停或键盘聚焦时显示，按 Esc 关闭；只放补充说明，不放必须阅读的内容。
+- **Skeleton**：异步加载占位，减弱动效时不动。
+- **Gauge / Chart**：用原生 `<progress>` 与内联 SVG 表达占用率和柱图，数值写在属性里（CSP 禁止内联 `style`）；图表只画后端真实数据，旁边有可读的文字数值。
 - **File uploader**：拖放与键盘可选文件并存；显示文件名截断、大小、进度与校验状态。
 
 ## Do's and Don'ts
