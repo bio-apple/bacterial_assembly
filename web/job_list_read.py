@@ -24,6 +24,7 @@ from web.job_serialize import (
 from web.viewer import viewer_for
 from web.pg import execute, json_safe
 from web.users_store import list_user_accounts
+from web.step_read_model import batch_step_progress
 
 
 def parse_filter_date(value: str | None):
@@ -190,6 +191,7 @@ def present_history_job(
     modules: Mapping[str, Mapping],
     current_time: datetime,
     viewer: str,
+    step_progress: Mapping | None = None,
 ) -> dict:
     from web.job_artifacts import inputs_ready
 
@@ -208,6 +210,10 @@ def present_history_job(
     job["runtime_label"] = (
         "等待开始" if job["runtime_seconds"] is None else format_duration(job["runtime_seconds"])
     )
+    if step_progress is None:
+        job["step_progress"] = None
+    else:
+        job["step_progress"] = dict(step_progress)
     return job
 
 
@@ -239,7 +245,11 @@ def fetch_history_page(
             tuple(params + [page_size, (page - 1) * page_size]),
         ).fetchall()
     current_time = datetime.now(timezone.utc)
-    jobs = [present_history_job(row, modules, current_time, viewer) for row in rows]
+    progress = batch_step_progress(rows)
+    jobs = [
+        present_history_job(row, modules, current_time, viewer, progress.get(str(row["id"])))
+        for row in rows
+    ]
     filter_keys = ("q", "assemblers", "module", "status", "owner", "start", "end")
     filtered = any(filters[key] for key in filter_keys)
     view_filters = {key: filters[key] for key in filter_keys}

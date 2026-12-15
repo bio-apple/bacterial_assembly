@@ -44,6 +44,10 @@
           <dd id="current-stage">{{ progress.current.label or ("等待开始" if job.status == "queued" else "尚未进入阶段") }}</dd>
         </div>
         <div>
+          <dt>步骤进度</dt>
+          <dd id="step-progress-summary">{{ progress.finished_steps }} / {{ progress.total_steps }} 步</dd>
+        </div>
+        <div>
           <dt>阶段进度</dt>
           <dd id="stage-progress">{% if progress.current.percent is not none %}{{ progress.current.percent }}%{% else %}未报告{% endif %}</dd>
         </div>
@@ -75,6 +79,16 @@
             <h2 id="rail-title">组装流水线</h2>
             <p>按所选组装方法串行执行。阶段状态来自真实步骤记录；无可靠比例时不显示百分比。</p>
           </div>
+          {% if work_items %}
+          <div class="step-progress pipeline-step-progress" aria-label="步骤进度">
+            <ol class="step-bar" aria-hidden="true">
+              {% for step in work_items %}
+              <li class="step-bar-seg is-{{ step.status }}" title="{{ step.label }} · {{ step.status_label }}"></li>
+              {% endfor %}
+            </ol>
+            <p class="step-progress-text"><b>{{ progress.finished_steps }}</b> / {{ progress.total_steps }} 步{% if progress.current.label %} · 当前 {{ progress.current.label }}{% endif %}</p>
+          </div>
+          {% endif %}
           <ol class="stage-rail" id="stage-rail">
             {% for group in progress.groups %}
             {% set group_open = group.state in ("failed", "running") %}

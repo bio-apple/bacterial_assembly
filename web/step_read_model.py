@@ -103,12 +103,15 @@ def project_progress(
     ]
     progress_updated = max(stamps) if stamps else updated_at
     seconds = elapsed_seconds(started_at, completed_at)
+    finished = sum(1 for item in work_items if item.get("status") in _FINISHED_FOR_PROGRESS)
     return {
         "status": job_status,
         "updated_at": progress_updated,
         "current": current_view,
         "stages": stages,
         "groups": groups,
+        "finished_steps": finished,
+        "total_steps": len(work_items),
         "elapsed_seconds": seconds,
         "elapsed_label": "等待开始" if seconds is None else format_duration(seconds),
     }
@@ -378,3 +381,54 @@ def _duration_label(started_at: str | None, completed_at: str | None) -> str:
     if seconds is None:
         return ""
     return format_duration(seconds)
+
+
+def batch_step_progress(rows: list[Mapping]) -> dict[str, dict]:
+    """One query for a page of jobs: finished/total, current label, and segment statuses."""
+    if not rows:
+        return {}
+    by_id = {str(row["id"]): row for row in rows}
+    with connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT job_id, step_name, status, started_at, completed_at, exit_code, error
+                FROM job_steps
+                WHERE job_id = ANY(%s)
+                ORDER BY updated_at ASC, step_name ASC
+                """,
+                (list(by_id),),
+            )
+            step_rows = cur.fetchall()
+    by_job: dict[str, dict] = {}
+    for step in step_rows:
+        by_job.setdefault(str(step["job_id"]), {})[step["step_name"]] = step
+    out = {}
+    for job_id, row in by_id.items():
+        try:
+            assemblers = json.loads(row["assemblers"])
+        except (TypeError, json.JSONDecodeError):
+            assemblers = []
+        if not isinstance(assemblers, list):
+            assemblers = []
+        status = row["status"]
+        work_items = _merge_planned(
+            _planned_meta(assemblers),
+            by_job.get(job_id, {}),
+            pad_missing=True,
+            job_status=status,
+        )
+        total = len(work_items)
+        finished = sum(1 for item in work_items if item.get("status") in _FINISHED_FOR_PROGRESS)
+        current = _select_current(work_items, status)
+        out[job_id] = {
+            "finished_steps": finished,
+            "total_steps": total,
+            "current_label": (
+                None
+                if current is None
+                else (current.get("label") or current.get("name"))
+            ),
+            "segments": [{"status": item["status"]} for item in work_items],
+        }
+    return out

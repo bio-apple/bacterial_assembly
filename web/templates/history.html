@@ -174,6 +174,19 @@
           </div>
           <div class="history-cell history-status" data-label="任务状态">
             {{ status_pill(job.status) }}
+            {% if job.step_progress and job.step_progress.total_steps %}
+            <div class="step-progress" aria-label="步骤进度 {{ job.step_progress.finished_steps }} / {{ job.step_progress.total_steps }}">
+              <ol class="step-bar" aria-hidden="true">
+                {% for seg in job.step_progress.segments %}
+                <li class="step-bar-seg is-{{ seg.status }}"></li>
+                {% endfor %}
+              </ol>
+              <p class="step-progress-text">
+                <b>{{ job.step_progress.finished_steps }}</b> / {{ job.step_progress.total_steps }} 步
+                {% if job.step_progress.current_label %} · {{ job.step_progress.current_label }}{% endif %}
+              </p>
+            </div>
+            {% endif %}
             {% if job.status in ("queued", "running") %}
             <button type="button" class="history-cancel" data-cancel-job="{{ job.id }}">取消任务</button>
             {% endif %}

@@ -37,7 +37,7 @@ class StaticPreviewParityTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        for text in ("分析结果", "任务详情", "任务状态", "当前阶段", "阶段进度",
+        for text in ("分析结果", "任务详情", "任务状态", "当前阶段", "步骤进度", "阶段进度",
                      "组装流水线", "分析步骤", "分析参数", "运行日志"):
             self.assertIn(text, preview)
             self.assertIn(text, live)

@@ -6,6 +6,9 @@
   const status = document.querySelector("#job-status");
   const stageLabel = document.querySelector("#current-stage");
   const stageProgress = document.querySelector("#stage-progress");
+  const stepProgressSummary = document.querySelector("#step-progress-summary");
+  const stepBar = document.querySelector(".pipeline-step-progress .step-bar");
+  const stepBarText = document.querySelector(".pipeline-step-progress .step-progress-text");
   const elapsed = document.querySelector("#elapsed");
   const updated = document.querySelector("#stage-updated");
   const rail = document.querySelector("#stage-rail");
@@ -229,6 +232,26 @@
     stageLabel.textContent = current.label || (job.status === "queued" ? "等待开始" : "尚未进入阶段");
     stageProgress.textContent =
       current.percent === null || current.percent === undefined ? "未报告" : `${current.percent}%`;
+    if (stepProgressSummary && progress.total_steps !== undefined) {
+      stepProgressSummary.textContent = `${progress.finished_steps} / ${progress.total_steps} 步`;
+    }
+    if (stepBar && Array.isArray(job.work_items) && job.work_items.length) {
+      stepBar.replaceChildren(
+        ...job.work_items.map((step) => {
+          const li = document.createElement("li");
+          li.className = `step-bar-seg is-${step.status || "queued"}`;
+          li.title = `${step.label || ""} · ${step.status_label || ""}`;
+          return li;
+        }),
+      );
+      if (stepBarText) {
+        stepBarText.replaceChildren();
+        const bold = document.createElement("b");
+        bold.textContent = String(progress.finished_steps);
+        stepBarText.append(bold, ` / ${progress.total_steps} 步`);
+        if (current.label) stepBarText.append(` · 当前 ${current.label}`);
+      }
+    }
     updated.textContent = formatTimestamp(progress.updated_at);
     updated.dateTime = progress.updated_at || "";
     if (errorNode) {

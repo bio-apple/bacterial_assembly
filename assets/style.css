@@ -2822,3 +2822,7 @@ progress.host-track.is-danger::-moz-progress-bar { background: var(--danger); }
 @media (max-width: 900px) {
   .overview-resources .gauge-list { grid-template-columns: 1fr; }
 }
+
+.history-status .step-progress { width: 100%; max-width: 180px; }
+.pipeline-step-progress { margin: 0 0 18px; }
+.pipeline-step-progress .step-bar { height: 10px; }

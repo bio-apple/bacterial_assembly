@@ -675,6 +675,34 @@ class FlaskPostgresTests(PgCatalogBase):
         self.assertIn("条符合条件的任务", failed_body)
         self.assertNotIn("样本处理记录", failed_body)
 
+    def test_history_shows_step_progress(self):
+        job_id = self.new_job(sample="progress_sample", assemblers=("spades",))
+        self.set_status(job_id, "running")
+        with pg.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE job_steps SET status = 'succeeded' "
+                    "WHERE job_id = %s AND step_type IN ('validatefastq', 'fastp')",
+                    (job_id,),
+                )
+                self.assertEqual(cur.rowcount, 2)
+                cur.execute(
+                    "UPDATE job_steps SET status = 'running' "
+                    "WHERE job_id = %s AND step_type = 'assembly'",
+                    (job_id,),
+                )
+                self.assertEqual(cur.rowcount, 1)
+        body = self.client.get("/history").get_data(as_text=True)
+        self.assertIn("step-progress", body)
+        self.assertIn("step-bar", body)
+        self.assertIn("is-succeeded", body)
+        self.assertIn("is-running", body)
+        self.assertIn("2</b> / 7 步", body)
+        detail = self.client.get("/jobs/{}".format(job_id)).get_data(as_text=True)
+        self.assertIn("步骤进度", detail)
+        self.assertIn("2 / 7 步", detail)
+        self.assertIn("pipeline-step-progress", detail)
+
     def test_overview_shows_stations_charts_and_gauges(self):
         job_id = self.new_job(sample="station_sample")
         self.set_status(job_id, "running")
