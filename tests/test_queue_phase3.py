@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 
 from web.migrate_pg import apply_migrations, split_sql
-from web.step_store import is_infra_error
+from web.tasks.step_store import is_infra_error
 
 
 def setUpModule():
@@ -33,9 +33,9 @@ class InfraErrorTests(unittest.TestCase):
 class QueueRoutingTests(unittest.TestCase):
     def setUp(self):
         self._outbox_patch = mock.patch(
-            "web.work_item_delivery.task_lifecycle.mark_outbox_delivered"
+            "web.tasks.work_item_delivery.task_lifecycle.mark_outbox_delivered"
         )
-        self._conn_patch = mock.patch("web.work_item_delivery.connection")
+        self._conn_patch = mock.patch("web.tasks.work_item_delivery.connection")
         self._outbox_patch.start()
         conn = self._conn_patch.start()
         cur = mock.MagicMock()
@@ -48,11 +48,12 @@ class QueueRoutingTests(unittest.TestCase):
         self._conn_patch.stop()
 
     def test_enqueue_routes_qc_and_assembly(self):
-        from web import work_item_delivery, rq_adapter
-        import web.rq_jobs as rq_jobs
+        from web.tasks import work_item_delivery
+        from web.infra import rq_adapter
+        import web.tasks.rq_jobs as rq_jobs
 
         with mock.patch(
-            "web.work_item_delivery.mark_deliverable",
+            "web.tasks.work_item_delivery.mark_deliverable",
             return_value={"attempt": 2, "step_name": "noop", "status": "queued"},
         ):
             with mock.patch.object(rq_adapter, "queue") as queue_factory:
@@ -78,12 +79,13 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_replaces_finished_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import work_item_delivery, rq_adapter
+        from web.tasks import work_item_delivery
+        from web.infra import rq_adapter
 
         finished = mock.Mock()
         finished.get_status.return_value = SimpleNamespace(value="finished")
         with mock.patch(
-            "web.work_item_delivery.mark_deliverable",
+            "web.tasks.work_item_delivery.mark_deliverable",
             return_value={"attempt": 1, "step_name": "fastp", "status": "queued"},
         ):
             with mock.patch.object(rq_adapter, "queue") as queue_factory:
@@ -97,14 +99,15 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_replaces_orphan_started_rq_dispatch(self):
         from types import SimpleNamespace
 
-        from web import work_item_delivery, rq_adapter
+        from web.tasks import work_item_delivery
+        from web.infra import rq_adapter
 
         started = mock.Mock()
         started.id = "step-step-1-0"
         started.worker_name = "assembly-1"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.work_item_delivery.mark_deliverable",
+            "web.tasks.work_item_delivery.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(
@@ -121,13 +124,14 @@ class QueueRoutingTests(unittest.TestCase):
     def test_enqueue_keeps_started_when_holder_alive(self):
         from types import SimpleNamespace
 
-        from web import work_item_delivery, rq_adapter
+        from web.tasks import work_item_delivery
+        from web.infra import rq_adapter
 
         started = mock.Mock()
         started.worker_name = "assembly-999"
         started.get_status.return_value = SimpleNamespace(value="started")
         with mock.patch(
-            "web.work_item_delivery.mark_deliverable",
+            "web.tasks.work_item_delivery.mark_deliverable",
             return_value={"attempt": 0, "step_name": "unicycler", "status": "queued"},
         ):
             with mock.patch.object(
@@ -145,7 +149,7 @@ class QueueRoutingTests(unittest.TestCase):
     def test_started_holder_alive_uses_worker_pid(self):
         from types import SimpleNamespace
 
-        from web import rq_adapter
+        from web.infra import rq_adapter
 
         job = SimpleNamespace(worker_name="assembly-{}".format(os.getpid()), last_heartbeat=None)
         self.assertTrue(rq_adapter.started_delivery_holder_alive(job))
@@ -155,7 +159,7 @@ class QueueRoutingTests(unittest.TestCase):
 
 class NoopJobTests(unittest.TestCase):
     def test_qc_noop_claims_and_succeeds(self):
-        from web import rq_jobs
+        from web.tasks import rq_jobs
 
         claimed = {
             "id": "s1",
@@ -186,7 +190,7 @@ class NoopJobTests(unittest.TestCase):
         nxt.assert_called_once_with("s1", "succeeded")
 
     def test_success_survives_advance_failure(self):
-        from web import rq_jobs
+        from web.tasks import rq_jobs
 
         claimed = {
             "id": "s1",
@@ -218,7 +222,7 @@ class NoopJobTests(unittest.TestCase):
         self.assertEqual(finish.call_args.kwargs["status"], "succeeded")
 
     def test_claim_none_skips(self):
-        from web import rq_jobs
+        from web.tasks import rq_jobs
 
         with mock.patch.object(rq_jobs, "abandon_timeout_running_steps", return_value=[]):
             with mock.patch.object(rq_jobs, "claim_step", return_value=None):

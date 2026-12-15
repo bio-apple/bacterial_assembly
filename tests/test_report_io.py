@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from web.report_io import store_report_files
+from web.read_models.report_io import store_report_files
 
 
 class ReportIoTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class ReportIoTests(unittest.TestCase):
             job_id = "12345678-1234-1234-1234-123456789abc"
             app = mock.Mock()
             app.config = {"REPORTS_ROOT": root}
-            with mock.patch("web.report_io.current_app", app):
+            with mock.patch("web.read_models.report_io.current_app", app):
                 _, tsv_path = store_report_files(
                     job_id,
                     "<html>ok</html>",

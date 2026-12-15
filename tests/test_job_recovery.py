@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,7 +8,7 @@ from unittest import mock
 
 class WorkItemLayoutTests(unittest.TestCase):
     def test_assembly_paths_stay_inside_method_directory(self):
-        from web.work_item_layout import work_item_output_paths
+        from web.tasks.work_item_layout import work_item_output_paths
 
         job = {"output_dir": "/data/jobs/j1/output"}
         step = {"step_type": "assembly", "software": "spades", "step_name": "spades"}
@@ -17,7 +19,7 @@ class WorkItemLayoutTests(unittest.TestCase):
         self.assertFalse(any("quast" in path.parts for path in paths))
 
     def test_clear_removes_only_listed_outputs(self):
-        from web.work_item_layout import clear_work_item_outputs
+        from web.tasks.work_item_layout import clear_work_item_outputs
 
         with TemporaryDirectory() as raw:
             root = Path(raw)
@@ -37,7 +39,7 @@ class WorkItemLayoutTests(unittest.TestCase):
 
 class RecoveryFlowTests(unittest.TestCase):
     def test_non_leader_skips_strategy_but_still_releases_slot(self):
-        from web import job_recovery
+        from web.tasks import job_recovery
 
         with mock.patch.object(job_recovery, "_try_begin_recovery_leadership", return_value=None):
             with mock.patch.object(job_recovery, "_advance_queue_after_recovery") as advance:
@@ -48,7 +50,7 @@ class RecoveryFlowTests(unittest.TestCase):
         finish.assert_not_called()
 
     def test_recovery_order_cancel_then_redo_then_release(self):
-        from web import job_recovery
+        from web.tasks import job_recovery
 
         running_step = {
             "id": "step-1",
@@ -146,8 +148,8 @@ class RecoveryFlowTests(unittest.TestCase):
         self.assertEqual(summary["resumed_jobs"], ["job-1"])
 
     def test_reset_sql_decrements_attempt_without_marking_failed(self):
-        from web import task_lifecycle
-        from web.step_store import resume_reset_interrupted_step
+        from web.tasks import task_lifecycle
+        from web.tasks.step_store import resume_reset_interrupted_step
 
         cur = mock.MagicMock()
         running = {
@@ -176,58 +178,36 @@ class RecoveryFlowTests(unittest.TestCase):
 
 class ServiceRestartAllowsActiveJobsTests(unittest.TestCase):
     def test_restart_route_schedules_even_without_idle_check(self):
-        from functools import wraps
-        from types import SimpleNamespace
+        import tempfile
 
-        from flask import Blueprint, Flask, abort, get_flashed_messages, request, session
+        from web.app import create_app
 
-        app = Flask(__name__)
-        app.config["SECRET_KEY"] = "test-secret"
+        old_tempdir = tempfile.tempdir
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                app = create_app(
+                    {
+                        "SECRET_KEY": "x" * 32,
+                        "USERS": {"admin": "hash"},
+                        "DATA_ROOT": tmp,
+                    }
+                )
+                client = app.test_client()
+                with client.session_transaction() as state:
+                    state["username"] = "admin"
+                    state["csrf_token"] = "test-csrf"
 
-        def login_required(view):
-            @wraps(view)
-            def wrapped(*args, **kwargs):
-                if not session.get("username"):
-                    abort(401)
-                return view(*args, **kwargs)
-
-            return wrapped
-
-        def require_csrf():
-            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
-            if supplied != session.get("csrf_token") or not supplied:
-                abort(400)
-
-        hooks = SimpleNamespace(
-            login_required=login_required,
-            require_csrf=require_csrf,
-            csrf_token=lambda: "test-csrf",
-            connection=lambda: None,
-        )
-        blueprint = Blueprint("account_routes", __name__)
-        from web.routes.accounts import register_routes
-
-        register_routes(blueprint, hooks)
-        app.register_blueprint(blueprint)
-        app.add_url_rule(
-            "/device",
-            endpoint="device_info",
-            view_func=lambda: " ".join(get_flashed_messages()),
-        )
-        client = app.test_client()
-        with client.session_transaction() as state:
-            state["username"] = "admin"
-            state["csrf_token"] = "test-csrf"
-
-        with mock.patch("web.routes.accounts.request_service_restart") as restart:
-            response = client.post(
-                "/admin/services/restart",
-                data={"csrf_token": "test-csrf"},
-                follow_redirects=True,
-            )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("断点续跑".encode(), response.data)
-        restart.assert_called_once()
+                with mock.patch("web.http.routes.pages.accounts.request_service_restart") as restart:
+                    response = client.post(
+                        "/admin/services/restart",
+                        data={"csrf_token": "test-csrf"},
+                        follow_redirects=True,
+                    )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("断点续跑".encode(), response.data)
+                restart.assert_called_once()
+        finally:
+            tempfile.tempdir = old_tempdir
 
 
 if __name__ == "__main__":

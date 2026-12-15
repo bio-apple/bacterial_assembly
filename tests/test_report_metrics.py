@@ -10,12 +10,12 @@ from unittest import mock
 from flask import Flask, render_template
 
 from scripts.summarize_quast import main
-from web.job_artifacts import (
+from web.read_models.job_artifacts import (
     assembly_result_relative_path,
     overlay_ns_per_100k,
     pipeline_comparisons,
 )
-from web.reports import KNOWN_METRICS, qc_metrics, qc_sheet
+from web.read_models.reports import KNOWN_METRICS, qc_metrics, qc_sheet
 
 
 class ReportMetricTests(unittest.TestCase):

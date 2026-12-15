@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from web import task_lifecycle
+from web.tasks import task_lifecycle
 
 
 class TransitionRulesTests(unittest.TestCase):
@@ -33,7 +33,8 @@ class TransitionRulesTests(unittest.TestCase):
 
 class CompensateKeepsRecoverableTests(unittest.TestCase):
     def test_compensate_failed_enqueue_does_not_finish_failed(self):
-        from web import task_scheduler, work_item_delivery
+        from web.tasks import task_scheduler
+        from web.tasks import work_item_delivery
 
         with mock.patch.object(task_scheduler, "finish_job") as finish:
             with mock.patch.object(work_item_delivery, "connection") as conn_factory:
@@ -55,7 +56,7 @@ class CompensateKeepsRecoverableTests(unittest.TestCase):
 
 class CancelInvalidatesRqTests(unittest.TestCase):
     def test_invalidate_step_deliveries_helper_exists(self):
-        from web import rq_adapter
+        from web.infra import rq_adapter
 
         self.assertTrue(callable(rq_adapter.invalidate_step_deliveries))
 
@@ -71,7 +72,7 @@ class MissingTableTests(unittest.TestCase):
         from psycopg import errors as pg_errors
         from unittest import mock
 
-        from web import task_lifecycle
+        from web.tasks import task_lifecycle
 
         cur = mock.Mock()
         cur.execute.side_effect = pg_errors.UndefinedTable("relation missing")

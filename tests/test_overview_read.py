@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import date, datetime, timezone
 
-from web.overview_read import bar_chart, bucket_daily, status_distribution
+from web.read_models.overview_read import bar_chart, bucket_daily, status_distribution
 
 
 class BucketDailyTests(unittest.TestCase):

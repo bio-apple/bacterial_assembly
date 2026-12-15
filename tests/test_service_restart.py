@@ -1,20 +1,24 @@
 from __future__ import annotations
 
+import os
+
 import subprocess
+import tempfile
 import unittest
 from functools import wraps
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
+
+os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 
 from flask import Blueprint, Flask, abort, get_flashed_messages, request, session
 
 
 class ServiceRestartCommandTests(unittest.TestCase):
     def test_calls_only_the_fixed_restart_helper_without_shell(self):
-        from web.service_restart import RESTART_HELPER, request_service_restart
+        from web.accounts.service_restart import RESTART_HELPER, request_service_restart
 
-        with mock.patch("web.service_restart.subprocess.run") as run:
+        with mock.patch("web.accounts.service_restart.subprocess.run") as run:
             request_service_restart()
 
         run.assert_called_once_with(
@@ -46,10 +50,10 @@ class ServiceRestartCommandTests(unittest.TestCase):
         self.assertEqual(rejected.returncode, 2)
 
     def test_reports_helper_failure(self):
-        from web.service_restart import ServiceRestartError, request_service_restart
+        from web.accounts.service_restart import ServiceRestartError, request_service_restart
 
         with mock.patch(
-            "web.service_restart.subprocess.run",
+            "web.accounts.service_restart.subprocess.run",
             side_effect=subprocess.CalledProcessError(1, ["sudo"]),
         ):
             with self.assertRaises(ServiceRestartError):
@@ -58,40 +62,22 @@ class ServiceRestartCommandTests(unittest.TestCase):
 
 class ServiceRestartRouteTests(unittest.TestCase):
     def setUp(self):
-        app = Flask(__name__)
-        app.config["SECRET_KEY"] = "test-secret"
+        from web.app import create_app
 
-        def login_required(view):
-            @wraps(view)
-            def wrapped(*args, **kwargs):
-                if not session.get("username"):
-                    abort(401)
-                return view(*args, **kwargs)
-
-            return wrapped
-
-        def require_csrf():
-            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
-            if supplied != session.get("csrf_token") or not supplied:
-                abort(400)
-
-        hooks = SimpleNamespace(
-            login_required=login_required,
-            require_csrf=require_csrf,
-            csrf_token=lambda: "test-csrf",
-            connection=lambda: None,
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_tempdir = tempfile.tempdir
+        self.app = create_app(
+            {
+                "SECRET_KEY": "x" * 32,
+                "USERS": {"admin": "hash", "alice": "hash"},
+                "DATA_ROOT": self._tmp.name,
+            }
         )
-        blueprint = Blueprint("account_routes", __name__)
-        from web.routes.accounts import register_routes
+        self.client = self.app.test_client()
 
-        register_routes(blueprint, hooks)
-        app.register_blueprint(blueprint)
-
-        def device_info():
-            return " ".join(get_flashed_messages())
-
-        app.add_url_rule("/device", endpoint="device_info", view_func=device_info)
-        self.client = app.test_client()
+    def tearDown(self):
+        tempfile.tempdir = self._old_tempdir
+        self._tmp.cleanup()
 
     def _login_admin(self):
         with self.client.session_transaction() as state:
@@ -113,10 +99,10 @@ class ServiceRestartRouteTests(unittest.TestCase):
         self.assertEqual(bad_csrf.status_code, 400)
 
     def test_service_restart_is_scheduled_with_active_jobs_and_errors_are_not_hidden(self):
-        from web.service_restart import ServiceRestartError
+        from web.accounts.service_restart import ServiceRestartError
 
         self._login_admin()
-        with mock.patch("web.routes.accounts.request_service_restart") as restart:
+        with mock.patch("web.http.routes.pages.accounts.request_service_restart") as restart:
             accepted = self.client.post(
                 "/admin/services/restart",
                 data={"csrf_token": "test-csrf"},
@@ -128,7 +114,7 @@ class ServiceRestartRouteTests(unittest.TestCase):
         restart.assert_called_once()
 
         with mock.patch(
-            "web.routes.accounts.request_service_restart",
+            "web.http.routes.pages.accounts.request_service_restart",
             side_effect=ServiceRestartError,
         ):
             rejected = self.client.post(

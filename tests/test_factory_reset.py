@@ -1,5 +1,6 @@
 """Factory reset boundaries, confirmation, and failure handling."""
 
+import os
 import tempfile
 import unittest
 from functools import wraps
@@ -7,10 +8,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
+
 from flask import Blueprint, Flask, abort, request, session
 
-from web.factory_reset import USER_DATA_DIRECTORIES, FactoryResetBlocked, reset_user_data
-from web.routes.accounts import register_routes
+from web.accounts.factory_reset import USER_DATA_DIRECTORIES, FactoryResetBlocked, reset_user_data
 
 
 class FakeCursor:
@@ -70,8 +72,8 @@ class FactoryResetTests(unittest.TestCase):
 
             cursor = FakeCursor()
             with (
-                mock.patch("web.user_data_removal.connection", return_value=FakeConnection(cursor)),
-                mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)),
+                mock.patch("web.accounts.user_data_removal.connection", return_value=FakeConnection(cursor)),
+                mock.patch("web.accounts.factory_reset.connection", return_value=FakeConnection(cursor)),
             ):
                 reset_user_data(root)
 
@@ -96,9 +98,9 @@ class FactoryResetTests(unittest.TestCase):
             cursor = FakeCursor([{"id": "job-id", "owner": "alice"}])
             outcome = SimpleNamespace(stopped=False)
             with (
-                mock.patch("web.user_data_removal.connection", return_value=FakeConnection(cursor)),
-                mock.patch("web.factory_reset.connection", return_value=FakeConnection(cursor)),
-                mock.patch("web.task_cancel.request_cancel", return_value=outcome),
+                mock.patch("web.accounts.user_data_removal.connection", return_value=FakeConnection(cursor)),
+                mock.patch("web.accounts.factory_reset.connection", return_value=FakeConnection(cursor)),
+                mock.patch("web.tasks.task_cancel.request_cancel", return_value=outcome),
             ):
                 with self.assertRaises(FactoryResetBlocked):
                     reset_user_data(root)
@@ -114,7 +116,7 @@ class FactoryResetTests(unittest.TestCase):
             marker = outside / "keep.txt"
             marker.write_text("keep", encoding="utf-8")
             (root / "jobs").symlink_to(outside, target_is_directory=True)
-            with mock.patch("web.factory_reset.connection") as database:
+            with mock.patch("web.accounts.factory_reset.connection") as database:
                 with self.assertRaises(OSError):
                     reset_user_data(root)
             database.assert_not_called()
@@ -123,34 +125,23 @@ class FactoryResetTests(unittest.TestCase):
 
 class FactoryResetRouteTests(unittest.TestCase):
     def setUp(self):
-        app = Flask(__name__)
-        app.config.update(SECRET_KEY="test-secret", DATA_ROOT=Path("/tmp/reset-test"))
+        from web.app import create_app
 
-        def login_required(view):
-            @wraps(view)
-            def wrapped(*args, **kwargs):
-                if not session.get("username"):
-                    abort(401)
-                return view(*args, **kwargs)
-
-            return wrapped
-
-        def require_csrf():
-            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
-            if supplied != session.get("csrf_token") or not supplied:
-                abort(400)
-
-        hooks = SimpleNamespace(
-            login_required=login_required,
-            require_csrf=require_csrf,
-            csrf_token=lambda: "test-csrf",
-            connection=lambda: None,
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_tempdir = tempfile.tempdir
+        self.data_root = Path(self._tmp.name)
+        app = create_app(
+            {
+                "SECRET_KEY": "x" * 32,
+                "USERS": {"admin": "hash", "alice": "hash"},
+                "DATA_ROOT": self._tmp.name,
+            }
         )
-        blueprint = Blueprint("account_routes", __name__)
-        register_routes(blueprint, hooks)
-        app.register_blueprint(blueprint)
-        app.add_url_rule("/device", endpoint="device_info", view_func=lambda: "device")
         self.client = app.test_client()
+
+    def tearDown(self):
+        tempfile.tempdir = self._old_tempdir
+        self._tmp.cleanup()
 
     def test_requires_platform_admin_csrf_and_exact_confirmation(self):
         with self.client.session_transaction() as state:
@@ -172,7 +163,7 @@ class FactoryResetRouteTests(unittest.TestCase):
 
         with self.client.session_transaction() as state:
             state["csrf_token"] = "test-csrf"
-        with mock.patch("web.routes.accounts.reset_user_data") as reset:
+        with mock.patch("web.http.routes.pages.accounts.reset_user_data") as reset:
             bad_phrase = self.client.post(
                 "/admin/factory-reset",
                 data={"csrf_token": "test-csrf", "confirmation": "删除"},
@@ -185,7 +176,7 @@ class FactoryResetRouteTests(unittest.TestCase):
                 data={"csrf_token": "test-csrf", "confirmation": "恢复出厂设置"},
             )
         self.assertEqual(accepted.status_code, 302)
-        reset.assert_called_once_with(Path("/tmp/reset-test"))
+        reset.assert_called_once_with(self.data_root.resolve())
 
 
 if __name__ == "__main__":

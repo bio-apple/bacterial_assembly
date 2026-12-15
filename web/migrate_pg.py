@@ -57,7 +57,7 @@ def applied_versions(cur) -> set[str]:
 
 
 def apply_migrations() -> list[str]:
-    from web.pg import connection
+    from web.infra.pg import connection
 
     applied: list[str] = []
     with connection() as conn:

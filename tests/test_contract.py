@@ -13,7 +13,7 @@ os.environ["ASSEMBLY_WEB_AUTOCREATE"] = "0"
 from run_pipeline import build_parser
 from scripts.assembly_outcome import finished_status, write_outcome
 from scripts.pipeline_command import build_pipeline_command
-from web.fastq_check import check_read_pair, gzip_is_intact
+from web.intake.fastq_check import check_read_pair, gzip_is_intact
 
 
 ROOT = Path(__file__).resolve().parents[1]

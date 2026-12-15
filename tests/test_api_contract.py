@@ -7,8 +7,8 @@ import unittest
 
 os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 
-from web import api_contract
-from web.job_serialize import FINISHED_STATUSES, JOB_STATUS_LABELS, JOB_STATUSES
+from web.http import api_contract
+from web.http.api_contract import FINISHED_JOB_STATUSES as FINISHED_STATUSES, JOB_STATUS_LABELS, JOB_STATUSES
 
 
 class ContractConstantsTests(unittest.TestCase):

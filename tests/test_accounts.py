@@ -12,13 +12,13 @@ os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 
 from werkzeug.security import generate_password_hash
 
-from web.account_validation import (
+from web.accounts.account_validation import (
     MIN_PASSWORD_LENGTH,
     normalize_username,
     require_password_length,
     require_password_policy,
 )
-from web.viewer import (
+from web.accounts.viewer import (
     PLATFORM_ADMIN_INITIAL_PASSWORD,
     PLATFORM_ADMIN_USERNAME,
     ROLE_ADMIN,
@@ -84,8 +84,8 @@ if PG_SUITE:
 
     from web.app import create_app
     from web.migrate_pg import apply_migrations
-    from web.pg import connection
-    from web.users_store import (
+    from web.infra.pg import connection
+    from web.accounts.users_store import (
         account_role,
         create_account,
         ensure_platform_admin,
@@ -341,7 +341,7 @@ if PG_SUITE:
             self.assertEqual(fetch_user(PLATFORM_ADMIN_USERNAME)["role"], ROLE_ADMIN)
 
         def test_admin_role_sees_all_owners_in_history_scope(self):
-            from web.viewer import viewer_for
+            from web.accounts.viewer import viewer_for
 
             admin = "new_" + uuid.uuid4().hex[:8]
             self.addCleanup(self._delete_user, admin)
@@ -495,8 +495,8 @@ if PG_SUITE:
                     cur.execute("DELETE FROM users WHERE username = %s", (username,))
 
         def test_delete_removes_owned_rows_and_files(self):
-            from web.account_delete import delete_account
-            from web.analysis_task_intake import insert_new_job_catalog
+            from web.accounts.account_delete import delete_account
+            from web.intake.analysis_task_intake import insert_new_job_catalog
 
             job_id = str(uuid.uuid4())
             job_dir = self.root / "jobs" / job_id
@@ -552,9 +552,9 @@ if PG_SUITE:
                     self.assertEqual(cur.fetchone()["n"], 0)
 
         def test_delete_stops_when_a_task_cannot_be_stopped(self):
-            from web.account_delete import AccountDeleteBlocked, delete_account
-            from web.analysis_task_intake import insert_new_job_catalog
-            from web.task_cancel import CancelOutcome
+            from web.accounts.account_delete import AccountDeleteBlocked, delete_account
+            from web.intake.analysis_task_intake import insert_new_job_catalog
+            from web.tasks.task_cancel import CancelOutcome
 
             job_id = str(uuid.uuid4())
             job_dir = self.root / "jobs" / job_id
@@ -577,7 +577,7 @@ if PG_SUITE:
                     claimed=None,
                 )
             blocked = CancelOutcome("cancelling", "queued", True, False, "still running")
-            with mock.patch("web.task_cancel.request_cancel", return_value=blocked):
+            with mock.patch("web.tasks.task_cancel.request_cancel", return_value=blocked):
                 with self.assertRaises(AccountDeleteBlocked):
                     delete_account(self.user, self.root)
             self.assertIsNotNone(fetch_user(self.user))

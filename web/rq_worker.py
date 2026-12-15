@@ -9,8 +9,9 @@ import os
 
 from rq import SimpleWorker, Worker
 
-from web.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection
-from web.runtime_config import validate_worker_runtime, wire_tool_runtime_hooks
+from web.infra.rq_adapter import ASSEMBLY_QUEUE, QC_QUEUE, redis_connection
+from web.infra.runtime_config import validate_worker_runtime
+from web.tasks.runtime_hooks import wire_tool_runtime_hooks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,14 +36,14 @@ def main(argv: list[str] | None = None) -> int:
     wire_tool_runtime_hooks()
     queue_name = ASSEMBLY_QUEUE if args.role == "assembly" else QC_QUEUE
     # Import jobs module so RQ can resolve callables.
-    import web.rq_jobs  # noqa: F401
+    import web.tasks.rq_jobs  # noqa: F401
 
     use_simple = args.simple or os.environ.get("RQ_SIMPLE_WORKER", "").strip() in {
         "1",
         "true",
         "yes",
     }
-    from web.job_recovery import recover_interrupted_analysis
+    from web.tasks.job_recovery import recover_interrupted_analysis
 
     recover_interrupted_analysis()
     worker_cls = SimpleWorker if use_simple else Worker

@@ -1,5 +1,9 @@
 # 系统架构
 
+## 包布局
+
+Web 代码按包划分：`infra`（PG/RQ/路径）、`tasks`（生命周期与执行）、`intake`（受理与上传）、`accounts`（账号与查看者）、`read_models`（只读聚合）、`http`（认证、安全头、`routes/pages` 与 `routes/api`）。依赖方向为 `http → 业务包 → infra`；只读包不依赖写侧。进程入口仍为 `web.app:app` 与 `python -m web.rq_worker`。
+
 ## 拓扑
 
 ```text
@@ -36,15 +40,15 @@ Flask / API
 - 顺序以任务写入 PostgreSQL 的提交时间为准；同时提交时由数据库串行化入队，并以任务 ID 稳定打破相同时间的并列。
 - 一个任务从 ValidateFastq 开始，直至结果汇总、发布/归档后才释放运行槽。成功、失败或确认取消都会推进队列；取消未能确认停止容器时仍保持 `cancelling`，后续任务不会启动。
 - 新任务的任务记录、初始步骤计划和上传文件消费状态在同一 PostgreSQL 事务中提交；准备失败时整体回滚，已上传文件仍可重试。
-- 更新部署或应用服务重启可不终止已有运行任务；启动时按断点续跑恢复（见 `web/job_recovery.py`）。
+- 更新部署或应用服务重启可不终止已有运行任务；启动时按断点续跑恢复（见 `web/tasks/job_recovery.py`）。
 - 启动恢复顺序：收尾「取消中」→ 中断的「进行中」工作项整项重做（仅 PostgreSQL 重置）→ 投递补偿 → 按 FIFO 准入「排队中」。真源是 PostgreSQL，Redis 只负责重新投递。
 - **断点续跑**（`resume_reset_interrupted_step` + `web/job_recovery` 编排）、**工作项租约**（领取后心跳续约；过期按断点续跑回收；取消中禁止回收）与 **超时遗弃**（`abandon_timeout_running_steps`，最终保底）分工如下：工作项领取后持约 30 秒心跳的短租约，过期（数分钟宽限）按断点续跑整项回收而不是静默标失败；超时遗弃是最终保底。Web 与 Worker 均可调用恢复入口，但仅一个进程通过顾问锁执行策略，其余跳过并仍可 `ensure_active_deliveries` / `admit_next_queued_job`。Worker 领取前也会跑超时遗弃与投递补偿；步骤已成功记账后，后继投递失败不得把该步骤改写成失败。
-- 任务/工作项合法状态转移与**状态转换记录**由 `web/task_lifecycle.py` 约束；**待投递记录**与关键状态变更同事务写入，泵送与 `ensure_active_deliveries` 共同保证 Redis 丢失后可从 PostgreSQL 恢复。首次投递失败不得作为主路径把分析任务标为失败。
+- 任务/工作项合法状态转移与**状态转换记录**由 `web/tasks/task_lifecycle.py` 约束；**待投递记录**与关键状态变更同事务写入，泵送与 `ensure_active_deliveries` 共同保证 Redis 丢失后可从 PostgreSQL 恢复。首次投递失败不得作为主路径把分析任务标为失败。
 - **任务受理**后 `POST /api/jobs` 返回 **202**，并带机读字段 `admission`（`admitted` | `deferred`）与 `delivery`（`delivered` | `pending`）。目录已提交而 Redis 投递失败或取消门闩/槽位占用导致未准入时仍为 202（任务保持可恢复的排队中），不以「无法启动分析队列」类 503 否认已受理任务。提交向导在打开时生成一次 `Idempotency-Key`，重试复用同一键。
 - 创建分析任务支持账号命名空间下的**提交幂等键**（`Idempotency-Key` / `idempotency_key`，默认 24h）。取消时尽力作废 RQ 投递，但仍以 DB `cancelling` + 停容器为权威；容器未停前不释放全局执行槽。
 - 入队若撞到同一工作项的 RQ `STARTED`：仅当 PostgreSQL 侧该工作项不是 `running`、且投递持有的 Worker 已不在（以 Worker 名中的 PID 是否存活为准）时，作废并强制重新投递；仍有活持有者则保留。补偿投递与断点续跑共用这条规则。
-- 任务受理的暂存来源只有已完成的上传会话（`r1_session` / `r2_session`）与重新分析，不接受 `multipart/form-data` 直传 FASTQ；受理期间的磁盘动作由 `web/task_staging.py` 持有，失败整体回滚。数据库迁移在应用启动时强制执行，任务生命周期的表缺失视为部署损坏，直接报错而不跳过。
-- 工作项磁盘路径由 `web/work_item_layout.py` 拥有；断点续跑只消费「可删路径」。续跑时停容器失败只记日志，仍继续整项重做（与取消路径「停不掉则保持取消中」不同）。
+- 任务受理的暂存来源只有已完成的上传会话（`r1_session` / `r2_session`）与重新分析，不接受 `multipart/form-data` 直传 FASTQ；受理期间的磁盘动作由 `web/intake/task_staging.py` 持有，失败整体回滚。数据库迁移在应用启动时强制执行，任务生命周期的表缺失视为部署损坏，直接报错而不跳过。
+- 工作项磁盘路径由 `web/tasks/work_item_layout.py` 拥有；断点续跑只消费「可删路径」。续跑时停容器失败只记日志，仍继续整项重做（与取消路径「停不掉则保持取消中」不同）。
 - QC 与组装仍由各自 Worker 负责。任务之间不并行；同一任务内部的组装方法并行度仍由组装 Worker 数量决定，默认一个 Worker 时按所选顺序执行。
 
 ## 分析流程
@@ -64,7 +68,7 @@ Flask / API
 
 | 类型 | 队列 | 入口 |
 | --- | --- | --- |
-| ValidateFastq | qc | `web/step_runners.py` |
+| ValidateFastq | qc | `web/tasks/step_runners.py` |
 | fastp | qc | `scripts/run_fastp.py` |
 | assembly | assembly | `scripts/run_<method>.py` + `filter_contigs.py` |
 | quast | qc | 同一工作项内三次 `run_quast.py` |
@@ -72,40 +76,40 @@ Flask / API
 
 | 职责 | 路径 |
 | --- | --- |
-| 原子创建任务与目录（对外 create/rerun） | `web/analysis_task_intake.py` |
-| 暂存（受理期间磁盘动作，失败整体回滚） | `web/task_staging.py` |
-| 提交契约（样本编号、k-mer、样本档案字段） | `web/submission_contract.py` |
-| 任务受理出口（admission/delivery 真源） | `web/task_acceptance.py` |
-| 全局任务排队（准入、终态放槽） | `web/task_scheduler.py` |
-| 分析任务步骤计划 | `web/job_plan.py` |
-| 工作项投递（deliver / pump / compensate） | `web/work_item_delivery.py` |
-| 断点续跑编排（启动恢复） | `web/job_recovery.py` |
-| 任务生命周期（合法转移、转换记录、租约、待投递、幂等键） | `web/task_lifecycle.py` |
-| 工作项薄封装（领取、可投递、续跑重置、超时遗弃、skip） | `web/step_store.py` |
-| 工作项磁盘布局 | `web/work_item_layout.py` |
-| RQ adapter（无主 STARTED 作废） | `web/rq_adapter.py` |
-| 任务内步骤图与依赖 | `web/orchestrator.py` |
-| 步骤执行 | `web/step_runners.py` |
-| RQ 入口 | `web/rq_jobs.py`、`web/rq_worker.py` |
-| 任务取消 | `web/task_cancel.py` |
-| 改密门禁 | `web/viewer.py`（`Viewer.gate`） |
-| 步骤读模型（含聚合进度、任务列表批量步骤进度） | `web/step_read_model.py` |
-| 任务列表 / overview 读模型 | `web/job_list_read.py` |
-| 首页聚合（近 14 天提交、状态分布、流水线站点） | `web/overview_read.py` |
-| 分析结果 / 监视器 payload | `web/job_presentation.py` |
-| PostgreSQL 访问 | `web/pg.py`（`%s` 占位符；`connection` / `execute`） |
-| 任务状态词与耗时 | `web/job_serialize.py` |
-| 账号 | `web/users_store.py` |
-| 任务归属 / 查看者 | `web/viewer.py`；上传归属 `web/upload_access.py` |
-| HTTP 错误助手 | `web/http_errors.py` |
-| 发布 / 归档 | `web/job_publish.py` |
-| 路径解析 | `web/job_paths.py` |
+| 原子创建任务与目录（对外 create/rerun） | `web/intake/analysis_task_intake.py` |
+| 暂存（受理期间磁盘动作，失败整体回滚） | `web/intake/task_staging.py` |
+| 提交契约（样本编号、k-mer、样本档案字段） | `web/intake/submission_contract.py` |
+| 任务受理出口（admission/delivery 真源） | `web/intake/task_acceptance.py` |
+| 全局任务排队（准入、终态放槽） | `web/tasks/task_scheduler.py` |
+| 分析任务步骤计划 | `web/tasks/job_plan.py` |
+| 工作项投递（deliver / pump / compensate） | `web/tasks/work_item_delivery.py` |
+| 断点续跑编排（启动恢复） | `web/tasks/job_recovery.py` |
+| 任务生命周期（合法转移、转换记录、租约、待投递、幂等键） | `web/tasks/task_lifecycle.py` |
+| 工作项薄封装（领取、可投递、续跑重置、超时遗弃、skip） | `web/tasks/step_store.py` |
+| 工作项磁盘布局 | `web/tasks/work_item_layout.py` |
+| RQ adapter（无主 STARTED 作废） | `web/infra/rq_adapter.py` |
+| 任务内步骤图与依赖 | `web/tasks/orchestrator.py` |
+| 步骤执行 | `web/tasks/step_runners.py` |
+| RQ 入口 | `web/tasks/rq_jobs.py`、`web/rq_worker.py` |
+| 任务取消 | `web/tasks/task_cancel.py` |
+| 改密门禁 | `web/accounts/viewer.py`（`Viewer.gate`） |
+| 步骤读模型（含聚合进度、任务列表批量步骤进度） | `web/read_models/step_read_model.py` |
+| 任务列表 / overview 读模型 | `web/read_models/job_list_read.py` |
+| 首页聚合（近 14 天提交、状态分布、流水线站点） | `web/read_models/overview_read.py` |
+| 分析结果 / 监视器 payload | `web/read_models/job_presentation.py` |
+| PostgreSQL 访问 | `web/infra/pg.py`（`%s` 占位符；`connection` / `execute`） |
+| 任务状态词与耗时 | `web/read_models/job_serialize.py` |
+| 账号 | `web/accounts/users_store.py` |
+| 任务归属 / 查看者 | `web/accounts/viewer.py`；上传归属 `web/intake/upload_access.py` |
+| HTTP 错误助手 | `web/http/errors.py` |
+| 发布 / 归档 | `web/tasks/job_publish.py` |
+| 路径解析 | `web/infra/job_paths.py` |
 | 工具容器 | `scripts/docker_executor.py` |
-| 运行时配置 | `web/runtime_config.py` |
+| 运行时配置 | `web/infra/runtime_config.py` |
 | 长度口径 | `scripts/length_scopes.py` |
 | 组装指标行 | `scripts/assembly_metrics.py` |
 | 组装方法运行 | `scripts/method_run.py` |
-| 先停再删 | `web/user_data_removal.py` |
+| 先停再删 | `web/accounts/user_data_removal.py` |
 | 组装常量 | `scripts/pipeline_core.py`、`scripts/assembly_outcome.py` |
 
 Redis 消息只带 `step_id` 等调度元数据；路径与参数以 PostgreSQL 与磁盘为准。

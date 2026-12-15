@@ -5,7 +5,7 @@ from unittest import mock
 
 class OrchestratorGraphTests(unittest.TestCase):
     def test_validatefastq_success_enqueues_fastp(self):
-        from web import orchestrator
+        from web.tasks import orchestrator
 
         steps = {
             "validatefastq": {"id": "v1", "step_name": "validatefastq", "step_type": "validatefastq"},
@@ -30,7 +30,7 @@ class OrchestratorGraphTests(unittest.TestCase):
         enqueue.assert_called_once_with("f1", "qc")
 
     def test_fastp_success_enqueues_assemblies(self):
-        from web import orchestrator
+        from web.tasks import orchestrator
 
         steps = {
             "fastp": {"id": "f1", "step_name": "fastp", "step_type": "fastp"},
@@ -56,7 +56,7 @@ class OrchestratorGraphTests(unittest.TestCase):
         enqueue.assert_called_once_with("a1", "assembly")
 
     def test_assembly_failure_skips_quast(self):
-        from web import orchestrator
+        from web.tasks import orchestrator
 
         steps = {
             "spades": {
@@ -93,7 +93,7 @@ class OrchestratorGraphTests(unittest.TestCase):
         maybe.assert_called_once_with("j1")
 
     def test_successor_delivery_failure_does_not_raise(self):
-        from web import orchestrator
+        from web.tasks import orchestrator
 
         steps = {
             "validatefastq": {
@@ -129,7 +129,7 @@ class OrchestratorGraphTests(unittest.TestCase):
 
 class TaskBackendTests(unittest.TestCase):
     def test_default_is_postgres_rq(self):
-        from web.task_backend import task_backend
+        from web.tasks.task_backend import task_backend
 
         with mock.patch.dict("os.environ", {}, clear=False):
             import os

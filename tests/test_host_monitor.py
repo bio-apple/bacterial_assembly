@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from web.host_monitor import format_bytes, snapshot
+from web.infra.host_monitor import format_bytes, snapshot
 
 
 class HostMonitorTests(unittest.TestCase):

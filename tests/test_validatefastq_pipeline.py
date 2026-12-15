@@ -20,7 +20,7 @@ class PipelinePlanTests(unittest.TestCase):
 
 class ValidatefastqIngestTests(unittest.TestCase):
     def test_validate_job_input_checks_r1_and_r2(self):
-        from web.ingest import validate_job_input_validatefastq
+        from web.intake.ingest import validate_job_input_validatefastq
 
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -28,7 +28,7 @@ class ValidatefastqIngestTests(unittest.TestCase):
             r2 = root / "R2.fq.gz"
             r1.write_text("@r\nA\n+\nI\n", encoding="utf-8")
             r2.write_text("@r\nA\n+\nI\n", encoding="utf-8")
-            with mock.patch("web.ingest.check_fastq_records") as check:
+            with mock.patch("web.intake.ingest.check_fastq_records") as check:
                 validate_job_input_validatefastq(r1, r2, None, log_dir=root / "logs")
         self.assertEqual(check.call_count, 2)
         calls = [call.args[0] for call in check.call_args_list]
@@ -37,7 +37,7 @@ class ValidatefastqIngestTests(unittest.TestCase):
 
 class IngestUploadTests(unittest.TestCase):
     def test_upload_record_check_is_gzip_only(self):
-        from web.ingest import validate_upload_for_analysis
+        from web.intake.ingest import validate_upload_for_analysis
 
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -58,8 +58,8 @@ class PlanInsertTests(unittest.TestCase):
         apply_migrations()
 
     def test_plan_inserts_validatefastq_before_fastp(self):
-        from web.job_plan import insert_job_steps
-        from web.pg import connection
+        from web.tasks.job_plan import insert_job_steps
+        from web.infra.pg import connection
 
         job_id = str(uuid.uuid4())
         owner = "vf_" + uuid.uuid4().hex[:8]

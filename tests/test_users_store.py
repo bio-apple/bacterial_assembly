@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from web.users_store import parse_users_json, validate_user_entry
+from web.accounts.users_store import parse_users_json, validate_user_entry
 
 
 class UsersValidationTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class UsersValidationTests(unittest.TestCase):
 class UsersPostgresTests(unittest.TestCase):
     def test_upsert_and_load(self):
         from web.migrate_pg import apply_migrations
-        from web.users_store import load_users_map, upsert_users
+        from web.accounts.users_store import load_users_map, upsert_users
 
         apply_migrations()
         written = upsert_users({"p0_test_user": "scrypt:32768:8:1$salt$hash"})

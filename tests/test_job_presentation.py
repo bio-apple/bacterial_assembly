@@ -21,7 +21,7 @@ class AnalysisResultReadTests(unittest.TestCase):
         }
 
     def test_job_report_none_when_detail_not_ready(self):
-        from web.job_presentation import job_detail, job_report_model
+        from web.read_models.job_presentation import job_detail, job_report_model
 
         row = self._row()
         step_view = {"failures": [], "work_items": [], "progress": {}}
@@ -33,33 +33,33 @@ class AnalysisResultReadTests(unittest.TestCase):
             )
 
         with mock.patch(
-            "web.job_presentation.linked_sample",
+            "web.read_models.job_presentation.linked_sample",
             return_value=("s1", [{"key": "样本编号", "value": "s1"}], None),
         ), mock.patch(
-            "web.job_presentation.pipeline_directories", return_value=[]
+            "web.read_models.job_presentation.pipeline_directories", return_value=[]
         ), mock.patch(
-            "web.job_presentation.first_pipeline_text", return_value=None
+            "web.read_models.job_presentation.first_pipeline_text", return_value=None
         ), mock.patch(
-            "web.job_presentation.load_fastp_documents", return_value=[]
+            "web.read_models.job_presentation.load_fastp_documents", return_value=[]
         ), mock.patch(
-            "web.job_presentation.parse_comparison_text", return_value=[]
+            "web.read_models.job_presentation.parse_comparison_text", return_value=[]
         ), mock.patch(
-            "web.job_presentation.pipeline_comparisons",
+            "web.read_models.job_presentation.pipeline_comparisons",
             return_value=[{"assembler": "spades", "rows": []}],
         ), mock.patch(
-            "web.job_presentation.resource_lines", return_value={}
+            "web.read_models.job_presentation.resource_lines", return_value={}
         ), mock.patch(
-            "web.job_presentation.selected_assemblers", return_value=["spades"]
+            "web.read_models.job_presentation.selected_assemblers", return_value=["spades"]
         ), mock.patch(
-            "web.job_presentation.input_facts", return_value=[]
+            "web.read_models.job_presentation.input_facts", return_value=[]
         ), mock.patch(
-            "web.job_presentation.inputs_ready", return_value=False
+            "web.read_models.job_presentation.inputs_ready", return_value=False
         ), mock.patch(
-            "web.job_presentation.qc_sheet", return_value={"rows": []}
+            "web.read_models.job_presentation.qc_sheet", return_value={"rows": []}
         ), mock.patch(
-            "web.job_presentation.fastp_html_file", return_value=None
+            "web.read_models.job_presentation.fastp_html_file", return_value=None
         ), mock.patch(
-            "web.job_presentation.result_sources_present", return_value=False
+            "web.read_models.job_presentation.result_sources_present", return_value=False
         ):
             detail = job_detail(fake_connection, row, step_view)
             report = job_report_model(fake_connection, row, step_view)
@@ -67,7 +67,7 @@ class AnalysisResultReadTests(unittest.TestCase):
         self.assertIsNone(report)
 
     def test_load_analysis_result_ready_when_versions(self):
-        from web.job_presentation import load_analysis_result
+        from web.read_models.job_presentation import load_analysis_result
 
         row = self._row()
         row["status"] = "succeeded"
@@ -83,32 +83,32 @@ class AnalysisResultReadTests(unittest.TestCase):
             return "fastp 1\n" if name == "versions.txt" else None
 
         with mock.patch(
-            "web.job_presentation.linked_sample", return_value=("s1", [], None)
+            "web.read_models.job_presentation.linked_sample", return_value=("s1", [], None)
         ), mock.patch(
-            "web.job_presentation.pipeline_directories", return_value=[]
+            "web.read_models.job_presentation.pipeline_directories", return_value=[]
         ), mock.patch(
-            "web.job_presentation.first_pipeline_text", side_effect=first_text
+            "web.read_models.job_presentation.first_pipeline_text", side_effect=first_text
         ), mock.patch(
-            "web.job_presentation.load_fastp_documents", return_value=[]
+            "web.read_models.job_presentation.load_fastp_documents", return_value=[]
         ), mock.patch(
-            "web.job_presentation.parse_comparison_text", return_value=[]
+            "web.read_models.job_presentation.parse_comparison_text", return_value=[]
         ), mock.patch(
-            "web.job_presentation.pipeline_comparisons", return_value=[{}]
+            "web.read_models.job_presentation.pipeline_comparisons", return_value=[{}]
         ), mock.patch(
-            "web.job_presentation.resource_lines", return_value={}
+            "web.read_models.job_presentation.resource_lines", return_value={}
         ), mock.patch(
-            "web.job_presentation.selected_assemblers", return_value=["spades"]
+            "web.read_models.job_presentation.selected_assemblers", return_value=["spades"]
         ), mock.patch(
-            "web.job_presentation.input_facts", return_value=[]
+            "web.read_models.job_presentation.input_facts", return_value=[]
         ), mock.patch(
-            "web.job_presentation.inputs_ready", return_value=True
+            "web.read_models.job_presentation.inputs_ready", return_value=True
         ):
             bundle = load_analysis_result(fake_connection, row, step_view)
         self.assertTrue(bundle["report_ready"])
         self.assertTrue((bundle["versions_text"] or "").strip())
 
     def test_job_monitor_payload_details_and_results(self):
-        from web.job_presentation import job_monitor_payload, job_page_model
+        from web.read_models.job_presentation import job_monitor_payload, job_page_model
 
         row = self._row()
         row.update(
@@ -140,11 +140,11 @@ class AnalysisResultReadTests(unittest.TestCase):
             )
 
         with mock.patch(
-            "web.job_presentation.job_step_view", return_value=step_view
+            "web.read_models.job_presentation.job_step_view", return_value=step_view
         ), mock.patch(
-            "web.job_presentation.job_detail", return_value=detail
+            "web.read_models.job_presentation.job_detail", return_value=detail
         ), mock.patch(
-            "web.job_presentation.serialize_job",
+            "web.read_models.job_presentation.serialize_job",
             side_effect=lambda _row: {"id": "job-1", "status": "running"},
         ):
             page = job_page_model(fake_connection, row)
@@ -161,7 +161,7 @@ class AnalysisResultReadTests(unittest.TestCase):
 
 class OverviewListReadTests(unittest.TestCase):
     def test_overview_for_owner_shapes_counts_and_recent(self):
-        from web.job_list_read import overview_for_owner
+        from web.read_models.job_list_read import overview_for_owner
 
         rows = [
             {
@@ -213,8 +213,8 @@ class OverviewListReadTests(unittest.TestCase):
                 __exit__=mock.Mock(return_value=False),
             )
 
-        with mock.patch("web.job_list_read.execute", side_effect=fake_execute), mock.patch(
-            "web.job_list_read.serialize_job",
+        with mock.patch("web.read_models.job_list_read.execute", side_effect=fake_execute), mock.patch(
+            "web.read_models.job_list_read.serialize_job",
             side_effect=lambda row: {
                 "id": row["id"],
                 "module_id": row["module_id"],
@@ -235,7 +235,7 @@ class OverviewListReadTests(unittest.TestCase):
 
 class AggregateProgressTests(unittest.TestCase):
     def test_aggregate_step_progress_counts_finished(self):
-        from web.step_read_model import aggregate_step_progress
+        from web.read_models.step_read_model import aggregate_step_progress
 
         row = {
             "id": "job-1",
@@ -249,7 +249,7 @@ class AggregateProgressTests(unittest.TestCase):
             {"status": "queued"},
         ]
         with mock.patch(
-            "web.step_read_model.load_work_items", return_value=items
+            "web.read_models.step_read_model.load_work_items", return_value=items
         ):
             progress = aggregate_step_progress(row)
         self.assertEqual(

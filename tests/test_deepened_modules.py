@@ -9,10 +9,10 @@ from scripts.assembly_metrics import METRIC_NAMES
 from scripts.length_scopes import assembly_relative, filtered_scopes, length_scope
 from scripts.method_run import finished_method_outcome
 from scripts.summarize_quast import METRICS, OPTIONAL_METRICS
-from web.ingest import require_analyzable_reads, validate_upload_for_analysis
-from web.job_artifacts import assembly_result_relative_path
-from web.job_serialize import format_duration
-from web.reports import KNOWN_METRICS
+from web.intake.ingest import require_analyzable_reads, validate_upload_for_analysis
+from web.read_models.job_artifacts import assembly_result_relative_path
+from web.read_models.job_serialize import format_duration
+from web.read_models.reports import KNOWN_METRICS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,7 +58,7 @@ class DeepenedModuleTests(unittest.TestCase):
             r2 = root / "a_R2.fastq"
             r1.write_text("@a\nA\n+\nI\n", encoding="utf-8")
             r2.write_text("@a\nT\n+\nI\n", encoding="utf-8")
-            with mock.patch("web.ingest.check_read_pair") as pair:
+            with mock.patch("web.intake.ingest.check_read_pair") as pair:
                 validate_upload_for_analysis(r1, log_dir=root / "one")
                 pair.assert_not_called()
                 require_analyzable_reads(r1, r2, log_dir=root / "pair")

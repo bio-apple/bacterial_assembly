@@ -20,7 +20,7 @@ class OwnershipPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from web.migrate_pg import apply_migrations
-        from web.pg import close_pool
+        from web.infra.pg import close_pool
 
         close_pool()
         apply_migrations()
@@ -31,7 +31,7 @@ class OwnershipPostgresTests(unittest.TestCase):
         secret = "x" * 32
         users = {"alice": generate_password_hash("pw", method="scrypt")}
         os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:56379/0")
-        from web.users_store import upsert_users
+        from web.accounts.users_store import upsert_users
 
         upsert_users(users)
         from web.app import create_app
@@ -50,7 +50,7 @@ class OwnershipPostgresTests(unittest.TestCase):
     def tearDown(self):
         import shutil
 
-        from web.pg import connection
+        from web.infra.pg import connection
 
         tempfile.tempdir = self._tempdir
         with connection() as conn:
@@ -62,7 +62,7 @@ class OwnershipPostgresTests(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_owned_job_404_for_other_owner(self):
-        from web.pg import connection, execute
+        from web.infra.pg import connection, execute
 
         self.job_id = job_id = str(uuid.uuid4())
         with connection() as db:
@@ -84,7 +84,7 @@ class OwnershipPostgresTests(unittest.TestCase):
 
             session["username"] = "alice"
             from werkzeug.exceptions import NotFound
-            from web.viewer import owned_job
+            from web.accounts.viewer import owned_job
 
             with self.assertRaises(NotFound):
                 owned_job(job_id)

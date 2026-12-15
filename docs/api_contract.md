@@ -1,6 +1,6 @@
 # API 契约
 
-权威实现：`web/api_contract.py`（唯一真源）。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。
+权威实现：`web/http/api_contract.py`（唯一真源）。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。
 
 ## 原则
 
@@ -9,7 +9,7 @@
 - 成功体：资源顶层键（`job` / `upload` / `jobs` 等），**不**强制 `data` 包裹。
 - 错误体：`{ "code": "<string>", "message": "...", "error": "..." }`，可含 `meta.request_id`。
 - `/api/*` 错误一律 JSON（包括框架 `abort()` 产生的错误）。
-- 时间：UTC ISO-8601，毫秒 + `Z`（`web.pg.json_safe`）。
+- 时间：UTC ISO-8601，毫秒 + `Z`（`web.infra.pg.json_safe`）。
 - UUID：字符串形式。
 
 ## 请求关联
@@ -54,7 +54,7 @@
 
 ## 业务错误码（字符串）
 
-见 `web.api_contract.ERROR_CODES`（与 `fail()` / intake 对齐，不使用数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`forbidden`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
+见 `web.http.api_contract.ERROR_CODES`（与 `fail()` / intake 对齐，不使用数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`forbidden`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
 
 ## 任务受理来源与重新分析
 

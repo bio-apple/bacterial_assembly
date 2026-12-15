@@ -2,7 +2,7 @@
 
 import unittest
 
-from web.sample_profile import parse_batch_note, parse_sample_profile
+from web.intake.sample_profile import parse_batch_note, parse_sample_profile
 
 
 class SampleProfileTests(unittest.TestCase):

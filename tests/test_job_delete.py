@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from web.job_delete import artifact_paths, remove_owned_job
+from web.tasks.job_delete import artifact_paths, remove_owned_job
 
 
 class ArtifactPathTests(unittest.TestCase):
@@ -64,7 +64,7 @@ class ArtifactPathTests(unittest.TestCase):
             cursor.rowcount = 1
             conn = mock.MagicMock()
             conn.cursor.return_value.__enter__.return_value = cursor
-            with mock.patch("web.job_delete.connection") as connection:
+            with mock.patch("web.tasks.job_delete.connection") as connection:
                 connection.return_value.__enter__.return_value = conn
                 remove_owned_job(
                     {

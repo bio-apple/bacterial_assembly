@@ -1,4 +1,4 @@
-"""Unit tests for the web.pg helpers and PG-only defaults (no database needed)."""
+"""Unit tests for the web.infra.pg helpers and PG-only defaults (no database needed)."""
 
 import json
 import os
@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from web.pg import json_dict_row, json_safe
+from web.infra.pg import json_dict_row, json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,7 +60,7 @@ class SerializeJobTests(unittest.TestCase):
     def test_serialize_job_is_json_safe_for_postgres_types(self):
         import json
 
-        from web.job_serialize import serialize_job
+        from web.read_models.job_serialize import serialize_job
 
         stamp = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
         row = {
@@ -91,7 +91,7 @@ class SerializeJobTests(unittest.TestCase):
 
 class TaskBackendDefaultTests(unittest.TestCase):
     def test_default_and_empty_are_postgres_rq(self):
-        from web.task_backend import task_backend
+        from web.tasks.task_backend import task_backend
 
         with mock.patch.dict(os.environ, {"TASK_BACKEND": ""}):
             self.assertEqual(task_backend(), "postgres_rq")
@@ -100,7 +100,7 @@ class TaskBackendDefaultTests(unittest.TestCase):
             self.assertEqual(task_backend(), "postgres_rq")
 
     def test_unsupported_backend_is_rejected(self):
-        from web.task_backend import task_backend
+        from web.tasks.task_backend import task_backend
 
         for value in ("unsupported", "legacy"):
             with mock.patch.dict(os.environ, {"TASK_BACKEND": value}):
@@ -109,7 +109,7 @@ class TaskBackendDefaultTests(unittest.TestCase):
                 self.assertIn("TASK_BACKEND must be postgres_rq", str(caught.exception))
 
     def test_web_runtime_always_requires_database_and_redis(self):
-        from web.runtime_config import RuntimeConfigError, validate_web_runtime
+        from web.infra.runtime_config import RuntimeConfigError, validate_web_runtime
 
         env = {"ASSEMBLY_WEB_SECRET": "x" * 40}
         with mock.patch.dict(os.environ, env, clear=True):

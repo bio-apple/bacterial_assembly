@@ -61,4 +61,4 @@
 
 ## 模块扩展
 
-`/modules` 由 `web/modules.py` 中的 `ANALYSIS_MODULES` 驱动。网络与会话安全见 [security.md](security.md)。术语见 [CONTEXT.md](../CONTEXT.md)。
+`/modules` 由 `web/http/modules.py` 中的 `ANALYSIS_MODULES` 驱动。网络与会话安全见 [security.md](security.md)。术语见 [CONTEXT.md](../CONTEXT.md)。

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from web.migrate_pg import apply_migrations
-from web.users_store import import_users_json, load_users_map
+from web.accounts.users_store import import_users_json, load_users_map
 
 
 def main(argv: list[str] | None = None) -> int:

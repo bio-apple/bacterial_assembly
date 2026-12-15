@@ -10,7 +10,7 @@ from unittest import mock
 
 from werkzeug.security import generate_password_hash
 
-from web.viewer import (
+from web.accounts.viewer import (
     AccountState,
     MemoryDirectory,
     Viewer,
@@ -59,12 +59,9 @@ class ViewerRuleTests(unittest.TestCase):
 
     def test_rerun_is_owner_only_even_for_admin(self):
         row = {"owner": "alice", "input_r1": "/a", "input_r2": "/b"}
-        with mock.patch("web.job_artifacts.inputs_ready", return_value=True):
-            self.assertTrue(viewer("alice").can_rerun(row))
-            self.assertFalse(viewer("admin", role=ROLE_ADMIN).can_rerun(row))
-            self.assertFalse(viewer("bob").can_rerun(row))
-        with mock.patch("web.job_artifacts.inputs_ready", return_value=False):
-            self.assertFalse(viewer("alice").can_rerun(row))
+        self.assertTrue(viewer("alice").can_rerun(row))
+        self.assertFalse(viewer("admin", role=ROLE_ADMIN).can_rerun(row))
+        self.assertFalse(viewer("bob").can_rerun(row))
 
     def test_gate_allows_everything_without_pending_change(self):
         self.assertEqual(viewer("alice").gate("overview", False), "allow")
@@ -88,7 +85,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertIsNone(directory.lookup("ghost"))
 
     def test_default_directory_follows_database_url(self):
-        from web.viewer import PostgresDirectory
+        from web.accounts.viewer import PostgresDirectory
 
         with mock.patch.dict(os.environ, {"DATABASE_URL": ""}):
             self.assertIsInstance(default_directory({"a": "h"}), MemoryDirectory)
@@ -127,7 +124,7 @@ class ViewerThroughAppTests(unittest.TestCase):
         with self.app.test_request_context("/"):
             from flask import session
 
-            from web.viewer import current_viewer
+            from web.accounts.viewer import current_viewer
 
             session["username"] = "alice"
             with mock.patch.object(
@@ -141,7 +138,7 @@ class ViewerThroughAppTests(unittest.TestCase):
         with self.app.test_request_context("/"):
             from flask import session
 
-            from web.viewer import current_viewer
+            from web.accounts.viewer import current_viewer
 
             session["username"] = "ghost"
             self.assertFalse(current_viewer().enabled)

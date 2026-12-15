@@ -30,15 +30,16 @@ if not os.environ.get("DATABASE_URL", "").strip():
 
 from werkzeug.security import generate_password_hash
 
-from web import pg, task_cancel as cancel
-from web.analysis_task_intake import (
+from web.infra import pg
+from web.tasks import task_cancel as cancel
+from web.intake.analysis_task_intake import (
     insert_new_job_catalog,
     insert_rerun_job_catalog,
     reuse_or_create_sample,
 )
-from web.pg import IntegrityError, connection, execute
-from web.job_serialize import serialize_job
-from web.task_scheduler import compensate_failed_enqueue
+from web.infra.pg import IntegrityError, connection, execute
+from web.read_models.job_serialize import serialize_job
+from web.tasks.task_scheduler import compensate_failed_enqueue
 from web.migrate_pg import apply_migrations
 
 
@@ -263,7 +264,7 @@ class CatalogIntakeTests(PgCatalogBase):
         job_id = str(uuid.uuid4())
         job_dir = self.root / job_id
         with mock.patch(
-            "web.job_plan.attach_job_plan",
+            "web.tasks.job_plan.attach_job_plan",
             side_effect=RuntimeError("step plan failed"),
         ):
             with self.assertRaisesRegex(RuntimeError, "step plan failed"):
@@ -492,7 +493,7 @@ class FlaskPostgresTests(PgCatalogBase):
                     os.environ[name] = value
 
         self.addCleanup(restore_temp)
-        from web.users_store import upsert_users
+        from web.accounts.users_store import upsert_users
 
         password_hash = generate_password_hash("pw-pw-pw", method="scrypt")
         upsert_users({self.owner: password_hash})

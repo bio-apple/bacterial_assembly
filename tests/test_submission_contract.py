@@ -15,11 +15,12 @@ STATIC = ROOT / "web" / "static"
 
 class ContractConsumersTests(unittest.TestCase):
     def test_sample_profile_forms_cover_exactly_the_contract_fields(self):
-        from web import sample_profile
-        from web.submission_contract import BATCH_FIELDS, SAMPLE_PROFILE_FIELDS
+        from web.intake import sample_profile
+        from web.intake.submission_contract import BATCH_FIELDS, SAMPLE_PROFILE_FIELDS
+        from web.read_models import sample_display
 
         self.assertEqual(
-            tuple(name for name, _ in sample_profile.SAMPLE_FIELD_LABELS),
+            tuple(name for name, _ in sample_display.SAMPLE_FIELD_LABELS),
             SAMPLE_PROFILE_FIELDS,
         )
         parsed = sample_profile.parse_sample_profile({})
@@ -29,16 +30,16 @@ class ContractConsumersTests(unittest.TestCase):
         )
 
     def test_intake_writes_the_contract_profile_columns(self):
-        from web import analysis_task_intake
-        from web.submission_contract import SAMPLE_PROFILE_FIELDS
+        from web.intake import analysis_task_intake
+        from web.intake.submission_contract import SAMPLE_PROFILE_FIELDS
 
         self.assertEqual(
             analysis_task_intake._SAMPLE_PROFILE_COLUMNS, SAMPLE_PROFILE_FIELDS
         )
 
     def test_sample_id_rule_is_shared_by_intake_and_pairing(self):
-        from web import fastq_pairing
-        from web.analysis_task_intake import AnalysisIntakeError, parse_sample_name
+        from web.intake import fastq_pairing
+        from web.intake.analysis_task_intake import AnalysisIntakeError, parse_sample_name
 
         good, too_long, bad = "S1.a_b-2", "a" * 65, "-leading"
         self.assertTrue(fastq_pairing.sample_id_valid(good))
@@ -50,7 +51,7 @@ class ContractConsumersTests(unittest.TestCase):
 
     def test_kmer_rule_agrees_with_the_spades_runner(self):
         from scripts.run_spades import kmer_list
-        from web.submission_contract import kmer_text_valid
+        from web.intake.submission_contract import kmer_text_valid
 
         for text in ("21", "21,33,127", "", "22", "129", "21,", "0", "21,32", "a", "1,3"):
             try:
@@ -64,8 +65,8 @@ class ContractConsumersTests(unittest.TestCase):
         import re
 
         from scripts.generate_frontend_assets import render_submission_contract_js
-        from web import submission_contract
-        from web.analysis_task_intake import AnalysisIntakeError, parse_sample_name
+        from web.intake import submission_contract
+        from web.intake.analysis_task_intake import AnalysisIntakeError, parse_sample_name
 
         stricter = r"[A-Z][A-Z0-9]{0,3}"
         with mock.patch.object(
@@ -97,7 +98,7 @@ class ContractConsumersTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "node not available")
 class ContractInBrowserTests(unittest.TestCase):
     def test_browser_contract_matches_python(self):
-        from web.submission_contract import (
+        from web.intake.submission_contract import (
             BATCH_FIELDS,
             SAMPLE_ID_PATTERN,
             SAMPLE_PROFILE_FIELDS,

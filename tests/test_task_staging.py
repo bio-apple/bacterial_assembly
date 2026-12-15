@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from web.task_staging import Staging
+from web.intake.task_staging import Staging
 
 
 class StagingTests(unittest.TestCase):
@@ -94,7 +94,7 @@ class AcceptanceFailureTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def create(self, **overrides):
-        from web.analysis_task_intake import create_analysis_task
+        from web.intake.analysis_task_intake import create_analysis_task
 
         kwargs = dict(
             connection=_fake_connection,
@@ -120,11 +120,11 @@ class AcceptanceFailureTests(unittest.TestCase):
             self.assertTrue(path.is_file(), "{} was not restored".format(path))
 
     def test_unanalyzable_reads_roll_back_before_catalog(self):
-        from web.analysis_task_intake import AnalysisIntakeError
+        from web.intake.analysis_task_intake import AnalysisIntakeError
 
         with mock.patch(
-            "web.ingest.require_analyzable_reads", side_effect=ValueError("bad pair")
-        ), mock.patch("web.analysis_task_intake.insert_new_job_catalog") as catalog:
+            "web.intake.ingest.require_analyzable_reads", side_effect=ValueError("bad pair")
+        ), mock.patch("web.intake.analysis_task_intake.insert_new_job_catalog") as catalog:
             with self.assertRaises(AnalysisIntakeError) as caught:
                 self.create()
         self.assertEqual(caught.exception.code, "upload_value")
@@ -132,10 +132,10 @@ class AcceptanceFailureTests(unittest.TestCase):
         self.assert_rolled_back()
 
     def test_catalog_storage_error_rolls_back(self):
-        from web.analysis_task_intake import AnalysisIntakeError
+        from web.intake.analysis_task_intake import AnalysisIntakeError
 
-        with mock.patch("web.ingest.require_analyzable_reads"), mock.patch(
-            "web.analysis_task_intake.insert_new_job_catalog",
+        with mock.patch("web.intake.ingest.require_analyzable_reads"), mock.patch(
+            "web.intake.analysis_task_intake.insert_new_job_catalog",
             side_effect=OSError(28, "No space left"),
         ):
             with self.assertRaises(AnalysisIntakeError) as caught:
@@ -145,10 +145,10 @@ class AcceptanceFailureTests(unittest.TestCase):
         self.assert_rolled_back()
 
     def test_failure_after_catalog_write_rolls_back(self):
-        from web import task_lifecycle
+        from web.tasks import task_lifecycle
 
-        with mock.patch("web.ingest.require_analyzable_reads"), mock.patch(
-            "web.analysis_task_intake.insert_new_job_catalog"
+        with mock.patch("web.intake.ingest.require_analyzable_reads"), mock.patch(
+            "web.intake.analysis_task_intake.insert_new_job_catalog"
         ), mock.patch.object(
             task_lifecycle, "find_fresh_idempotent_job", return_value=None
         ), mock.patch.object(
@@ -162,10 +162,10 @@ class AcceptanceFailureTests(unittest.TestCase):
 
     def test_success_keeps_task_directory_and_enqueues(self):
         sentinel = object()
-        with mock.patch("web.ingest.require_analyzable_reads"), mock.patch(
-            "web.analysis_task_intake.insert_new_job_catalog"
+        with mock.patch("web.intake.ingest.require_analyzable_reads"), mock.patch(
+            "web.intake.analysis_task_intake.insert_new_job_catalog"
         ), mock.patch(
-            "web.analysis_task_intake.enqueue_analysis_task", return_value=sentinel
+            "web.intake.analysis_task_intake.enqueue_analysis_task", return_value=sentinel
         ) as enqueue:
             result = self.create()
         self.assertIs(result, sentinel)
@@ -176,7 +176,7 @@ class AcceptanceFailureTests(unittest.TestCase):
         self.assertEqual(moved, ["R1.fastq.gz", "R2.fastq.gz"])
 
     def test_missing_sessions_are_rejected_without_touching_disk(self):
-        from web.analysis_task_intake import AnalysisIntakeError
+        from web.intake.analysis_task_intake import AnalysisIntakeError
 
         with self.assertRaises(AnalysisIntakeError) as caught:
             self.create(claimed=None)

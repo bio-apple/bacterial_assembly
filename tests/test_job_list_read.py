@@ -9,7 +9,7 @@ from unittest import mock
 from flask import Flask
 from werkzeug.exceptions import HTTPException
 
-from web.job_list_read import (
+from web.read_models.job_list_read import (
     ExportTooLarge,
     _csv_text,
     export_jobs_csv,
@@ -103,7 +103,7 @@ class JobListReadTests(unittest.TestCase):
             return Result()
 
         modules = {"bacterial-assembly": {"name": "基因组 de novo 组装", "code": "BA"}}
-        with mock.patch("web.job_list_read.execute", side_effect=fake_execute):
+        with mock.patch("web.read_models.job_list_read.execute", side_effect=fake_execute):
             body = export_jobs_csv(
                 fake_connection,
                 viewer="alice",
@@ -132,7 +132,7 @@ class JobListReadTests(unittest.TestCase):
 
             return Result()
 
-        with mock.patch("web.job_list_read.execute", side_effect=fake_execute):
+        with mock.patch("web.read_models.job_list_read.execute", side_effect=fake_execute):
             with self.assertRaises(ExportTooLarge):
                 export_jobs_csv(
                     fake_connection,

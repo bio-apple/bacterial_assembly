@@ -4,7 +4,7 @@ from unittest import mock
 
 class AnalysisTaskSchedulerTests(unittest.TestCase):
     def test_activates_oldest_queued_task(self):
-        from web import task_scheduler
+        from web.tasks import task_scheduler
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
@@ -32,7 +32,7 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         self.assertIn("ORDER BY created_at, id", selection)
 
     def test_redelivers_queued_steps_for_active_task(self):
-        from web import work_item_delivery
+        from web.tasks import work_item_delivery
 
         with mock.patch.object(
             work_item_delivery.task_lifecycle, "reclaim_expired_leases", return_value=[]
@@ -52,7 +52,7 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         enqueue.assert_called_once_with("step-queued", "assembly")
 
     def test_admit_skips_when_task_is_already_running(self):
-        from web import task_scheduler
+        from web.tasks import task_scheduler
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
@@ -65,7 +65,7 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         enqueue.assert_not_called()
 
     def test_cancellation_in_progress_blocks_next_task(self):
-        from web import task_scheduler
+        from web.tasks import task_scheduler
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
@@ -78,7 +78,7 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         enqueue.assert_not_called()
 
     def test_release_run_slot_ensures_then_admits(self):
-        from web import task_scheduler
+        from web.tasks import task_scheduler
 
         with mock.patch.object(task_scheduler, "ensure_active_deliveries") as ensure:
             with mock.patch.object(
@@ -90,7 +90,7 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
         self.assertEqual(active, "job-2")
 
     def test_finish_job_writes_terminal_status_then_releases_slot(self):
-        from web import task_scheduler
+        from web.tasks import task_scheduler
 
         with mock.patch.object(task_scheduler, "connection") as connection:
             cur = mock.MagicMock()
@@ -115,9 +115,9 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
 
 class QueuedStepClaimTests(unittest.TestCase):
     def test_queued_task_cannot_claim_before_admission(self):
-        from web.step_store import claim_step
+        from web.tasks.step_store import claim_step
 
-        with mock.patch("web.step_store.connection") as connection:
+        with mock.patch("web.tasks.step_store.connection") as connection:
             cur = mock.MagicMock()
             cur.fetchone.side_effect = [
                 {
@@ -144,7 +144,7 @@ class QueuedStepClaimTests(unittest.TestCase):
         )
 
     def test_running_task_can_claim_step(self):
-        from web.step_store import claim_step
+        from web.tasks.step_store import claim_step
 
         step = {
             "id": "step-oldest",
@@ -156,7 +156,7 @@ class QueuedStepClaimTests(unittest.TestCase):
             "error": None,
         }
         claimed_row = {**step, "status": "running", "attempt": 1}
-        with mock.patch("web.step_store.connection") as connection:
+        with mock.patch("web.tasks.step_store.connection") as connection:
             cur = mock.MagicMock()
             cur.fetchone.side_effect = [
                 step,
@@ -171,9 +171,9 @@ class QueuedStepClaimTests(unittest.TestCase):
         self.assertEqual(claimed, claimed_row)
 
     def test_terminal_task_cannot_claim_a_late_retry(self):
-        from web.step_store import claim_step
+        from web.tasks.step_store import claim_step
 
-        with mock.patch("web.step_store.connection") as connection:
+        with mock.patch("web.tasks.step_store.connection") as connection:
             cur = mock.MagicMock()
             cur.fetchone.side_effect = [
                 {
@@ -196,7 +196,7 @@ class QueuedStepClaimTests(unittest.TestCase):
 
 class StaleReclaimTests(unittest.TestCase):
     def test_abandon_timeout_feeds_task_level_failure(self):
-        from web import rq_jobs
+        from web.tasks import rq_jobs
 
         with mock.patch.object(
             rq_jobs, "abandon_timeout_running_steps", return_value=["step-stale"]

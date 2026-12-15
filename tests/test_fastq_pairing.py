@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from web.fastq_pairing import (
+from web.intake.fastq_pairing import (
     classify_mate,
     default_sample_id,
     infer_pairs,

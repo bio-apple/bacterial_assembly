@@ -8,7 +8,7 @@ from unittest import mock
 
 class JobPathsTests(unittest.TestCase):
     def test_work_dir_prefers_sibling_work(self):
-        from web.job_paths import work_dir_for_job
+        from web.infra.job_paths import work_dir_for_job
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -31,7 +31,7 @@ class PipelineCoreTests(unittest.TestCase):
 class FinalizeStatusTests(unittest.TestCase):
     def test_finalize_uses_finished_status(self):
         from scripts.assembly_outcome import write_outcome
-        from web import orchestrator
+        from web.tasks import orchestrator
 
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "work"
@@ -64,14 +64,14 @@ class FinalizeStatusTests(unittest.TestCase):
                 conn_ctx.return_value.__enter__.return_value = conn
                 with mock.patch.object(orchestrator, "work_dir_for_job", return_value=work):
                     with mock.patch.object(orchestrator, "_publish_and_archive"):
-                        with mock.patch("web.task_scheduler.finish_job") as finish:
+                        with mock.patch("web.tasks.task_scheduler.finish_job") as finish:
                             orchestrator._finalize_job("j1")
             finish.assert_called_once_with("j1", status="partial_success")
 
 
 class StepReadModelTests(unittest.TestCase):
     def test_maps_summary_to_comparison(self):
-        from web import step_read_model
+        from web.read_models import step_read_model
 
         pg_rows = [
             {
@@ -105,7 +105,7 @@ class StepReadModelTests(unittest.TestCase):
         self.assertIn("comparison", names)
 
     def test_project_progress_uses_step_statuses(self):
-        from web.step_read_model import project_progress, work_item_failures
+        from web.read_models.step_read_model import project_progress, work_item_failures
 
         items = [
             {
@@ -156,7 +156,7 @@ class PagesStyleSyncTests(unittest.TestCase):
 
 class ResourceEnvTests(unittest.TestCase):
     def test_apply_resource_env_sets_memory(self):
-        from web import rq_jobs
+        from web.tasks import rq_jobs
 
         job = {"id": "j1", "threads": 4}
         with mock.patch.object(
@@ -173,8 +173,8 @@ class ResourceEnvTests(unittest.TestCase):
 
 class JobSubmitTests(unittest.TestCase):
     def test_enqueue_starts_prepared_task(self):
-        from web import analysis_task_intake
-        from web.task_acceptance import AnalysisAcceptResult
+        from web.intake import analysis_task_intake
+        from web.intake.task_acceptance import AnalysisAcceptResult
 
         accepted = AnalysisAcceptResult(
             job_id="j1",
@@ -182,9 +182,9 @@ class JobSubmitTests(unittest.TestCase):
             admission="admitted",
             delivery="delivered",
         )
-        with mock.patch("web.task_scheduler.start_job", return_value="j1") as start:
+        with mock.patch("web.tasks.task_scheduler.start_job", return_value="j1") as start:
             with mock.patch(
-                "web.analysis_task_intake.build_accept_result", return_value=accepted
+                "web.intake.analysis_task_intake.build_accept_result", return_value=accepted
             ) as build:
                 result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         start.assert_called_once_with("j1")
@@ -194,8 +194,8 @@ class JobSubmitTests(unittest.TestCase):
         self.assertEqual(result.status, "running")
 
     def test_enqueue_compensates_on_failure_without_raising(self):
-        from web import analysis_task_intake
-        from web.task_acceptance import AnalysisAcceptResult, MSG_DELIVERY_PENDING
+        from web.intake import analysis_task_intake
+        from web.intake.task_acceptance import AnalysisAcceptResult, MSG_DELIVERY_PENDING
 
         accepted = AnalysisAcceptResult(
             job_id="j1",
@@ -204,10 +204,10 @@ class JobSubmitTests(unittest.TestCase):
             delivery="pending",
             message=MSG_DELIVERY_PENDING,
         )
-        with mock.patch("web.task_scheduler.start_job", side_effect=RuntimeError("boom")):
-            with mock.patch("web.task_scheduler.compensate_failed_enqueue") as comp:
+        with mock.patch("web.tasks.task_scheduler.start_job", side_effect=RuntimeError("boom")):
+            with mock.patch("web.tasks.task_scheduler.compensate_failed_enqueue") as comp:
                 with mock.patch(
-                    "web.analysis_task_intake.build_accept_result", return_value=accepted
+                    "web.intake.analysis_task_intake.build_accept_result", return_value=accepted
                 ):
                     result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         comp.assert_called_once_with("j1")
@@ -217,8 +217,8 @@ class JobSubmitTests(unittest.TestCase):
         self.assertIn("投递", result.message or "")
 
     def test_enqueue_deferred_when_not_admitted(self):
-        from web import analysis_task_intake
-        from web.task_acceptance import AnalysisAcceptResult, MSG_ADMISSION_DEFERRED
+        from web.intake import analysis_task_intake
+        from web.intake.task_acceptance import AnalysisAcceptResult, MSG_ADMISSION_DEFERRED
 
         accepted = AnalysisAcceptResult(
             job_id="j1",
@@ -227,9 +227,9 @@ class JobSubmitTests(unittest.TestCase):
             delivery="pending",
             message=MSG_ADMISSION_DEFERRED,
         )
-        with mock.patch("web.task_scheduler.start_job", return_value=None):
+        with mock.patch("web.tasks.task_scheduler.start_job", return_value=None):
             with mock.patch(
-                "web.analysis_task_intake.build_accept_result", return_value=accepted
+                "web.intake.analysis_task_intake.build_accept_result", return_value=accepted
             ):
                 result = analysis_task_intake.enqueue_analysis_task(job_id="j1")
         self.assertEqual(result.admission, "deferred")
@@ -237,7 +237,7 @@ class JobSubmitTests(unittest.TestCase):
         self.assertIn("延后准入", result.message or "")
 
     def test_accept_result_api_dict_shape(self):
-        from web.task_acceptance import AnalysisAcceptResult
+        from web.intake.task_acceptance import AnalysisAcceptResult
 
         payload = AnalysisAcceptResult(
             job_id="j1",
@@ -252,7 +252,7 @@ class JobSubmitTests(unittest.TestCase):
         self.assertIn("投递", payload["message"])
 
     def test_build_accept_result_running_with_outbox_is_pending(self):
-        from web import task_acceptance
+        from web.intake import task_acceptance
 
         with mock.patch.object(task_acceptance, "connection") as conn_ctx:
             cur = mock.MagicMock()
@@ -318,7 +318,7 @@ class CancelRequestTests(unittest.TestCase):
         return lambda: Conn()
 
     def test_request_cancel_stops_then_terminal(self):
-        from web import task_cancel
+        from web.tasks import task_cancel
 
         order = []
         rows = [
@@ -326,7 +326,7 @@ class CancelRequestTests(unittest.TestCase):
             {"status": "cancelled"},
         ]
         with mock.patch.object(task_cancel, "connection", self._fake_connection(order, rows)):
-            with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
+            with mock.patch("web.tasks.task_scheduler.release_run_slot") as schedule_next:
                 with mock.patch.object(task_cancel.task_lifecycle, "transition_job"):
                     with mock.patch.object(task_cancel.task_lifecycle, "transition_step"):
                         with mock.patch.object(task_cancel.task_lifecycle, "record_transition"):
@@ -348,13 +348,13 @@ class CancelRequestTests(unittest.TestCase):
         self.assertEqual(outcome.sample, "s1")
 
     def test_stop_failure_never_marks_cancelled(self):
-        from web import task_cancel
+        from web.tasks import task_cancel
 
         order = []
         rows = [{"status": "running", "owner": "u", "sample": "s1"}]
         factory = self._fake_connection(order, rows)
         with mock.patch.object(task_cancel, "connection", factory):
-            with mock.patch("web.task_scheduler.release_run_slot") as schedule_next:
+            with mock.patch("web.tasks.task_scheduler.release_run_slot") as schedule_next:
                 with mock.patch.object(task_cancel.task_lifecycle, "transition_job"):
                     with mock.patch.object(task_cancel.task_lifecycle, "transition_step"):
                         with mock.patch.object(task_cancel.task_lifecycle, "record_transition"):
@@ -369,7 +369,7 @@ class CancelRequestTests(unittest.TestCase):
         self.assertFalse(any("cancelled" in item for item in order if item.startswith("sql:UPDATE jobs")))
 
     def test_local_runtime_is_rejected_while_stopping(self):
-        from web import task_cancel
+        from web.tasks import task_cancel
 
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "local"}):
             stopped, reason = task_cancel._stop_containers("j1")
@@ -377,7 +377,7 @@ class CancelRequestTests(unittest.TestCase):
         self.assertIn("RuntimeError", reason)
 
     def test_docker_runtime_failure_reports_not_stopped(self):
-        from web import task_cancel
+        from web.tasks import task_cancel
 
         with mock.patch.dict(os.environ, {"TOOL_RUNTIME": "docker"}):
             with mock.patch("scripts.docker_executor.get_executor", side_effect=RuntimeError("x")):
@@ -386,7 +386,7 @@ class CancelRequestTests(unittest.TestCase):
         self.assertIn("RuntimeError", reason)
 
     def test_docker_runtime_verifies_no_container_left_running(self):
-        from web import task_cancel
+        from web.tasks import task_cancel
 
         executor = mock.MagicMock()
         executor.stop_job.return_value = (False, "1 个分析容器仍在运行")
@@ -415,7 +415,7 @@ class RegistryBundledLabelTests(unittest.TestCase):
 
 class JobPublishTests(unittest.TestCase):
     def test_archive_results_dir(self):
-        from web.job_publish import archive_results_dir
+        from web.tasks.job_publish import archive_results_dir
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+import os
+
+import tempfile
 import unittest
 from functools import wraps
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
+
+os.environ.setdefault("ASSEMBLY_WEB_AUTOCREATE", "0")
 
 from flask import Blueprint, Flask, abort, jsonify, session
 
 
 class MachineTaskReadTests(unittest.TestCase):
     def test_lists_cross_owner_active_tasks_with_only_allowlisted_metadata(self):
-        from web.machine_task_read import list_machine_active_jobs
+        from web.read_models.machine_task_read import list_machine_active_jobs
 
         rows = [
             {
@@ -128,9 +132,9 @@ class MachineTaskReadTests(unittest.TestCase):
             return progress_by_id[row["id"]]
 
         with (
-            mock.patch("web.machine_task_read.execute", side_effect=fake_execute),
+            mock.patch("web.read_models.machine_task_read.execute", side_effect=fake_execute),
             mock.patch(
-                "web.machine_task_read.aggregate_step_progress",
+                "web.read_models.machine_task_read.aggregate_step_progress",
                 side_effect=fake_progress,
             ),
         ):
@@ -164,33 +168,27 @@ class MachineTaskReadTests(unittest.TestCase):
 
 class MachineTaskRouteTests(unittest.TestCase):
     def setUp(self):
-        app = Flask(__name__)
-        app.config["SECRET_KEY"] = "test-secret"
+        from web.app import create_app
 
-        def login_required(view):
-            @wraps(view)
-            def wrapped(*args, **kwargs):
-                if not session.get("username"):
-                    abort(401)
-                return view(*args, **kwargs)
-
-            return wrapped
-
-        hooks = SimpleNamespace(
-            login_required=login_required,
-            csrf_token=lambda: "test-csrf",
-            connection=lambda: None,
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_tempdir = tempfile.tempdir
+        app = create_app(
+            {
+                "SECRET_KEY": "x" * 32,
+                "USERS": {"admin": "hash", "alice": "hash"},
+                "DATA_ROOT": self._tmp.name,
+            }
         )
-        blueprint = Blueprint("catalog", __name__)
-        from web.routes.catalog import register_routes
-
-        register_routes(blueprint, hooks)
-        app.register_blueprint(blueprint)
         self.client = app.test_client()
+
+    def tearDown(self):
+        tempfile.tempdir = self._old_tempdir
+        self._tmp.cleanup()
+
 
     def test_active_task_api_requires_login_and_returns_read_model(self):
         with mock.patch(
-            "web.routes.catalog.list_machine_active_jobs",
+            "web.http.routes.api.catalog.list_machine_active_jobs",
             return_value=[{
                 "label": "分析任务",
                 "username": "bob",
