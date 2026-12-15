@@ -2826,3 +2826,17 @@ progress.host-track.is-danger::-moz-progress-bar { background: var(--danger); }
 .history-status .step-progress { width: 100%; max-width: 180px; }
 .pipeline-step-progress { margin: 0 0 18px; }
 .pipeline-step-progress .step-bar { height: 10px; }
+
+.metric-tile.is-accent {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-soft), var(--shadow);
+}
+.metric-tile.is-accent strong { color: var(--accent); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.metric-tile.is-accent span:first-child { color: var(--accent); font-weight: 650; }
+@media print {
+  .sidebar, .topbar, .sidebar-toggle, .sidebar-backdrop, .page-footer, .skip-link, .notice-slip, .monitor-intro-actions, .job-view-tabs { display: none !important; }
+  body.workbench { background: white; }
+  .dashboard { width: 100%; margin: 0; padding: 0; }
+  .panel, .monitor-block, .metric-tile, .overview-panel { box-shadow: none; break-inside: avoid; }
+  .metric-tile.is-accent { border: 1px solid #000; }
+}

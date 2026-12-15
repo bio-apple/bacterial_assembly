@@ -10,7 +10,8 @@
       <p class="report-note">长度口径：{{ item.scope_label }}{% if item.note %} · {{ item.note }}{% endif %}</p>
       <div class="results-grid">
         {% for metric in item.metrics %}
-        <article class="metric-tile">
+        {% set accent = metric.name in ("N50", "L50", "GC (%)", "Largest contig") %}
+        <article class="metric-tile{% if accent %} is-accent{% endif %}">
           <span>{{ metric.name }}</span>
           <strong>
             {% if metric.cells and metric.cells[0].text %}{{ metric.cells[0].text }}{% else %}N/A{% endif %}

@@ -154,6 +154,7 @@ Operate 模式：科研人员在侧栏导航的工作台中完成上传、配置
 - **Alert**：行内提示，四种语气（info / success / warn / danger），整圈 1px 描边 + 对应 soft 底；错误用 `role="alert"`，其他用 `role="status"`。
 - **Tooltip**：`?` 触发钮（可聚焦）+ `role="tooltip"` 文本，悬停或键盘聚焦时显示，按 Esc 关闭；只放补充说明，不放必须阅读的内容。
 - **Skeleton**：异步加载占位，减弱动效时不动。
+- **Metric tile**：报告摘要中 N50 / L50 / GC (%) / Largest contig 使用 `is-accent`（`--accent` 字色与描边），其他指标保持中性。
 - **Gauge / Chart**：用原生 `<progress>` 与内联 SVG 表达占用率和柱图，数值写在属性里（CSP 禁止内联 `style`）；图表只画后端真实数据，旁边有可读的文字数值。
 - **File uploader**：拖放与键盘可选文件并存；显示文件名截断、大小、进度与校验状态。
 

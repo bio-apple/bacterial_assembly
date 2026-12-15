@@ -27,6 +27,8 @@
 | `web/pg.py` | 唯一 PostgreSQL 适配器：连接池、`execute`、`DatabaseError` / `IntegrityError`、`json_safe` |
 | `web/step_read_model.py` | 任务页步骤列表；`aggregate_step_progress` 供跨账号进度 |
 | `web/job_list_read.py` | 任务列表与 overview 读模型；筛选参数 `q` / `assembler` / `sort` / `dir` / `size`；`GET /history/export.csv` 任务导出（非 `/api/` JSON） |
+| `web/overview_read.py` | 首页只读聚合：近 14 天提交柱图、状态分布、流水线站点（`job_steps` 中 status=running 的聚合） |
+| `web/step_read_model.py` | 步骤读模型；`batch_step_progress` 为任务列表页批量加载步骤进度 |
 | `web/job_presentation.py` | 分析结果与任务监视器 payload |
 | `web/users_store.py` | 账号读写 PostgreSQL |
 | `web/upload_access.py` | 上传归属与可分析上传校验 |

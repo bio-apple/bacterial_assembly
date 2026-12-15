@@ -15,6 +15,7 @@
   <script src="{{ url_for('static', filename='log_viewer.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
+{% from "components/tip.html" import tip %}
 <body class="workbench">
   {% include "_topbar.html" %}
 
@@ -174,7 +175,7 @@
               <p class="selection-order" id="selection-order">选择顺序即执行顺序。</p>
             </fieldset>
             <div id="spades-options" class="spades-options" hidden>
-              <label class="field"><span>SPAdes k-mer <small>可选，例如 21,33,55</small></span>
+              <label class="field"><span>SPAdes k-mer {{ tip("tip-spades-kmers", "用逗号分隔的奇数 k-mer 列表。留空则使用 SPAdes 默认值。", "SPAdes k-mer 说明") }} <small>可选，例如 21,33,55</small></span>
                 <input name="spades_kmers" placeholder="例如 21,33,55…" autocomplete="off" spellcheck="false">
               </label>
               <label class="toggle-option"><input name="spades_careful" type="checkbox"><span>SPAdes careful 模式</span></label>
