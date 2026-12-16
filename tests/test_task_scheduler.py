@@ -17,13 +17,18 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             ]
             cur.fetchall.return_value = []
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
-            with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
+            with mock.patch(
+                "web.tasks.work_item_delivery.deliver_admitted_steps"
+            ) as deliver:
                 with mock.patch.object(task_scheduler, "mark_deliverable_on_cursor"):
                     with mock.patch.object(task_scheduler.task_lifecycle, "transition_job"):
                         active = task_scheduler.admit_next_queued_job()
 
         self.assertEqual(active, "job-oldest")
-        enqueue.assert_called_once_with("step-first", "qc")
+        deliver.assert_called_once()
+        args, kwargs = deliver.call_args
+        self.assertEqual(args[0][0]["id"], "step-first")
+        self.assertEqual(kwargs.get("admitted_job_id"), "job-oldest")
         selection = next(
             call.args[0]
             for call in cur.execute.call_args_list
@@ -58,11 +63,13 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             cur = mock.MagicMock()
             cur.fetchone.side_effect = [None, {"id": "active-job"}]
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
-            with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
+            with mock.patch(
+                "web.tasks.work_item_delivery.deliver_admitted_steps"
+            ) as deliver:
                 active = task_scheduler.admit_next_queued_job()
 
         self.assertIsNone(active)
-        enqueue.assert_not_called()
+        deliver.assert_not_called()
 
     def test_cancellation_in_progress_blocks_next_task(self):
         from web.tasks import task_scheduler
@@ -71,16 +78,20 @@ class AnalysisTaskSchedulerTests(unittest.TestCase):
             cur = mock.MagicMock()
             cur.fetchone.return_value = {"id": "cancelling-job"}
             connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
-            with mock.patch.object(task_scheduler, "enqueue_step") as enqueue:
+            with mock.patch(
+                "web.tasks.work_item_delivery.deliver_admitted_steps"
+            ) as deliver:
                 active = task_scheduler.admit_next_queued_job()
 
         self.assertIsNone(active)
-        enqueue.assert_not_called()
+        deliver.assert_not_called()
 
     def test_release_run_slot_ensures_then_admits(self):
         from web.tasks import task_scheduler
 
-        with mock.patch.object(task_scheduler, "ensure_active_deliveries") as ensure:
+        with mock.patch(
+            "web.tasks.work_item_delivery.ensure_active_deliveries"
+        ) as ensure:
             with mock.patch.object(
                 task_scheduler, "admit_next_queued_job", return_value="job-2"
             ) as admit:

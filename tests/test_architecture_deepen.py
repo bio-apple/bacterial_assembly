@@ -205,7 +205,7 @@ class JobSubmitTests(unittest.TestCase):
             message=MSG_DELIVERY_PENDING,
         )
         with mock.patch("web.tasks.task_scheduler.start_job", side_effect=RuntimeError("boom")):
-            with mock.patch("web.tasks.task_scheduler.compensate_failed_enqueue") as comp:
+            with mock.patch("web.tasks.work_item_delivery.compensate_failed_enqueue") as comp:
                 with mock.patch(
                     "web.intake.analysis_task_intake.build_accept_result", return_value=accepted
                 ):

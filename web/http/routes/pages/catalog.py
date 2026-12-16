@@ -1,5 +1,4 @@
-"""HTML page routes."""
-
+"""HTML page routes for overview, modules, dashboard, and history."""
 
 from __future__ import annotations
 
@@ -11,15 +10,19 @@ from flask import (
     abort,
     current_app,
     get_flashed_messages,
-    jsonify,
     render_template,
     request,
     session,
     url_for,
 )
 
+from web.accounts.viewer import current_viewer
 from web.http.auth import csrf_token, login_required
+from web.http.api_contract import JOB_STATUS_LABELS, JOB_STATUSES
 from web.infra.host_status import deploy_directories, host_view
+from web.infra.pg import connection
+from web.intake.modules import group_enabled_modules
+from web.read_models.catalog_queries import SORT_CHOICES, module_usage, owned_sample_names
 from web.read_models.job_list_read import (
     EXPORT_ROW_LIMIT,
     PAGE_SIZES,
@@ -30,69 +33,21 @@ from web.read_models.job_list_read import (
     history_filters,
     history_options,
     history_query,
-    list_jobs_for_viewer,
     overview_for_owner,
 )
-from web.http.api_contract import JOB_STATUS_LABELS, JOB_STATUSES
-from web.read_models.job_serialize import (
-    ASSEMBLERS,
-    parse_positive_int,
-    serialize_job,
-)
+from web.read_models.job_serialize import ASSEMBLERS, parse_positive_int
 from web.read_models.machine_task_read import list_machine_active_jobs
-from web.intake.modules import group_enabled_modules
+from web.read_models.ops_read import overview_ops_panels
 from web.read_models.overview_read import (
     bar_chart,
     daily_submissions,
     pipeline_stations,
     status_distribution,
 )
-from web.read_models.ops_read import overview_ops_panels
 from web.read_models.queue_wait_read import machine_queue_counts
-from web.infra.pg import connection, execute
-from web.accounts.viewer import current_viewer
-
-
-SORT_CHOICES = (
-    ("created", "提交时间"),
-    ("started", "起始时间"),
-    ("completed", "结束时间"),
-    ("runtime", "运行时间"),
-)
 
 
 def register_routes(bp: Blueprint) -> None:
-    def module_usage(owner: str) -> dict:
-        with connection() as db:
-            rows = execute(
-                db,
-                "SELECT module_id, "
-                "COUNT(*) FILTER (WHERE status = 'queued') AS queued, "
-                "COUNT(*) FILTER (WHERE status = 'running') AS running, "
-                "COUNT(*) FILTER (WHERE status = 'cancelling') AS cancelling, "
-                "MAX(created_at) AS last_used_at "
-                "FROM jobs WHERE owner = %s GROUP BY module_id",
-                (owner,),
-            ).fetchall()
-        return {
-            row["module_id"]: {
-                "queued": row["queued"],
-                "running": row["running"],
-                "cancelling": row["cancelling"],
-                "last_used_at": row["last_used_at"],
-            }
-            for row in rows
-        }
-
-    def owned_sample_names(owner: str) -> list[str]:
-        with connection() as db:
-            rows = execute(
-                db,
-                "SELECT name FROM samples WHERE owner = %s ORDER BY name",
-                (owner,),
-            ).fetchall()
-        return [row["name"] for row in rows]
-
     @bp.get("/overview", endpoint="overview")
     @login_required
     def overview():
@@ -140,7 +95,9 @@ def register_routes(bp: Blueprint) -> None:
             username=session["username"],
             csrf_token=csrf_token(),
             modules=modules,
-            categories=group_enabled_modules(modules, module_usage(session["username"])),
+            categories=group_enabled_modules(
+                modules, module_usage(connection, session["username"])
+            ),
         )
 
     @bp.get("/", endpoint="dashboard")
@@ -151,7 +108,7 @@ def register_routes(bp: Blueprint) -> None:
             username=session["username"],
             csrf_token=csrf_token(),
             assemblers=ASSEMBLERS,
-            samples=owned_sample_names(session["username"]),
+            samples=owned_sample_names(connection, session["username"]),
         )
 
     @bp.get("/history", endpoint="job_history")
@@ -247,7 +204,6 @@ def register_routes(bp: Blueprint) -> None:
                 modules=modules,
             )
         except ExportTooLarge:
-            # A plain Response: the app-wide 413 handler is about uploads.
             return Response(
                 "符合条件的任务超过 {} 条，请收窄筛选条件后再导出。".format(EXPORT_ROW_LIMIT),
                 status=413,
@@ -263,4 +219,3 @@ def register_routes(bp: Blueprint) -> None:
                 "Cache-Control": "no-store",
             },
         )
-

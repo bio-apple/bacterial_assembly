@@ -2,25 +2,21 @@
 
 from __future__ import annotations
 
-import json
-import re
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from web.intake.modules import GENOME_ASSEMBLY_MODULE_ID
-from web.accounts.notices import note_job
-from web.infra.pg import execute
-from web.intake.submission_contract import (
-    SAMPLE_PROFILE_FIELDS,
-    kmer_text_valid,
-    sample_id_valid,
+from web.intake.intake_parsers import (
+    AnalysisIntakeError,
+    checksum_or_none,
+    parse_assembler_order,
+    parse_sample_name,
+    parse_spades_options,
 )
+from web.intake.job_catalog import insert_new_job_catalog, insert_rerun_job_catalog
 from web.intake.task_staging import Staging
 from web.intake.task_acceptance import (
-    MSG_ADMISSION_DEFERRED,
-    MSG_DELIVERY_PENDING,
     AnalysisAcceptResult,
     accept_result_for_existing,
     build_accept_result,
@@ -37,222 +33,6 @@ __all__ = [
 ]
 
 
-def checksum_or_none(value) -> str | None:
-    if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
-        return value
-    return None
-
-
-_SAMPLE_PROFILE_COLUMNS = SAMPLE_PROFILE_FIELDS
-
-
-def apply_sample_profile(db: Any, sample_id: str, profile: Mapping | None) -> None:
-    """Fill only the fields present on this submission. Blank values stay as stored."""
-    if not profile:
-        return
-    assignments = ", ".join(
-        "{column} = COALESCE(%s, {column})".format(column=column)
-        for column in _SAMPLE_PROFILE_COLUMNS
-    )
-    execute(
-        db,
-        "UPDATE samples SET {} WHERE id = %s".format(assignments),
-        tuple(profile.get(column) for column in _SAMPLE_PROFILE_COLUMNS) + (sample_id,),
-    )
-
-
-def reuse_or_create_sample(
-    db: Any, owner: str, name: str, profile: Mapping | None = None
-) -> str:
-    existing = execute(
-        db,
-        "SELECT id FROM samples WHERE owner = %s AND name = %s",
-        (owner, name),
-    ).fetchone()
-    if existing:
-        apply_sample_profile(db, existing["id"], profile)
-        return existing["id"]
-    sample_id = str(uuid.uuid4())
-    # A concurrent insert hits UNIQUE (owner, name); DO NOTHING keeps the surrounding
-    # PostgreSQL transaction usable (an IntegrityError would abort it).
-    inserted = execute(
-        db,
-        "INSERT INTO samples (id, owner, name) VALUES (%s, %s, %s) "
-        "ON CONFLICT (owner, name) DO NOTHING",
-        (sample_id, owner, name),
-    )
-    if inserted.rowcount == 1:
-        apply_sample_profile(db, sample_id, profile)
-        return sample_id
-    existing = execute(
-        db,
-        "SELECT id FROM samples WHERE owner = %s AND name = %s",
-        (owner, name),
-    ).fetchone()
-    if existing is None:
-        raise RuntimeError("Could not create or find sample {!r}".format(name))
-    sample_id = existing["id"]
-    apply_sample_profile(db, sample_id, profile)
-    return sample_id
-
-
-def insert_new_job_catalog(
-    db: Any,
-    *,
-    owner: str,
-    sample: str,
-    job_id: str,
-    assembler_list: list[str],
-    threads: int,
-    kmers_text: str | None,
-    spades_careful: bool,
-    input_paths: tuple[Path, Path],
-    output_dir: Path,
-    log_path: Path,
-    original_names: tuple[str, str],
-    original_sha: tuple[str | None, str | None],
-    claimed: Sequence[Mapping] | None,
-    sample_profile: Mapping | None = None,
-    batch_label: str | None = None,
-    platform: str | None = None,
-) -> None:
-    sample_id = reuse_or_create_sample(db, owner, sample, sample_profile)
-    batch_id = str(uuid.uuid4())
-    execute(
-        db,
-        "INSERT INTO sequencing_batches (id, owner, sample_id, r1_filename, "
-        "r2_filename, r1_sha256, r2_sha256, batch_label, platform) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            batch_id,
-            owner,
-            sample_id,
-            original_names[0],
-            original_names[1],
-            original_sha[0],
-            original_sha[1],
-            batch_label,
-            platform,
-        ),
-    )
-    from web.tasks import task_scheduler
-
-    with db.cursor() as cur:
-        task_scheduler.acquire_scheduler_lock(cur)
-    execute(
-        db,
-        "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
-        "sample, spades_kmers, spades_careful, input_r1, input_r2, "
-        "output_dir, log_path, sample_id, sequencing_batch_id, created_at) "
-        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, statement_timestamp())",
-        (
-            job_id,
-            owner,
-            GENOME_ASSEMBLY_MODULE_ID,
-            json.dumps(assembler_list),
-            threads,
-            sample,
-            kmers_text or None,
-            bool(spades_careful),
-            str(input_paths[0]),
-            str(input_paths[1]),
-            str(output_dir),
-            str(log_path),
-            sample_id,
-            batch_id,
-        ),
-    )
-    if claimed:
-        for upload, destination in zip(claimed, input_paths):
-            cursor = execute(
-                db,
-                "UPDATE uploads SET status = 'consumed', assembled_path = %s, "
-                "updated_at = NOW() "
-                "WHERE id = %s AND owner = %s AND status = 'completed'",
-                (str(destination), upload["id"], owner),
-            )
-            if cursor.rowcount != 1:
-                raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
-    note_job(db, owner, sample, job_id, "submitted")
-    from web.tasks.job_plan import attach_job_plan
-    from web.tasks import task_lifecycle
-
-    with db.cursor() as cur:
-        attach_job_plan(cur, job_id, assembler_list)
-        task_lifecycle.record_transition(
-            cur,
-            subject_type="job",
-            subject_id=job_id,
-            job_id=job_id,
-            from_status=None,
-            to_status="queued",
-            actor="user:{}".format(owner),
-            reason="submitted",
-        )
-
-
-def insert_rerun_job_catalog(
-    db: Any,
-    *,
-    owner: str,
-    source_row: Mapping,
-    new_id: str,
-    input_r1: Path,
-    input_r2: Path,
-    output_dir: Path,
-    log_path: Path,
-) -> None:
-    from web.read_models.job_serialize import column_value
-    from web.tasks import task_scheduler
-
-    kept_sample_id = column_value(source_row, "sample_id")
-    kept_batch_id = column_value(source_row, "sequencing_batch_id")
-    with db.cursor() as cur:
-        task_scheduler.acquire_scheduler_lock(cur)
-    execute(
-        db,
-        "INSERT INTO jobs (id, owner, module_id, status, assemblers, threads, "
-        "sample, spades_kmers, spades_careful, input_r1, input_r2, "
-        "output_dir, log_path, rerun_of, sample_id, sequencing_batch_id, created_at) "
-        "VALUES (%s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, statement_timestamp())",
-        (
-            new_id,
-            owner,
-            source_row["module_id"],
-            source_row["assemblers"],
-            source_row["threads"],
-            source_row["sample"],
-            source_row["spades_kmers"],
-            bool(source_row["spades_careful"]),
-            str(input_r1),
-            str(input_r2),
-            str(output_dir),
-            str(log_path),
-            source_row["id"],
-            kept_sample_id,
-            kept_batch_id,
-        ),
-    )
-    assemblers = json.loads(source_row["assemblers"])
-    if not isinstance(assemblers, list) or not all(isinstance(item, str) for item in assemblers):
-        raise ValueError("analysis task has an invalid assembler plan")
-    from web.tasks.job_plan import attach_job_plan
-    from web.tasks import task_lifecycle
-
-    with db.cursor() as cur:
-        attach_job_plan(cur, new_id, assemblers)
-        task_lifecycle.record_transition(
-            cur,
-            subject_type="job",
-            subject_id=new_id,
-            job_id=new_id,
-            from_status=None,
-            to_status="queued",
-            actor="user:{}".format(owner),
-            reason="rerun",
-        )
-
-
 def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
     """Ask the global FIFO scheduler to admit a prepared analysis task.
 
@@ -261,96 +41,14 @@ def enqueue_analysis_task(*, job_id: str) -> AnalysisAcceptResult:
     Outcome fields come from ``task_acceptance.build_accept_result``.
     """
     from web.tasks import task_scheduler
+    from web.tasks.work_item_delivery import compensate_failed_enqueue
 
     try:
         task_scheduler.start_job(job_id)
     except Exception:
         # Leave job recoverable in PostgreSQL; do not mark failed.
-        task_scheduler.compensate_failed_enqueue(job_id)
+        compensate_failed_enqueue(job_id)
     return build_accept_result(job_id)
-
-
-class AnalysisIntakeError(Exception):
-    """Domain failure during 分析任务创建; HTTP adapters map ``code`` / ``status``."""
-
-    def __init__(self, code: str, message: str, status: int = 400):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status = status
-
-
-def parse_assembler_order(
-    selected: Sequence[str],
-    order_raw: str,
-    *,
-    allowed: Sequence[str],
-) -> list[str]:
-    from web.http.messages import parameter_message
-
-    if not selected or any(item not in allowed for item in selected):
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("请至少选择一种组装方法。"),
-        )
-    if len(set(selected)) != len(selected):
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("同一种组装方法不能选择两次。"),
-        )
-    try:
-        assembler_list = json.loads(order_raw or "[]")
-    except json.JSONDecodeError as error:
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("组装方法的顺序不正确。"),
-        ) from error
-    if (
-        not isinstance(assembler_list, list)
-        or any(item not in allowed for item in assembler_list)
-        or any(not isinstance(item, str) for item in assembler_list)
-        or len(assembler_list) != len(selected)
-        or set(assembler_list) != set(selected)
-    ):
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("组装方法的顺序与所选工具不一致。"),
-        )
-    return list(assembler_list)
-
-
-def parse_sample_name(sample: str) -> str:
-    from web.http.messages import parameter_message
-
-    if not sample_id_valid(sample):
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("样本编号包含不支持的字符。"),
-        )
-    return sample
-
-
-def parse_spades_options(
-    assembler_list: Sequence[str],
-    kmers_text: str,
-    careful: bool,
-) -> tuple[str, bool]:
-    from web.http.messages import PARAMETER_KMER, parameter_message
-
-    kmers_text = (kmers_text or "").strip()
-    if kmers_text and "spades" not in assembler_list:
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
-        )
-    if kmers_text and not kmer_text_valid(kmers_text):
-        raise AnalysisIntakeError("parameter_invalid", PARAMETER_KMER)
-    if careful and "spades" not in assembler_list:
-        raise AnalysisIntakeError(
-            "parameter_invalid",
-            parameter_message("使用 SPAdes 参数时必须选择 SPAdes。"),
-        )
-    return kmers_text, bool(careful)
 
 
 def prepare_job_directories(jobs_root: Path, job_id: str) -> dict[str, Path]:

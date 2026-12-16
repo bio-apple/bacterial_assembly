@@ -15,12 +15,6 @@ from web.tasks.task_lifecycle import mark_deliverable_on_cursor
 
 logger = logging.getLogger(__name__)
 
-# Compatibility re-exports (callers / tests may still import from here).
-compensate_failed_enqueue = work_item_delivery.compensate_failed_enqueue
-ensure_active_deliveries = work_item_delivery.ensure_active_deliveries
-pump_delivery_outbox = work_item_delivery.pump
-enqueue_step = work_item_delivery.deliver_step
-
 
 def acquire_scheduler_lock(cur) -> None:
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('analysis-task-fifo', 0))")
@@ -148,17 +142,16 @@ def admit_next_queued_job(*, raise_for_job_id: str | None = None) -> str | None:
             admission="admitted",
             reason="admit",
         )
-    # Pass module-level enqueue_step so tests can patch task_scheduler.enqueue_step.
     work_item_delivery.deliver_admitted_steps(
         steps_to_enqueue,
         raise_for_job_id=raise_for_job_id,
         admitted_job_id=next_job_id,
-        deliver=enqueue_step,
+        deliver=work_item_delivery.deliver_step,
     )
     return next_job_id
 
 
 def release_run_slot(*, raise_for_job_id: str | None = None) -> str | None:
     """Pump/compensate deliveries, then admit the next queued analysis task."""
-    ensure_active_deliveries()
+    work_item_delivery.ensure_active_deliveries()
     return admit_next_queued_job(raise_for_job_id=raise_for_job_id)

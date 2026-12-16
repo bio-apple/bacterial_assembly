@@ -7,11 +7,8 @@ import logging
 from web.accounts.notices import note_job
 from web.infra.pg import connect, connection
 from web.tasks.step_store import resume_reset_interrupted_step
-from web.tasks.task_scheduler import (
-    acquire_scheduler_lock,
-    admit_next_queued_job,
-    ensure_active_deliveries,
-)
+from web.tasks.task_scheduler import acquire_scheduler_lock, admit_next_queued_job
+from web.tasks.work_item_delivery import ensure_active_deliveries
 from web.tasks.work_item_layout import clear_work_item_outputs
 
 logger = logging.getLogger(__name__)

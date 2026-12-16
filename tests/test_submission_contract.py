@@ -30,11 +30,11 @@ class ContractConsumersTests(unittest.TestCase):
         )
 
     def test_intake_writes_the_contract_profile_columns(self):
-        from web.intake import analysis_task_intake
+        from web.intake import sample_catalog
         from web.intake.submission_contract import SAMPLE_PROFILE_FIELDS
 
         self.assertEqual(
-            analysis_task_intake._SAMPLE_PROFILE_COLUMNS, SAMPLE_PROFILE_FIELDS
+            sample_catalog._SAMPLE_PROFILE_COLUMNS, SAMPLE_PROFILE_FIELDS
         )
 
     def test_sample_id_rule_is_shared_by_intake_and_pairing(self):

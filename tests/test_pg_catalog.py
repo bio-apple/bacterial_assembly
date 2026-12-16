@@ -39,7 +39,7 @@ from web.intake.analysis_task_intake import (
 )
 from web.infra.pg import IntegrityError, connection, execute
 from web.read_models.job_serialize import serialize_job
-from web.tasks.task_scheduler import compensate_failed_enqueue
+from web.tasks.work_item_delivery import compensate_failed_enqueue
 from web.migrate_pg import apply_migrations
 
 

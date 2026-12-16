@@ -25,7 +25,10 @@
 
 | 模块 | 作用 |
 | --- | --- |
-| `web/intake/analysis_task_intake.py` | 原子创建任务与目录（对外 create/rerun） |
+| `web/intake/analysis_task_intake.py` | 对外 create/rerun/enqueue 门面 |
+| `web/intake/intake_parsers.py` | 受理参数解析与 `AnalysisIntakeError` |
+| `web/intake/sample_catalog.py` | 样本行复用/创建 |
+| `web/intake/job_catalog.py` | 新任务/重新分析的 PostgreSQL 目录写入 |
 | `web/intake/task_staging.py` | 暂存：任务受理期间的磁盘动作，失败整体回滚 |
 | `web/intake/submission_contract.py` | 提交契约：样本编号、k-mer、样本档案字段；生成 `web/static/submission_contract.js` |
 | `web/intake/task_acceptance.py` | 任务受理出口：`AnalysisAcceptResult` / `build_accept_result`（PG 真源） |
@@ -54,6 +57,7 @@
 | `web/read_models/step_read_model.py` | 步骤读模型：任务页步骤列表；`aggregate_step_progress`；`batch_step_progress` |
 | `web/read_models/job_list_read.py` | 任务列表与 overview 读模型；筛选与 CSV 导出 |
 | `web/read_models/overview_read.py` | 首页只读聚合：近 14 天提交、状态分布、流水线站点 |
+| `web/read_models/catalog_queries.py` | 模块用量、样本名列表、历史排序选项（pages/api 共享） |
 | `web/read_models/queue_wait_read.py` | 队列位次、等待原因、本机排队深度、最近恢复通知 |
 | `web/read_models/ops_read.py` | 运维快照：状态计数、cancelling 列表、最近恢复、拼 metrics |
 | `web/infra/ops_counters.py` | 进程内运维计数（恢复/补偿/租约回收/Docker 停容器失败） |
@@ -64,6 +68,7 @@
 | `web/http/api_contract.py` | JOB/UPLOAD 状态字面量、错误码表、`request_id` / `meta` |
 | `web/http/errors.py` | JSON 错误助手（`fail` + `meta`） |
 | `web/http/auth.py` | 登录、CSRF、`login_required`；`ViewerDirectory.verify` |
+| `web/http/job_commands.py` | 任务创建/取消/删除/重新分析的 HTTP 命令（路由薄封装） |
 | `web/http/bootstrap.py` | 应用装配：存储目录、运行时钩子、迁移/用户/恢复、ProxyFix |
 | `web/http/template_context.py` | 模板上下文：侧栏模块、`is_platform_admin`、状态标签、`active_page` |
 | `web/http/routes/pages/` | HTML 页面路由（endpoint 名保持平） |
