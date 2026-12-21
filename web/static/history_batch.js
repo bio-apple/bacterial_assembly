@@ -27,10 +27,16 @@
 
   const shortId = (id) => String(id).slice(0, 8);
 
+  function callFetch(deps, url, init) {
+    // Native fetch throws Illegal invocation when called as deps.fetchImpl(...).
+    const fetchImpl = deps.fetchImpl;
+    return fetchImpl(url, init);
+  }
+
   async function waitTerminal(jobId, deps, onTick) {
     const terminal = new Set(deps.terminalStatuses);
     for (;;) {
-      const response = await deps.fetchImpl(`/api/jobs/${encodeURIComponent(jobId)}`, {
+      const response = await callFetch(deps, `/api/jobs/${encodeURIComponent(jobId)}`, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });
@@ -44,7 +50,7 @@
   }
 
   function post(deps, id, verb) {
-    return deps.fetchImpl(`/api/jobs/${encodeURIComponent(id)}/${verb}`, {
+    return callFetch(deps, `/api/jobs/${encodeURIComponent(id)}/${verb}`, {
       method: "POST",
       credentials: "same-origin",
       headers: { "X-CSRF-Token": deps.csrf || "", Accept: "application/json" },

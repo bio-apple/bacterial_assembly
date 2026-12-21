@@ -54,6 +54,34 @@ test("run batches cancel without waiting for terminal status", async () => {
   assert.match(calls[0].url, /\/cancel$/);
 });
 
+test("run calls fetch without binding it to the deps object", async () => {
+  const deps = {
+    csrf: "t",
+    sleep: async () => {},
+    terminalStatuses: ["succeeded"],
+    fetchImpl: function fetchImpl(url, init) {
+      if (this === deps) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      if (init && init.method === "POST") {
+        return Promise.resolve({
+          ok: true,
+          status: 202,
+          json: async () => ({ job: { id: "new-job" } }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ job: { status: "succeeded", status_label: "已完成" } }),
+      });
+    },
+  };
+  const result = await HistoryBatch.run("rerun", ["old"], deps);
+  assert.equal(result.succeeded, 1);
+  assert.equal(result.failures.length, 0);
+});
+
 test("run rerun waits for new job terminal state", async () => {
   let polls = 0;
   const fetchImpl = async (url, init) => {
