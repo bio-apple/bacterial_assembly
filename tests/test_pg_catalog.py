@@ -11,6 +11,7 @@ They are skipped unless DATABASE_URL is set. Use a throwaway database:
 Every test uses a unique owner and removes its own rows afterwards.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -804,6 +805,62 @@ class FlaskPostgresTests(PgCatalogBase):
         self.assertEqual(
             self.client.get("/api/uploads/{}".format(uuid.uuid4())).status_code, 404
         )
+
+    def _upload_bytes(self, filename, payload, role="r1"):
+        created = self.client.post(
+            "/api/uploads",
+            json={"filename": filename, "size": len(payload), "role": role},
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        upload_id = created.json["upload"]["id"]
+        chunk = self.client.put(
+            "/api/uploads/{}/chunks/0".format(upload_id),
+            data=payload,
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(chunk.status_code, 200, chunk.data)
+        return upload_id
+
+    def test_complete_upload_accepts_valid_fastq(self):
+        payload = b"@r1\nACGT\n+\nIIII\n"
+        upload_id = self._upload_bytes("reads_R1.fastq", payload)
+        digest = hashlib.sha256(payload).hexdigest()
+        done = self.client.post(
+            "/api/uploads/{}/complete".format(upload_id),
+            json={"sha256": digest},
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertEqual(done.json["upload"]["status"], "completed")
+        self.assertEqual(done.json["upload"]["sha256"], digest)
+
+    def test_complete_upload_rejects_checksum_mismatch(self):
+        payload = b"@r1\nACGT\n+\nIIII\n"
+        upload_id = self._upload_bytes("reads_R1.fastq", payload)
+        done = self.client.post(
+            "/api/uploads/{}/complete".format(upload_id),
+            json={"sha256": "0" * 64},
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(done.status_code, 400, done.data)
+        self.assertEqual(done.json["code"], "checksum_mismatch")
+        status = self.client.get("/api/uploads/{}".format(upload_id))
+        self.assertEqual(status.json["upload"]["status"], "failed")
+
+    def test_complete_upload_rejects_invalid_fastq(self):
+        payload = b"not-a-gzip-stream"
+        upload_id = self._upload_bytes("reads_R1.fastq.gz", payload)
+        digest = hashlib.sha256(payload).hexdigest()
+        done = self.client.post(
+            "/api/uploads/{}/complete".format(upload_id),
+            json={"sha256": digest},
+            headers={"X-CSRF-Token": self.csrf},
+        )
+        self.assertEqual(done.status_code, 400, done.data)
+        self.assertEqual(done.json["code"], "fastq_invalid")
+        status = self.client.get("/api/uploads/{}".format(upload_id))
+        self.assertEqual(status.json["upload"]["status"], "failed")
 
     def test_notices_api_uses_postgres(self):
         self.new_job(sample="noticed")

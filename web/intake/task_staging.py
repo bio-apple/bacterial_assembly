@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Mapping
 from pathlib import Path
+
+from web.infra.storage_paths import contained_path, is_inside
 
 logger = logging.getLogger(__name__)
 
@@ -76,3 +79,19 @@ class Staging:
                 pass
         for tree in self._trees:
             shutil.rmtree(tree, ignore_errors=True)
+
+
+def copy_job_inputs(
+    row: Mapping, input_dir: Path, data_root: Path
+) -> tuple[Path, Path]:
+    copied = []
+    for index, key in enumerate(("input_r1", "input_r2"), start=1):
+        source = contained_path(data_root, row[key])
+        if source.is_symlink() or not source.is_file() or source.stat().st_size <= 0:
+            raise FileNotFoundError(key)
+        destination = input_dir / "R{}{}".format(index, "".join(source.suffixes))
+        if not is_inside(input_dir, destination):
+            raise ValueError("path is outside the data root")
+        shutil.copyfile(source, destination)
+        copied.append(destination)
+    return copied[0], copied[1]

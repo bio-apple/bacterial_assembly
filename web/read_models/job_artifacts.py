@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import json
 import os
-import shutil
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
@@ -373,20 +372,6 @@ def inputs_ready(row) -> bool:
             return False
         seen.append(path)
     return len(seen) == 2
-
-
-def copy_job_inputs(row, input_dir: Path) -> tuple[Path, Path]:
-    copied = []
-    for index, key in enumerate(("input_r1", "input_r2"), start=1):
-        source = contained_path(current_app.config["DATA_ROOT"], row[key])
-        if source.is_symlink() or not source.is_file() or source.stat().st_size <= 0:
-            raise FileNotFoundError(key)
-        destination = input_dir / "R{}{}".format(index, "".join(source.suffixes))
-        if not is_inside(input_dir, destination):
-            raise ValueError("path is outside the data root")
-        shutil.copyfile(source, destination)
-        copied.append(destination)
-    return copied[0], copied[1]
 
 
 def parse_comparison_tsv(path: Path | None) -> list[dict]:

@@ -120,11 +120,6 @@ def register_routes(bp: Blueprint) -> None:
         except UploadSessionError as error:
             return fail(error.code, error.message, error.status)
         except ValueError as error:
-            if str(error) in (
-                "上传已结束，不能再写入分片。",
-                "path is outside the data root",
-            ):
-                raise
             return upload_value_error(error)
         except OSError as error:
             return storage_error(error, "Could not assemble upload")

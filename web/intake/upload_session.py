@@ -36,6 +36,10 @@ class UploadSessionError(Exception):
         self.status = status
 
 
+class UploadSessionFault(Exception):
+    """Complete-path failure that stays an unhandled 500, matching prior behavior."""
+
+
 def create_upload_session(
     *,
     owner: str,
@@ -161,7 +165,7 @@ def complete_upload_session(
     destination = validated_dir / staged.name
     try:
         if not is_inside(validated_root, destination):
-            raise ValueError("path is outside the data root")
+            raise UploadSessionFault("path is outside the data root")
         relocate_file(staged, destination)
     except OSError:
         staged.unlink(missing_ok=True)
@@ -176,8 +180,8 @@ def complete_upload_session(
                 (digest, str(destination), row["id"], owner),
             )
             if cursor.rowcount != 1:
-                raise ValueError("上传已结束，不能再写入分片。")
-    except (DatabaseError, ValueError):
+                raise UploadSessionFault("上传已结束，不能再写入分片。")
+    except (DatabaseError, UploadSessionFault):
         destination.unlink(missing_ok=True)
         raise
     shutil.rmtree(directory / "chunks", ignore_errors=True)

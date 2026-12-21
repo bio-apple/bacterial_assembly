@@ -203,6 +203,7 @@ class RerunAssemblerParseTests(unittest.TestCase):
                 threads=2,
                 jobs_root=Path("/tmp"),
                 temp_root=Path("/tmp"),
+                data_root=Path("/tmp"),
             )
         self.assertEqual(caught.exception.code, "parameter_invalid")
         self.assertEqual(caught.exception.status, 409)
@@ -226,9 +227,52 @@ class RerunAssemblerParseTests(unittest.TestCase):
                 threads=2,
                 jobs_root=Path("/tmp"),
                 temp_root=Path("/tmp"),
+                data_root=Path("/tmp"),
             )
         self.assertEqual(caught.exception.code, "parameter_invalid")
         self.assertEqual(caught.exception.status, 409)
+
+
+class CopyJobInputsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.data_root = self.root / "data"
+        self.input_dir = self.root / "input"
+        self.input_dir.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_copies_existing_reads_into_r1_r2_names(self):
+        from web.intake.task_staging import copy_job_inputs
+
+        source_dir = self.data_root / "jobs" / "src" / "input"
+        source_dir.mkdir(parents=True)
+        r1 = source_dir / "reads_R1.fastq"
+        r2 = source_dir / "reads_R2.fastq"
+        r1.write_text("@r1\nACGT\n+\nIIII\n")
+        r2.write_text("@r2\nTGCA\n+\nIIII\n")
+        copied_r1, copied_r2 = copy_job_inputs(
+            {"input_r1": str(r1), "input_r2": str(r2)},
+            self.input_dir,
+            self.data_root,
+        )
+        self.assertEqual(copied_r1.name, "R1.fastq")
+        self.assertEqual(copied_r2.name, "R2.fastq")
+        self.assertEqual(copied_r1.read_text(), r1.read_text())
+        self.assertEqual(copied_r2.read_text(), r2.read_text())
+
+    def test_missing_source_raises_file_not_found(self):
+        from web.intake.task_staging import copy_job_inputs
+
+        missing = self.data_root / "jobs" / "src" / "input" / "gone.fastq"
+        with self.assertRaises(FileNotFoundError):
+            copy_job_inputs(
+                {"input_r1": str(missing), "input_r2": str(missing)},
+                self.input_dir,
+                self.data_root,
+            )
 
 
 if __name__ == "__main__":

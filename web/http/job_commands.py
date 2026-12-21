@@ -246,6 +246,7 @@ def rerun_job(job_id):
             threads=threads,
             jobs_root=current_app.config["JOBS_ROOT"],
             temp_root=current_app.config["TEMP_ROOT"],
+            data_root=Path(current_app.config["DATA_ROOT"]),
         )
     except AnalysisIntakeError as error:
         return rerun_response(rerun_error(error.code, error.message), error.status)

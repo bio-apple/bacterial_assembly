@@ -290,10 +290,11 @@ def commit_rerun_analysis(
     threads: int,
     jobs_root: Path,
     temp_root: Path,
+    data_root: Path,
 ) -> AnalysisAcceptResult:
     """暂存 a copy of the source inputs, catalog, enqueue a 重新分析."""
     from web.intake.ingest import require_analyzable_reads
-    from web.read_models.job_artifacts import copy_job_inputs
+    from web.intake.task_staging import copy_job_inputs
 
     try:
         assemblers = json.loads(source_row["assemblers"])
@@ -314,7 +315,9 @@ def commit_rerun_analysis(
         staging.make_dirs(
             dirs["input_dir"], dirs["work_dir"], dirs["output_dir"], dirs["logs_dir"]
         )
-        input_r1, input_r2 = copy_job_inputs(source_row, dirs["input_dir"])
+        input_r1, input_r2 = copy_job_inputs(
+            source_row, dirs["input_dir"], data_root
+        )
         pair_log = temp_root / "fastq-checks" / str(uuid.uuid4())
         require_analyzable_reads(input_r1, input_r2, log_dir=pair_log)
         finalize_pair_logs(pair_log, dirs["logs_dir"])
