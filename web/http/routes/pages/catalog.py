@@ -28,6 +28,7 @@ from web.read_models.job_list_read import (
     PAGE_SIZES,
     SORT_COLUMNS,
     ExportTooLarge,
+    HistoryQueryError,
     export_jobs_csv,
     fetch_history_page,
     history_filters,
@@ -120,13 +121,16 @@ def register_routes(bp: Blueprint) -> None:
         viewer = session["username"]
         admin_view = current_viewer().is_admin
         known_modules = {module["id"] for module in current_app.config["ANALYSIS_MODULES"]}
-        filters = history_filters(
-            request.args,
-            known_modules=known_modules,
-            allow_owner_filter=admin_view,
-            connection=connection,
-        )
-        options = history_options(request.args)
+        try:
+            filters = history_filters(
+                request.args,
+                known_modules=known_modules,
+                allow_owner_filter=admin_view,
+                connection=connection,
+            )
+            options = history_options(request.args)
+        except HistoryQueryError as error:
+            abort(400, description=str(error))
         modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
         page_data = fetch_history_page(
             connection,
@@ -186,13 +190,16 @@ def register_routes(bp: Blueprint) -> None:
     def job_history_export():
         viewer = session["username"]
         known_modules = {module["id"] for module in current_app.config["ANALYSIS_MODULES"]}
-        filters = history_filters(
-            request.args,
-            known_modules=known_modules,
-            allow_owner_filter=current_viewer().is_admin,
-            connection=connection,
-        )
-        options = history_options(request.args)
+        try:
+            filters = history_filters(
+                request.args,
+                known_modules=known_modules,
+                allow_owner_filter=current_viewer().is_admin,
+                connection=connection,
+            )
+            options = history_options(request.args)
+        except HistoryQueryError as error:
+            abort(400, description=str(error))
         modules = {module["id"]: module for module in current_app.config["ANALYSIS_MODULES"]}
         try:
             body = export_jobs_csv(

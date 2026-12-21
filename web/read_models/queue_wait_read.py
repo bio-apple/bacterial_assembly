@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any, ContextManager
 
+from web.accounts.notices import latest_resumed_for_job
 from web.infra.pg import execute, json_safe
 from web.read_models.job_serialize import elapsed_seconds, format_duration
 
@@ -121,17 +122,7 @@ def latest_resumed_notice(
     job_id: str,
 ) -> dict[str, Any] | None:
     with connection() as db:
-        row = execute(
-            db,
-            """
-            SELECT id, message, created_at
-            FROM notices
-            WHERE job_id = %s AND kind = 'resumed'
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (job_id,),
-        ).fetchone()
+        row = latest_resumed_for_job(db, job_id)
     if row is None:
         return None
     return {

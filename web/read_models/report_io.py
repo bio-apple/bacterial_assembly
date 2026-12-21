@@ -7,7 +7,7 @@ import os
 import uuid
 from pathlib import Path
 
-from flask import abort, current_app, send_file
+from flask import current_app, send_file
 
 from web.infra.storage_paths import is_inside
 
@@ -46,7 +46,7 @@ def store_report_files(job_id: str, html: str, tsv: str) -> tuple[Path, Path]:
 def send_regular_report(path: Path, download_name: str, mimetype: str):
     root = Path(current_app.config["REPORTS_ROOT"]).resolve()
     if path.is_symlink() or not path.is_file() or not is_inside(root, path):
-        abort(404)
+        raise LookupError("report file not found")
     return send_file(
         path,
         as_attachment=True,

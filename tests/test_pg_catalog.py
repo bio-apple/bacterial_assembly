@@ -32,11 +32,8 @@ from werkzeug.security import generate_password_hash
 
 from web.infra import pg
 from web.tasks import task_cancel as cancel
-from web.intake.analysis_task_intake import (
-    insert_new_job_catalog,
-    insert_rerun_job_catalog,
-    reuse_or_create_sample,
-)
+from web.intake.job_catalog import insert_new_job_catalog, insert_rerun_job_catalog
+from web.intake.sample_catalog import reuse_or_create_sample
 from web.infra.pg import IntegrityError, connection, execute
 from web.read_models.job_serialize import serialize_job
 from web.tasks.work_item_delivery import compensate_failed_enqueue

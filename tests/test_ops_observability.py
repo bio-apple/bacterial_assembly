@@ -113,7 +113,9 @@ class OpsReadTests(unittest.TestCase):
             queries.append(query)
             return db.execute(query, params)
 
-        with mock.patch("web.read_models.ops_read.execute", side_effect=run):
+        with mock.patch("web.read_models.ops_read.execute", side_effect=run), mock.patch(
+            "web.accounts.notices.execute", side_effect=run
+        ):
             jobs = list_cancelling_jobs(_connection([cancelling]))
             notices = list_recent_resumed(_connection([resumed]))
         self.assertEqual(jobs[0]["id"], "j-cancel")
@@ -131,11 +133,13 @@ class OpsReadTests(unittest.TestCase):
             {"queued": 2, "running": 1, "cancelling": 1},
             [{"status": "queued", "n": 2}, {"status": "running", "n": 1}],
             [],
-            [],
         ]
         with mock.patch(
             "web.read_models.ops_read.execute",
             side_effect=lambda db, q, p=None: db.execute(q, p),
+        ), mock.patch(
+            "web.read_models.ops_read.list_recent_resumed_rows",
+            return_value=[],
         ):
             payload = build_ops_metrics(_connection(answers))
         self.assertEqual(payload["process"]["role"], "web")

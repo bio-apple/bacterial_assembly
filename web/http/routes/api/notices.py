@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify, session, url_for
 
+from web.accounts.notices import list_owner_notices, mark_owner_notices_read, unread_count
 from web.http.auth import login_required, require_csrf
-from web.infra.pg import connection, execute
+from web.infra.pg import connection
 
 
 def register_routes(bp: Blueprint) -> None:
@@ -19,17 +20,8 @@ def register_routes(bp: Blueprint) -> None:
     def list_notices():
         owner = session["username"]
         with connection() as db:
-            rows = execute(
-                db,
-                "SELECT id, job_id, kind, message, created_at, read_at FROM notices "
-                "WHERE owner = %s ORDER BY id DESC LIMIT 40",
-                (owner,),
-            ).fetchall()
-            unread = execute(
-                db,
-                "SELECT COUNT(*) AS unread FROM notices WHERE owner = %s AND read_at IS NULL",
-                (owner,),
-            ).fetchone()["unread"]
+            rows = list_owner_notices(db, owner)
+            unread = unread_count(db, owner)
         return jsonify(
             unread=unread,
             notices=[
@@ -51,10 +43,5 @@ def register_routes(bp: Blueprint) -> None:
     def read_notices():
         require_csrf()
         with connection() as db:
-            execute(
-                db,
-                "UPDATE notices SET read_at = NOW() "
-                "WHERE owner = %s AND read_at IS NULL",
-                (session["username"],),
-            )
+            mark_owner_notices_read(db, session["username"])
         return jsonify(ok=True)

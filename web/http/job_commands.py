@@ -76,8 +76,16 @@ def create_job():
             )
         try:
             claimed = (
-                require_completed_upload(r1_session),
-                require_completed_upload(r2_session),
+                require_completed_upload(
+                    r1_session,
+                    owner=session["username"],
+                    validated_root=Path(current_app.config["UPLOAD_VALIDATED"]),
+                ),
+                require_completed_upload(
+                    r2_session,
+                    owner=session["username"],
+                    validated_root=Path(current_app.config["UPLOAD_VALIDATED"]),
+                ),
             )
         except LookupError:
             return fail("not_found", "找不到对应的上传。", 404)

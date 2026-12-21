@@ -6,11 +6,9 @@ import unittest
 from contextlib import contextmanager
 from unittest import mock
 
-from flask import Flask
-from werkzeug.exceptions import HTTPException
-
 from web.read_models.job_list_read import (
     ExportTooLarge,
+    HistoryQueryError,
     _csv_text,
     export_jobs_csv,
     history_options,
@@ -21,9 +19,6 @@ from web.read_models.job_list_read import (
 
 
 class JobListReadTests(unittest.TestCase):
-    def setUp(self):
-        self.app = Flask(__name__)
-
     def test_history_order_by_nulls_last_and_id_tiebreak(self):
         self.assertEqual(
             history_order_by("runtime", "asc"),
@@ -31,16 +26,14 @@ class JobListReadTests(unittest.TestCase):
         )
 
     def test_history_options_rejects_invalid_values(self):
-        with self.app.test_request_context():
-            for args, message in (
-                ({"sort": "nope"}, "没有这个排序列。"),
-                ({"dir": "sideways"}, "排序方向不正确。"),
-                ({"size": "99"}, "每页条数不正确。"),
-            ):
-                with self.assertRaises(HTTPException) as ctx:
-                    history_options(args)
-                self.assertEqual(ctx.exception.code, 400)
-                self.assertIn(message, ctx.exception.description)
+        for args, message in (
+            ({"sort": "nope"}, "没有这个排序列。"),
+            ({"dir": "sideways"}, "排序方向不正确。"),
+            ({"size": "99"}, "每页条数不正确。"),
+        ):
+            with self.assertRaises(HistoryQueryError) as ctx:
+                history_options(args)
+            self.assertIn(message, str(ctx.exception))
 
     def test_history_query_omits_defaults(self):
         filters = {

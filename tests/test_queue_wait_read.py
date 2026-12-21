@@ -59,7 +59,6 @@ class QueueWaitReadTests(unittest.TestCase):
             "created_at": "2026-01-02T00:00:00Z",
         }
         answers = [
-            None,  # resumed notice
             {"ahead": 2},
             None,  # cancelling
             None,  # running
@@ -69,7 +68,10 @@ class QueueWaitReadTests(unittest.TestCase):
         def fake_execute(database, query, params=None):
             return database.execute(query, params)
 
-        with mock.patch("web.read_models.queue_wait_read.execute", side_effect=fake_execute):
+        with mock.patch("web.read_models.queue_wait_read.execute", side_effect=fake_execute), mock.patch(
+            "web.read_models.queue_wait_read.latest_resumed_for_job",
+            return_value=None,
+        ):
             payload = queue_wait_for_job(conn, row)
         self.assertEqual(payload["queue_position"], 3)
         self.assertEqual(payload["ahead_count"], 2)
@@ -79,7 +81,6 @@ class QueueWaitReadTests(unittest.TestCase):
     def test_cancelling_gate_beats_ahead(self):
         row = {"id": "job-a", "status": "queued", "created_at": "2026-01-01T00:00:00Z"}
         answers = [
-            None,  # resumed
             {"ahead": 0},
             {"id": "cancel-1"},
             None,  # running
@@ -88,6 +89,9 @@ class QueueWaitReadTests(unittest.TestCase):
         with mock.patch(
             "web.read_models.queue_wait_read.execute",
             side_effect=lambda db, q, p=None: db.execute(q, p),
+        ), mock.patch(
+            "web.read_models.queue_wait_read.latest_resumed_for_job",
+            return_value=None,
         ):
             payload = queue_wait_for_job(conn, row)
         self.assertEqual(payload["wait_reason"], WAIT_REASON_CANCELLING_GATE)
@@ -95,7 +99,6 @@ class QueueWaitReadTests(unittest.TestCase):
     def test_slot_held_includes_elapsed(self):
         row = {"id": "job-a", "status": "queued", "created_at": "2026-01-01T00:00:00Z"}
         answers = [
-            None,  # resumed
             {"ahead": 0},
             None,  # cancelling
             {
@@ -111,6 +114,9 @@ class QueueWaitReadTests(unittest.TestCase):
         ), mock.patch(
             "web.read_models.queue_wait_read.elapsed_seconds",
             return_value=125,
+        ), mock.patch(
+            "web.read_models.queue_wait_read.latest_resumed_for_job",
+            return_value=None,
         ):
             payload = queue_wait_for_job(conn, row)
         self.assertEqual(payload["wait_reason"], WAIT_REASON_SLOT_HELD)
@@ -119,11 +125,13 @@ class QueueWaitReadTests(unittest.TestCase):
 
     def test_non_queued_has_no_position(self):
         row = {"id": "job-a", "status": "running", "created_at": "2026-01-01T00:00:00Z"}
-        answers = [None]
-        conn, _db = _connection(answers)
+        conn, _db = _connection([])
         with mock.patch(
             "web.read_models.queue_wait_read.execute",
             side_effect=lambda db, q, p=None: db.execute(q, p),
+        ), mock.patch(
+            "web.read_models.queue_wait_read.latest_resumed_for_job",
+            return_value=None,
         ):
             payload = queue_wait_for_job(conn, row)
         self.assertIsNone(payload["queue_position"])

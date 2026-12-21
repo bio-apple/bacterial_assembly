@@ -34,6 +34,15 @@ from web.read_models.reports import report_tsv, selected_assemblers
 from web.infra.pg import connection
 
 
+def _output_file_or_abort(output_dir, name):
+    try:
+        return resolve_output_file(output_dir, name)
+    except ValueError as error:
+        abort(400, description=str(error))
+    except LookupError:
+        abort(404)
+
+
 def register_routes(bp: Blueprint) -> None:
     @bp.get(
         "/api/jobs/<job_id>/assemblies/<assembler>/<scope>/download",
@@ -47,7 +56,7 @@ def register_routes(bp: Blueprint) -> None:
             selected_assemblers(row["assemblers"]) or []
         ):
             abort(404)
-        path = resolve_output_file(row["output_dir"], relative)
+        path = _output_file_or_abort(row["output_dir"], relative)
         sample = secure_filename(row["sample"]) or job_id[:8]
         filename = relative.rsplit("/", 1)[-1]
         return send_file(
@@ -105,11 +114,14 @@ def register_routes(bp: Blueprint) -> None:
         path = html_path if kind == "html" else tsv_path
         suffix = "html" if kind == "html" else "tsv"
         mimetype = "text/html; charset=utf-8" if kind == "html" else "text/plain; charset=utf-8"
-        return send_regular_report(
-            path,
-            download_name="assembly-report-{}.{}".format(row["id"][:8], suffix),
-            mimetype=mimetype,
-        )
+        try:
+            return send_regular_report(
+                path,
+                download_name="assembly-report-{}.{}".format(row["id"][:8], suffix),
+                mimetype=mimetype,
+            )
+        except LookupError:
+            abort(404)
 
     @bp.get("/api/jobs/<job_id>/log", endpoint="job_log")
     @login_required
@@ -166,7 +178,7 @@ def register_routes(bp: Blueprint) -> None:
     @login_required
     def download_job_file(job_id):
         row = owned_job(job_id)
-        path = resolve_output_file(row["output_dir"], request.args.get("name", ""))
+        path = _output_file_or_abort(row["output_dir"], request.args.get("name", ""))
         download_name = secure_filename(path.name) or "result"
         return send_file(
             path,

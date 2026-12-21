@@ -184,5 +184,52 @@ class AcceptanceFailureTests(unittest.TestCase):
         self.assert_rolled_back()
 
 
+class RerunAssemblerParseTests(unittest.TestCase):
+    def test_invalid_assemblers_json_raises_intake_error(self):
+        from web.intake.analysis_task_intake import (
+            AnalysisIntakeError,
+            commit_rerun_analysis,
+        )
+
+        with self.assertRaises(AnalysisIntakeError) as caught:
+            commit_rerun_analysis(
+                connection=lambda: None,
+                source_row={
+                    "assemblers": "not-json",
+                    "module_id": "bacterial-assembly",
+                    "id": "source-job",
+                },
+                owner="alice",
+                threads=2,
+                jobs_root=Path("/tmp"),
+                temp_root=Path("/tmp"),
+            )
+        self.assertEqual(caught.exception.code, "parameter_invalid")
+        self.assertEqual(caught.exception.status, 409)
+        self.assertIn("原来的参数不完整", caught.exception.message)
+
+    def test_non_list_assemblers_json_raises_intake_error(self):
+        from web.intake.analysis_task_intake import (
+            AnalysisIntakeError,
+            commit_rerun_analysis,
+        )
+
+        with self.assertRaises(AnalysisIntakeError) as caught:
+            commit_rerun_analysis(
+                connection=lambda: None,
+                source_row={
+                    "assemblers": '{"spades": true}',
+                    "module_id": "bacterial-assembly",
+                    "id": "source-job",
+                },
+                owner="alice",
+                threads=2,
+                jobs_root=Path("/tmp"),
+                temp_root=Path("/tmp"),
+            )
+        self.assertEqual(caught.exception.code, "parameter_invalid")
+        self.assertEqual(caught.exception.status, 409)
+
+
 if __name__ == "__main__":
     unittest.main()

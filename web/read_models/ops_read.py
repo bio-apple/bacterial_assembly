@@ -6,11 +6,13 @@ import os
 from collections.abc import Callable, Mapping
 from typing import Any, ContextManager
 
+from web.accounts.notices import (
+    DEFAULT_RESUMED_LIMIT,
+    list_recent_resumed as list_recent_resumed_rows,
+)
 from web.infra.ops_counters import process_role, snapshot as counter_snapshot
 from web.infra.pg import execute, json_safe
 from web.read_models.job_serialize import JOB_STATUS_LABELS
-
-DEFAULT_RESUMED_LIMIT = 20
 
 
 def job_status_counts(
@@ -53,21 +55,8 @@ def list_recent_resumed(
     *,
     limit: int = DEFAULT_RESUMED_LIMIT,
 ) -> list[dict[str, Any]]:
-    limit = max(1, min(int(limit), 100))
     with connection() as db:
-        rows = execute(
-            db,
-            """
-            SELECT n.id AS notice_id, n.job_id, n.message, n.created_at,
-                   n.owner AS username, j.sample, j.status AS job_status, j.owner
-            FROM notices n
-            LEFT JOIN jobs j ON j.id = n.job_id
-            WHERE n.kind = 'resumed'
-            ORDER BY n.id DESC
-            LIMIT %s
-            """,
-            (limit,),
-        ).fetchall()
+        rows = list_recent_resumed_rows(db, limit=limit)
     out: list[dict[str, Any]] = []
     for row in rows:
         job_status = row.get("job_status")

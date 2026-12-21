@@ -7,8 +7,6 @@ import uuid
 from collections.abc import Mapping
 from pathlib import Path
 
-from flask import current_app, session
-
 from web.infra.pg import connection, execute
 from web.infra.storage_paths import contained_path
 from web.intake.upload_io import valid_fastq_filename
@@ -19,7 +17,7 @@ def load_owned_upload(upload_id: str, owner: str | None = None) -> Mapping | Non
         canonical = str(uuid.UUID(str(upload_id)))
     except (TypeError, ValueError, AttributeError):
         return None
-    username = owner if owner is not None else session["username"]
+    username = owner if owner is not None else _session_owner()
     with connection() as db:
         return execute(
             db,
@@ -48,7 +46,7 @@ def require_completed_upload(
         raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     root = validated_root
     if root is None:
-        root = current_app.config["UPLOAD_VALIDATED"]
+        root = _validated_root()
     try:
         validated_dir = Path(root) / str(uuid.UUID(str(row["id"])))
         assembled = contained_path(validated_dir, row["assembled_path"] or "")
@@ -57,3 +55,15 @@ def require_completed_upload(
     if not assembled.is_file() or assembled.stat().st_size != row["size"]:
         raise ValueError("上传尚未完成或校验未通过，不能开始分析。")
     return row
+
+
+def _session_owner() -> str:
+    from flask import session
+
+    return session["username"]
+
+
+def _validated_root() -> Path:
+    from flask import current_app
+
+    return Path(current_app.config["UPLOAD_VALIDATED"])

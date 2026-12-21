@@ -10,8 +10,6 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any, ContextManager
 
-from flask import abort
-
 from web.http.api_contract import JOB_STATUS_LABELS, JOB_STATUSES
 from web.read_models.job_serialize import (
     ASSEMBLERS,
@@ -26,15 +24,19 @@ from web.accounts.users_store import list_user_accounts
 from web.read_models.step_read_model import batch_step_progress
 
 
+class HistoryQueryError(ValueError):
+    """Invalid 任务列表 filter or sort; HTTP adapters map this to 400."""
+
+
 def parse_filter_date(value: str | None):
     if value is None or value == "":
         return None
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        abort(400, description="日期范围不正确。")
+        raise HistoryQueryError("日期范围不正确。")
     try:
         return datetime.strptime(value, "%Y-%m-%d").date()
     except ValueError:
-        abort(400, description="日期范围不正确。")
+        raise HistoryQueryError("日期范围不正确。")
 
 
 SORT_COLUMNS = ("created", "started", "completed", "runtime")
@@ -66,17 +68,17 @@ def history_options(args: Mapping[str, str]) -> dict:
     """排序与每页条数；非法值与筛选一致地返回 400，不静默回退默认值。"""
     sort = args.get("sort", "") or DEFAULT_SORT
     if sort not in SORT_COLUMNS:
-        abort(400, description="没有这个排序列。")
+        raise HistoryQueryError("没有这个排序列。")
     direction = args.get("dir", "") or DEFAULT_DIRECTION
     if direction not in SORT_DIRECTIONS:
-        abort(400, description="排序方向不正确。")
+        raise HistoryQueryError("排序方向不正确。")
     raw_size = args.get("size", "") or str(DEFAULT_PAGE_SIZE)
     try:
         size = int(raw_size)
     except ValueError:
         size = 0
     if size not in PAGE_SIZES:
-        abort(400, description="每页条数不正确。")
+        raise HistoryQueryError("每页条数不正确。")
     return {"sort": sort, "dir": direction, "size": size}
 
 
@@ -111,32 +113,32 @@ def history_filters(
 ) -> dict:
     search = (args.get("q", "") or "").strip()
     if "\x00" in search:
-        abort(400, description="搜索内容不正确。")
+        raise HistoryQueryError("搜索内容不正确。")
     assemblers = _multi_values(args, "assembler")
     for name in assemblers:
         if name not in ASSEMBLERS:
-            abort(400, description="没有这个组装方法。")
+            raise HistoryQueryError("没有这个组装方法。")
     assemblers = [name for name in ASSEMBLERS if name in assemblers]
     module_id = args.get("module", "") or ""
     if module_id and module_id not in known_modules:
-        abort(400, description="没有这个分析模块。")
+        raise HistoryQueryError("没有这个分析模块。")
     status = args.get("status", "") or ""
     if status and status not in JOB_STATUSES:
-        abort(400, description="没有这个任务状态。")
+        raise HistoryQueryError("没有这个任务状态。")
     owner_filter = (args.get("owner", "") or "").strip() if allow_owner_filter else ""
     if "\x00" in owner_filter:
-        abort(400, description="所属用户不正确。")
+        raise HistoryQueryError("所属用户不正确。")
     if owner_filter:
         known_owners = {account["username"] for account in list_user_accounts()}
         with connection() as db:
             for row in execute(db, "SELECT DISTINCT owner FROM jobs").fetchall():
                 known_owners.add(row["owner"])
         if owner_filter not in known_owners:
-            abort(400, description="没有这个所属用户。")
+            raise HistoryQueryError("没有这个所属用户。")
     start = parse_filter_date(args.get("start", ""))
     end = parse_filter_date(args.get("end", ""))
     if start and end and start > end:
-        abort(400, description="日期范围不正确。")
+        raise HistoryQueryError("日期范围不正确。")
     return {
         "q": search,
         "assemblers": assemblers,

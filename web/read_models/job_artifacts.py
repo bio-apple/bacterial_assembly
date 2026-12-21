@@ -9,7 +9,7 @@ import shutil
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from flask import abort, current_app
+from flask import current_app
 
 from scripts.assembly_metrics import ABSENT_METRIC, OPTIONAL_METRICS
 from scripts.length_scopes import assembly_relative, length_scope, quast_report_relative
@@ -38,27 +38,27 @@ def output_name_rejected(name: str) -> bool:
 
 def resolve_output_file(output_dir: str, name: str) -> Path:
     if output_name_rejected(name):
-        abort(400, description="不能下载这个路径。")
+        raise ValueError("不能下载这个路径。")
     try:
         root = contained_path(current_app.config["DATA_ROOT"], output_dir)
     except (OSError, ValueError):
-        abort(404)
+        raise LookupError("output file not found")
     if root.is_symlink() or not root.is_dir():
-        abort(404)
+        raise LookupError("output file not found")
     current = root
     for part in PurePosixPath(name).parts:
         current = current / part
         try:
             if current.is_symlink():
-                abort(400, description="不能下载这个路径。")
+                raise ValueError("不能下载这个路径。")
             if not current.exists():
-                abort(404)
+                raise LookupError("output file not found")
         except OSError:
-            abort(404)
+            raise LookupError("output file not found")
     if current.is_symlink() or not is_inside(root, current):
-        abort(400, description="不能下载这个路径。")
+        raise ValueError("不能下载这个路径。")
     if not current.is_file():
-        abort(404)
+        raise LookupError("output file not found")
     return current
 
 
