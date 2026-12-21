@@ -25,7 +25,7 @@
       <dt>最近一次运行</dt>
       <dd>
         {% if module.last_used_at %}
-        <time class="local-time" datetime="{{ module.last_used_at }}" data-timestamp="{{ module.last_used_at }}">{{ module.last_used_at }}</time>
+        <time class="local-time" datetime="{{ module.last_used_at }}" data-timestamp="{{ module.last_used_at }}">{{ module.last_used_at|display_time }}</time>
         {% else %}
         尚未运行
         {% endif %}

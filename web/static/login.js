@@ -1,4 +1,9 @@
 (() => {
+  const username = document.querySelector("#username");
+  if (username && window.matchMedia("(pointer: fine)").matches && window.matchMedia("(min-width: 761px)").matches) {
+    username.focus();
+  }
+
   const password = document.querySelector("#password");
   const toggle = document.querySelector("#toggle-password");
   if (!password || !toggle) return;

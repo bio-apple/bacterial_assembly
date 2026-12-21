@@ -10,6 +10,13 @@ window.createLogViewer = function createLogViewer(log, options) {
   const followToggle = toolbar ? toolbar.querySelector("[data-log-follow]") : null;
   const copyButton = toolbar ? toolbar.querySelector("[data-log-copy]") : null;
   const downloadLink = toolbar ? toolbar.querySelector("[data-log-download]") : null;
+  const statusNode = toolbar ? toolbar.querySelector("[data-log-status]") : null;
+
+  function setLogStatus(text) {
+    if (!statusNode) return;
+    statusNode.hidden = !text;
+    statusNode.textContent = text || "";
+  }
 
   // 下载完整运行日志，与日志面板读取的是同一个文件。没有任务编号时不显示。
   function syncDownloadLink() {
@@ -61,7 +68,7 @@ window.createLogViewer = function createLogViewer(log, options) {
           copyButton.textContent = "复制日志";
         }, 1200);
       } catch (error) {
-        copyButton.textContent = "复制失败";
+        copyButton.textContent = "复制失败。请手动选择日志后复制。";
         setTimeout(() => {
           copyButton.textContent = "复制日志";
         }, 1200);
@@ -73,25 +80,33 @@ window.createLogViewer = function createLogViewer(log, options) {
     syncDownloadLink();
     const jobId = getJobId();
     if (!log || !jobId) return;
-    const response = await fetch(
-      `/api/jobs/${encodeURIComponent(jobId)}/log?offset=${logOffset}`,
-      { credentials: "same-origin" }
-    );
-    if (response.status === 401) {
-      if (onUnauthorized) onUnauthorized();
-      return;
+    try {
+      const response = await fetch(
+        `/api/jobs/${encodeURIComponent(jobId)}/log?offset=${logOffset}`,
+        { credentials: "same-origin" }
+      );
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      if (!response.ok) {
+        setLogStatus("日志没有取到。请稍后重试。");
+        return;
+      }
+      const data = await response.json();
+      setLogStatus("");
+      if (data.offset < logOffset) {
+        log.textContent = "";
+        logOffset = 0;
+      }
+      if (!data.text) return;
+      const follow = stick;
+      log.textContent += data.text;
+      logOffset = data.offset;
+      if (follow) log.scrollTop = log.scrollHeight;
+    } catch (_error) {
+      setLogStatus("日志没有取到。请稍后重试。");
     }
-    if (!response.ok) return;
-    const data = await response.json();
-    if (data.offset < logOffset) {
-      log.textContent = "";
-      logOffset = 0;
-    }
-    if (!data.text) return;
-    const follow = stick;
-    log.textContent += data.text;
-    logOffset = data.offset;
-    if (follow) log.scrollTop = log.scrollHeight;
   }
 
   function reset() {

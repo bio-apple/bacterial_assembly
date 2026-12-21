@@ -107,16 +107,23 @@ class OpsReadTests(unittest.TestCase):
                 "owner": "lab",
             }
         ]
-        with mock.patch(
-            "web.read_models.ops_read.execute",
-            side_effect=lambda db, q, p=None: db.execute(q, p),
-        ):
+        queries = []
+
+        def run(db, query, params=None):
+            queries.append(query)
+            return db.execute(query, params)
+
+        with mock.patch("web.read_models.ops_read.execute", side_effect=run):
             jobs = list_cancelling_jobs(_connection([cancelling]))
             notices = list_recent_resumed(_connection([resumed]))
         self.assertEqual(jobs[0]["id"], "j-cancel")
         self.assertEqual(jobs[0]["status_label"], "取消中")
         self.assertEqual(notices[0]["notice_id"], 9)
+        self.assertEqual(notices[0]["username"], "lab")
         self.assertEqual(notices[0]["job_status_label"], "分析中")
+        resumed_sql = queries[-1]
+        self.assertIn("n.owner AS username", resumed_sql)
+        self.assertNotIn("n.username", resumed_sql)
 
     def test_build_ops_metrics_shape(self):
         bump("recovery_runs")

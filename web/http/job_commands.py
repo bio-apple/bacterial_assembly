@@ -47,7 +47,7 @@ def rerun_response(payload: dict, status_code: int):
     if wants_json:
         return jsonify(payload), status_code
     if status_code >= 400:
-        flash(payload.get("error") or "不能重新分析。")
+        flash(payload.get("error") or "不能重新分析。请确认任务属于当前账号且测序文件仍在。")
     else:
         flash("已重新分析。新任务已排队，原来的结果还在。")
     return redirect(url_for("job_history"))
@@ -223,7 +223,7 @@ def rerun_job(job_id):
 
     if not (current_viewer().can_rerun(row) and inputs_ready(row)):
         return rerun_response(
-            rerun_error("not_found", "原来的测序文件已经不在，不能重新分析。"), 409
+            rerun_error("not_found", "原来的测序文件已经不在，不能重新分析。请重新上传 FASTQ 后提交新任务。"), 409
         )
     try:
         threads = read_runtime_limits()["method_threads"]

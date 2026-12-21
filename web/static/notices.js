@@ -55,10 +55,13 @@
     try {
       const response = await fetch("/api/notices", { credentials: "same-origin" });
       if (response.status === 401) return;
-      if (!response.ok) return;
+      if (!response.ok) {
+        line.textContent = "通知暂时没有取到。请稍后重试。";
+        return;
+      }
       render(await response.json());
     } catch (_error) {
-      line.textContent = "通知暂时没有取到";
+      line.textContent = "通知暂时没有取到。请稍后重试。";
     }
   }
 

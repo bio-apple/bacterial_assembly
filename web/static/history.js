@@ -168,7 +168,7 @@
       if (!response.ok) {
         button.disabled = false;
         const note = button.parentElement.querySelector(".history-delete-error");
-        if (note) note.textContent = payload.error || "任务没有删除。";
+        if (note) note.textContent = payload.error || "任务没有删除。请稍后重试。";
         return;
       }
       window.location.reload();
@@ -188,18 +188,37 @@
 
   const filterForm = document.querySelector("form.history-filters");
   if (filterForm) {
+    const restoreSearch = window.sessionStorage.getItem("history-search-focus");
+    const searchToRestore = filterForm.querySelector("input[name='q']");
+    if (restoreSearch && searchToRestore) {
+      window.sessionStorage.removeItem("history-search-focus");
+      const start = Number(window.sessionStorage.getItem("history-search-start") || searchToRestore.value.length);
+      window.sessionStorage.removeItem("history-search-start");
+      searchToRestore.focus();
+      try {
+        searchToRestore.setSelectionRange(start, start);
+      } catch (_error) {
+        /* some input types do not support selection */
+      }
+    }
     let searchTimer = null;
     let lastSubmitted = new URLSearchParams(new FormData(filterForm)).toString();
+    const searchInput = filterForm.querySelector("input[name='q']");
     const submitFilters = () => {
       const next = new URLSearchParams(new FormData(filterForm)).toString();
       if (next === lastSubmitted) return;
       lastSubmitted = next;
+      if (searchInput) {
+        window.sessionStorage.setItem("history-search-focus", "1");
+        window.sessionStorage.setItem("history-search-start", String(searchInput.selectionStart || 0));
+      }
+      const status = document.querySelector("#history-batch-status");
+      if (status) status.textContent = "正在筛选…";
       filterForm.submit();
     };
     filterForm.querySelectorAll("select, input[type='date'], input[type='checkbox']").forEach((field) => {
       field.addEventListener("change", submitFilters);
     });
-    const searchInput = filterForm.querySelector("input[name='q']");
     if (searchInput) {
       searchInput.addEventListener("input", () => {
         window.clearTimeout(searchTimer);

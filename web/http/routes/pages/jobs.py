@@ -19,12 +19,14 @@ def register_routes(bp: Blueprint) -> None:
         tab = request.args.get("tab", "results")
         if tab not in ("results", "details"):
             tab = "results"
+        length_scope = request.args.get("scope", "")
         page = job_page_model(connection, row)
         return render_template(
             "job.html",
             username=session["username"],
             csrf_token=csrf_token(),
             tab=tab,
+            length_scope=length_scope,
             **page,
         )
 
@@ -44,4 +46,7 @@ def register_routes(bp: Blueprint) -> None:
     @login_required
     def job_report(job_id):
         owned_job(job_id)
+        scope = request.args.get("scope", "")
+        if scope:
+            return redirect(url_for("job_page", job_id=job_id, tab="results", scope=scope))
         return redirect(url_for("job_page", job_id=job_id, tab="results"))

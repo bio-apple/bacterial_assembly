@@ -12,7 +12,7 @@
 
 ### 1. 用系统命令安装依赖（不要写入 `install_host.sh`）
 
-`install_host.sh` **不**执行 `apt`/`dnf`/`yum`。请在目标机上先装好：Python ≥ 3.10、`python3-venv`/`pip`、PostgreSQL、Redis、Docker Engine、curl。装完后启用并启动 PostgreSQL / Redis / Docker（不改防火墙）。
+`install_host.sh` **不**执行 `apt`/`dnf`/`yum`。请在目标机上先装好：Python ≥ 3.10、`python3-venv`/`pip`、PostgreSQL、Redis、Docker Engine、curl。装完后启用并启动 PostgreSQL / Redis / Docker（不改防火墙）。CentOS Linux 8 的软件源、版本缺口与指定项目目录 `/staging/fanyucai/bacterial_assembly` 见 [centos8_install.md](centos8_install.md)。
 
 #### Ubuntu（示例）
 

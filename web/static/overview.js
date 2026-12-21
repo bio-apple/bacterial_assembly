@@ -49,7 +49,15 @@
       window.location.assign("/login");
       return;
     }
-    if (!response.ok) return;
+    if (!response.ok) {
+      for (const instrument of instruments) {
+        for (const meter of instrument.querySelectorAll("[data-meter]")) {
+          const detail = meter.querySelector("[data-detail]");
+          if (detail) detail.textContent = "无法读取。请稍后刷新。";
+        }
+      }
+      return;
+    }
     const data = await response.json();
     if (data.host) paint(data.host);
   }
@@ -74,7 +82,7 @@
         button.textContent = "复制";
       }, 1400);
     } catch (_) {
-      button.textContent = "复制失败";
+      button.textContent = "复制失败。请手动选择路径复制。";
       window.setTimeout(() => {
         button.textContent = "复制";
       }, 1400);

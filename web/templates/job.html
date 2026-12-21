@@ -13,6 +13,7 @@
   <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
   <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
   <script src="{{ url_for('static', filename='local_time.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='length_scope.js') }}" defer></script>
   <script src="{{ url_for('static', filename='job.js') }}" defer></script>
 </head>
 <body class="workbench">
@@ -30,11 +31,12 @@
     </header>
 
     <div class="job-view-tabs" role="tablist" aria-label="任务视图">
-      <button type="button" class="job-view-tab{% if active_tab == 'results' %} is-active{% endif %}" role="tab" id="tab-results" data-job-tab-target="results" aria-selected="{{ 'true' if active_tab == 'results' else 'false' }}" aria-controls="panel-results">分析结果</button>
-      <button type="button" class="job-view-tab{% if active_tab == 'details' %} is-active{% endif %}" role="tab" id="tab-details" data-job-tab-target="details" aria-selected="{{ 'true' if active_tab == 'details' else 'false' }}" aria-controls="panel-details">任务详情</button>
+      <button type="button" class="job-view-tab{% if active_tab == 'results' %} is-active{% endif %}" role="tab" id="tab-results" data-job-tab-target="results" aria-selected="{{ 'true' if active_tab == 'results' else 'false' }}" aria-controls="panel-results"{% if active_tab != 'results' %} tabindex="-1"{% endif %}>分析结果</button>
+      <button type="button" class="job-view-tab{% if active_tab == 'details' %} is-active{% endif %}" role="tab" id="tab-details" data-job-tab-target="details" aria-selected="{{ 'true' if active_tab == 'details' else 'false' }}" aria-controls="panel-details"{% if active_tab != 'details' %} tabindex="-1"{% endif %}>任务详情</button>
     </div>
 
-    <div class="monitor-live" aria-live="polite">
+    <div class="monitor-live">
+      <p id="job-status-live" class="sr-only" aria-live="polite"></p>
       <dl class="monitor-facts">
         <div>
           <dt>任务状态</dt>
@@ -58,7 +60,7 @@
         </div>
         <div>
           <dt>最后更新</dt>
-          <dd><time id="stage-updated" datetime="{{ progress.updated_at or '' }}">{{ progress.updated_at or "—" }}</time></dd>
+          <dd><time id="stage-updated" class="local-time" data-timestamp="{{ progress.updated_at or '' }}" datetime="{{ progress.updated_at or '' }}">{{ progress.updated_at|display_time }}</time></dd>
         </div>
         <div id="queue-position-fact"{% if not job.queue_wait or job.queue_wait.queue_position is none %} hidden{% endif %}>
           <dt>队列位次</dt>
@@ -70,7 +72,7 @@
       <span id="queue-wait-label">{% if job.queue_wait %}{{ job.queue_wait.wait_reason_label or "" }}{% endif %}</span><span id="queue-slot-elapsed-wrap"{% if not job.queue_wait or not job.queue_wait.slot_elapsed_label %} hidden{% endif %}> · 占槽任务已运行 <span id="queue-slot-elapsed">{% if job.queue_wait and job.queue_wait.slot_elapsed_label %}{{ job.queue_wait.slot_elapsed_label }}{% endif %}</span></span>
     </p>
     <p id="job-resumed-note" class="monitor-note"{% if not job.queue_wait or not job.queue_wait.resumed_notice %} hidden{% endif %} role="status">
-      <time id="job-resumed-at" class="local-time" data-timestamp="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}" datetime="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}">{% if job.queue_wait and job.queue_wait.resumed_notice %}{{ job.queue_wait.resumed_notice.created_at }}{% endif %}</time>
+      <time id="job-resumed-at" class="local-time" data-timestamp="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}" datetime="{{ job.queue_wait.resumed_notice.created_at if job.queue_wait and job.queue_wait.resumed_notice else '' }}">{% if job.queue_wait and job.queue_wait.resumed_notice %}{{ job.queue_wait.resumed_notice.created_at|display_time }}{% endif %}</time>
       · <span id="job-resumed-message">{% if job.queue_wait and job.queue_wait.resumed_notice %}{{ job.queue_wait.resumed_notice.message }}{% endif %}</span>
     </p>
     <p id="job-cancelling-note" class="monitor-note state-cancelling"{% if job.status != "cancelling" %} hidden{% endif %} role="status">
@@ -126,8 +128,8 @@
                     </span>
                     {% if step.started_at or step.finished_at %}
                     <span class="stage-step-times">
-                      {% if step.started_at %}开始 {{ step.started_at }}{% endif %}
-                      {% if step.finished_at %} · 结束 {{ step.finished_at }}{% endif %}
+                      {% if step.started_at %}开始 <time class="local-time" data-timestamp="{{ step.started_at }}" datetime="{{ step.started_at }}">{{ step.started_at|display_time }}</time>{% endif %}
+                      {% if step.finished_at %} · 结束 <time class="local-time" data-timestamp="{{ step.finished_at }}" datetime="{{ step.finished_at }}">{{ step.finished_at|display_time }}</time>{% endif %}
                     </span>
                     {% endif %}
                     {% if step.detail %}<small>{{ step.detail }}</small>{% endif %}
@@ -156,11 +158,11 @@
             <table class="compare-table step-sheet">
               <thead>
                 <tr>
-                  <th>分析步骤</th>
-                  <th>状态</th>
-                  <th>开始</th>
-                  <th>结束</th>
-                  <th>耗时</th>
+                  <th scope="col">分析步骤</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">开始</th>
+                  <th scope="col">结束</th>
+                  <th scope="col">耗时</th>
                 </tr>
               </thead>
               <tbody id="step-ledger-body"{% if not work_items %} hidden{% endif %}>
@@ -168,8 +170,8 @@
                 <tr>
                   <th scope="row">{{ step.label }}{% if step.error %}<small>{{ step.error }}</small>{% endif %}{% if step.exit_code is not none %}<span class="checksum">退出码 {{ step.exit_code }}</span>{% endif %}</th>
                   <td><span class="status-pill status-{{ step.status }}">{{ step.status_label }}</span></td>
-                  <td class="mono">{{ step.started_at or "—" }}</td>
-                  <td class="mono">{{ step.completed_at or "—" }}</td>
+                  <td class="mono">{% if step.started_at %}<time class="local-time" data-timestamp="{{ step.started_at }}" datetime="{{ step.started_at }}">{{ step.started_at|display_time }}</time>{% else %}—{% endif %}</td>
+                  <td class="mono">{% if step.completed_at %}<time class="local-time" data-timestamp="{{ step.completed_at }}" datetime="{{ step.completed_at }}">{{ step.completed_at|display_time }}</time>{% else %}—{% endif %}</td>
                   <td class="mono">{{ step.duration_label or "—" }}</td>
                 </tr>
                 {% endfor %}
@@ -209,18 +211,18 @@
           <dl class="record-grid phase-times" id="phase-times"{% if not job.started_at and not job.cancel_requested_at and not job.archived_at %} hidden{% endif %}>
             <div>
               <dt>开始执行</dt>
-              <dd id="phase-started">{{ job.started_at or "尚未开始" }}</dd>
+              <dd id="phase-started">{% if job.started_at %}<time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">{{ job.started_at|display_time }}</time>{% else %}尚未开始{% endif %}</dd>
             </div>
             <div>
               <dt>请求取消</dt>
-              <dd id="phase-cancel">{{ job.cancel_requested_at or "没有" }}</dd>
+              <dd id="phase-cancel">{% if job.cancel_requested_at %}<time class="local-time" data-timestamp="{{ job.cancel_requested_at }}" datetime="{{ job.cancel_requested_at }}">{{ job.cancel_requested_at|display_time }}</time>{% else %}没有{% endif %}</dd>
             </div>
             <div>
               <dt>归档完成</dt>
-              <dd id="phase-archived">{{ job.archived_at or "尚未发布下载" }}</dd>
+              <dd id="phase-archived">{% if job.archived_at %}<time class="local-time" data-timestamp="{{ job.archived_at }}" datetime="{{ job.archived_at }}">{{ job.archived_at|display_time }}</time>{% else %}尚未发布下载{% endif %}</dd>
             </div>
           </dl>
-          <p id="worker-beat" class="report-note"{% if job.status not in ("running", "cancelling") %} hidden{% endif %}>第 {{ job.attempt or 1 }} 次执行{% if job.heartbeat_at %} · 最近心跳 {{ job.heartbeat_at }}{% endif %}{% if job.process_group_id %} · 进程组 {{ job.process_group_id }}{% endif %}</p>
+          <p id="worker-beat" class="report-note"{% if job.status not in ("running", "cancelling") %} hidden{% endif %}>第 {{ job.attempt or 1 }} 次执行{% if job.heartbeat_at %} · 最近心跳 {{ job.heartbeat_at|display_time }}{% endif %}{% if job.process_group_id %} · 进程组 {{ job.process_group_id }}{% endif %}</p>
           <div class="host-usage" id="host-usage"{% if job.status not in ("running", "cancelling") %} hidden{% endif %}>
             <h3>当前主机占用</h3>
             <p id="host-usage-note">此刻这台机器的占用，不是本任务的历史曲线。</p>
@@ -231,7 +233,7 @@
           </div>
         </section>
 
-        <section class="panel monitor-log monitor-log-block" aria-labelledby="log-title" style="padding:18px">
+        <section class="panel monitor-log monitor-log-block" aria-labelledby="log-title">
           <div class="monitor-section-head">
             <h2 id="log-title">运行日志</h2>
             <p>含 fastp / 组装 / QUAST 等工具的屏幕输出。阶段是否在跑，以上方记录为准。</p>

@@ -22,7 +22,7 @@ TOOL_PARTIAL = "软件运行错误。部分方法失败，可下载已有结果�
 RESOURCE_FAILED = "资源不足。无法读取 CPU 或内存，或进程因系统资源被终止。完整记录在任务日志中。"
 RESOURCE_START = "资源不足。无法读取 CPU 或内存，任务没有开始。"
 REPORT_FAILED = "报告生成错误。组装已经完成，比较或 QUAST 报告没有生成。完整记录在任务日志中。"
-INTERNAL = "服务器处理这次请求时出错。管理员可以查看服务器日志。"
+INTERNAL = "这次请求没有完成。请返回首页后重试；若反复出现，请联系管理员。"
 WORKER_INTERRUPTED = "软件运行错误。工作进程在任务运行时停止，请重新提交。完整记录在任务日志中。"
 
 RESOURCE_MARKERS = (

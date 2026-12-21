@@ -37,7 +37,7 @@ CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失�
 
 宿主机部署以**统一配置中心优先**（详见 [docs/host_deployment.md](docs/host_deployment.md)）：
 
-1. 用系统命令安装 Python / PostgreSQL / Redis / Docker（Ubuntu、Oracle Linux 示例见部署文档；**不**由 `install_host.sh` 装包）  
+1. 用系统命令安装 Python / PostgreSQL / Redis / Docker（Ubuntu、Oracle Linux 示例见部署文档；CentOS 8 见 [docs/centos8_install.md](docs/centos8_install.md)；**不**由 `install_host.sh` 装包）  
 2. `./docker/build.sh` 构建生信工具镜像  
 3. 初始化并编辑现场 `/etc/bacterial-assembly/host-deployment.yaml`  
 4. `install_host.sh` 生成 ENV 与 systemd  
@@ -91,6 +91,7 @@ python3 run_pipeline.py \
 | [docs/architecture.md](docs/architecture.md) | 系统架构与调度 |
 | [docs/data_model.md](docs/data_model.md) | 数据存储模型 |
 | [docs/host_deployment.md](docs/host_deployment.md) | 宿主机部署 |
+| [docs/centos8_install.md](docs/centos8_install.md) | CentOS 8 安装（项目目录 `/staging/fanyucai/bacterial_assembly`） |
 | [docs/docker_tools.md](docs/docker_tools.md) | 生信工具镜像 |
 | [docs/web_deployment.md](docs/web_deployment.md) | Web 账号与任务状态 |
 | [docs/developer_guide.md](docs/developer_guide.md) | 开发扩展 |

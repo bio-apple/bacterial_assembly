@@ -116,7 +116,7 @@ def register_auth(app: Flask) -> None:
                 render_template(
                     "login.html",
                     csrf_token=csrf_token(),
-                    error="账号或密码不正确。",
+                    error="账号或密码不正确。请核对后重试，或联系管理员重置密码。",
                 ),
                 401,
             )

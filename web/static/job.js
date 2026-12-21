@@ -53,6 +53,34 @@
     return dateFormatter.format(date);
   }
 
+  function writeTime(node, value, emptyText) {
+    if (!node) return;
+    if (!value) {
+      node.textContent = emptyText;
+      return;
+    }
+    let time = node.matches("time") ? node : node.querySelector("time");
+    if (!time) {
+      time = document.createElement("time");
+      time.className = "local-time";
+      node.replaceChildren(time);
+    }
+    time.dateTime = value;
+    time.dataset.timestamp = value;
+    time.textContent = formatTimestamp(value);
+  }
+
+  function appendTimeBit(parent, prefix, value) {
+    if (parent.childNodes.length) parent.append(" · ");
+    parent.append(prefix);
+    const time = document.createElement("time");
+    time.className = "local-time";
+    time.dateTime = value;
+    time.dataset.timestamp = value;
+    time.textContent = formatTimestamp(value);
+    parent.append(time);
+  }
+
   function appendText(parent, className, text) {
     const node = document.createElement("span");
     node.className = className;
@@ -152,10 +180,8 @@
         if (step.started_at || step.finished_at) {
           const times = document.createElement("span");
           times.className = "stage-step-times";
-          const bits = [];
-          if (step.started_at) bits.push(`开始 ${formatTimestamp(step.started_at)}`);
-          if (step.finished_at) bits.push(`结束 ${formatTimestamp(step.finished_at)}`);
-          times.textContent = bits.join(" · ");
+          if (step.started_at) appendTimeBit(times, "开始 ", step.started_at);
+          if (step.finished_at) appendTimeBit(times, "结束 ", step.finished_at);
           stepItem.append(times);
         }
         if (step.detail) {
@@ -199,9 +225,9 @@
     const beat = document.querySelector("#worker-beat");
     if (phase && started && cancel && archived) {
       phase.hidden = !(job.started_at || job.cancel_requested_at || job.archived_at);
-      started.textContent = job.started_at ? formatTimestamp(job.started_at) : "尚未开始";
-      cancel.textContent = job.cancel_requested_at ? formatTimestamp(job.cancel_requested_at) : "没有";
-      archived.textContent = job.archived_at ? formatTimestamp(job.archived_at) : "尚未发布下载";
+      writeTime(started, job.started_at, "尚未开始");
+      writeTime(cancel, job.cancel_requested_at, "没有");
+      writeTime(archived, job.archived_at, "尚未发布下载");
     }
     if (!beat) return;
     const live = job.status === "running" || job.status === "cancelling";
@@ -223,6 +249,7 @@
       const selected = button.dataset.jobTabTarget === activeTab;
       button.classList.toggle("is-active", selected);
       button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
     });
     if (pushUrl) {
       const url = new URL(window.location.href);
@@ -238,6 +265,11 @@
     noteStatus(job.status);
     status.className = `status-pill status-${job.status}`;
     status.textContent = job.status_label || job.status;
+    const live = document.querySelector("#job-status-live");
+    if (live) {
+      const next = `任务状态 ${job.status_label || job.status}`;
+      if (live.textContent !== next) live.textContent = next;
+    }
     stageLabel.textContent = current.label || (job.status === "queued" ? "等待开始" : "尚未进入阶段");
     stageProgress.textContent =
       current.percent === null || current.percent === undefined ? "未报告" : `${current.percent}%`;
@@ -261,8 +293,7 @@
         if (current.label) stepBarText.append(` · 当前 ${current.label}`);
       }
     }
-    updated.textContent = formatTimestamp(progress.updated_at);
-    updated.dateTime = progress.updated_at || "";
+    writeTime(updated, progress.updated_at, "—");
     if (errorNode) {
       errorNode.hidden = !job.error;
       errorNode.textContent = job.error || "";
@@ -363,10 +394,10 @@
       state.append(pill);
       const started = document.createElement("td");
       started.className = "mono";
-      started.textContent = step.started_at ? formatTimestamp(step.started_at) : "—";
+      writeTime(started, step.started_at, "—");
       const ended = document.createElement("td");
       ended.className = "mono";
-      ended.textContent = step.completed_at ? formatTimestamp(step.completed_at) : "—";
+      writeTime(ended, step.completed_at, "—");
       const duration = document.createElement("td");
       duration.className = "mono";
       duration.textContent = step.duration_label || "—";
@@ -427,17 +458,30 @@
 
   async function refreshJob() {
     const view = activeTab === "details" ? "details" : "results";
-    const response = await fetch(
-      `/api/jobs/${encodeURIComponent(jobId)}?view=${encodeURIComponent(view)}`,
-      { credentials: "same-origin" }
-    );
-    if (response.status === 401) {
-      window.location.assign("/login");
-      return;
+    try {
+      const response = await fetch(
+        `/api/jobs/${encodeURIComponent(jobId)}?view=${encodeURIComponent(view)}`,
+        { credentials: "same-origin" }
+      );
+      if (response.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      if (!response.ok) {
+        if (errorNode) {
+          errorNode.hidden = false;
+          errorNode.textContent = "任务状态没有更新。请刷新页面重试。";
+        }
+        return;
+      }
+      const data = await response.json();
+      if (data.job) render(data.job);
+    } catch (_error) {
+      if (errorNode) {
+        errorNode.hidden = false;
+        errorNode.textContent = "任务状态没有更新。请刷新页面重试。";
+      }
     }
-    if (!response.ok) return;
-    const data = await response.json();
-    if (data.job) render(data.job);
   }
 
   async function refreshLog() {
@@ -506,6 +550,14 @@
 
   document.querySelectorAll("[data-job-tab-target]").forEach((button) => {
     button.addEventListener("click", () => setActiveTab(button.dataset.jobTabTarget));
+  });
+  document.querySelector(".job-view-tabs")?.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const next = activeTab === "results" ? "details" : "results";
+    setActiveTab(next);
+    const selected = document.querySelector(`[data-job-tab-target="${next}"]`);
+    if (selected) selected.focus();
   });
   setActiveTab(activeTab, { pushUrl: false });
 

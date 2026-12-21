@@ -6,8 +6,10 @@
   {% include "_head_meta.html" %}
   <title>{{ report.sample_name }} · 分析报告</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='length_scope.js') }}" defer></script>
 </head>
 <body class="workbench">
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
   <main id="main-content" class="dashboard monitor-page">
     <h1>{{ report.sample_name }}</h1>
     <p class="monitor-sample">{{ report.status_label }} · HTML 报告。PDF 未提供。</p>

@@ -184,7 +184,7 @@
               <td>{{ job.sample or "—" }}</td>
               <td>
                 {% if job.updated_at %}
-                <time class="local-time" data-timestamp="{{ job.updated_at }}" datetime="{{ job.updated_at }}">{{ job.updated_at }}</time>
+                <time class="local-time" data-timestamp="{{ job.updated_at }}" datetime="{{ job.updated_at }}">{{ job.updated_at|display_time }}</time>
                 {% else %}—{% endif %}
               </td>
               <td>{{ job.error or "取消未完成，槽位仍占用。" }}</td>
@@ -214,7 +214,7 @@
             <tr>
               <td>
                 {% if item.created_at %}
-                <time class="local-time" data-timestamp="{{ item.created_at }}" datetime="{{ item.created_at }}">{{ item.created_at }}</time>
+                <time class="local-time" data-timestamp="{{ item.created_at }}" datetime="{{ item.created_at }}">{{ item.created_at|display_time }}</time>
                 {% else %}—{% endif %}
               </td>
               <td>
@@ -262,10 +262,10 @@
               <td>{{ job.label }}</td>
               <td>{{ job.username }}</td>
               <td>{{ status_pill(job.status) }}</td>
-              <td><time class="local-time" data-timestamp="{{ job.queued_at }}" datetime="{{ job.queued_at }}">{{ job.queued_at }}</time></td>
+              <td><time class="local-time" data-timestamp="{{ job.queued_at }}" datetime="{{ job.queued_at }}">{{ job.queued_at|display_time }}</time></td>
               <td>
                 {% if job.started_at %}
-                <time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">{{ job.started_at }}</time>
+                <time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">{{ job.started_at|display_time }}</time>
                 {% else %}
                 —
                 {% endif %}
@@ -314,7 +314,7 @@
               <td><strong>{{ job.sample }}</strong></td>
               <td>{{ job.assemblers | join(" / ") }}</td>
               <td>{{ status_pill(job.status) }}</td>
-              <td><time class="local-time" data-timestamp="{{ job.created_at }}" datetime="{{ job.created_at }}">{{ job.created_at }}</time></td>
+              <td><time class="local-time" data-timestamp="{{ job.created_at }}" datetime="{{ job.created_at }}">{{ job.created_at|display_time }}</time></td>
               <td><a href="{{ url_for('job_page', job_id=job.id) }}">查看详情</a></td>
             </tr>
             {% endfor %}

@@ -59,7 +59,7 @@ def list_recent_resumed(
             db,
             """
             SELECT n.id AS notice_id, n.job_id, n.message, n.created_at,
-                   n.username, j.sample, j.status AS job_status, j.owner
+                   n.owner AS username, j.sample, j.status AS job_status, j.owner
             FROM notices n
             LEFT JOIN jobs j ON j.id = n.job_id
             WHERE n.kind = 'resumed'

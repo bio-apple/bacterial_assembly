@@ -6,7 +6,7 @@
   <a class="brand sidebar-brand" href="{{ url_for('overview') }}" aria-label="微生物 NGS 数据分析系统首页">
     <span class="brand-icon" aria-hidden="true">MN<i></i></span>
     <span class="sidebar-brand-copy">
-      <span>MICROBIAL <b>NGS</b></span>
+      <span translate="no">MICROBIAL <b>NGS</b></span>
       <small>微生物 NGS 数据分析系统</small>
     </span>
   </a>
@@ -67,7 +67,7 @@
   </nav>
   <p class="sidebar-foot"><span>当前</span>{{ lane_label }}</p>
 </aside>
-<div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+<button type="button" class="sidebar-backdrop" id="sidebar-backdrop" aria-label="关闭菜单" hidden></button>
 <header class="topbar">
   <div class="topbar-right">
     <div class="notice-slip" data-notice-root>
@@ -75,7 +75,7 @@
         <span class="notice-slip-kicker">实验室通知</span>
         <span class="notice-slip-line" data-notice-line aria-live="polite">暂无任务动态</span>
         <span class="notice-slip-count" data-notice-count aria-live="polite" hidden></span>
-        <i class="notice-dot" data-notice-dot hidden></i>
+        <i class="notice-dot" data-notice-dot hidden aria-hidden="true"></i>
       </button>
       <div id="lab-notice-sheet" class="notice-sheet" role="region" aria-label="通知列表" tabindex="-1" hidden>
         <ol data-notice-items></ol>

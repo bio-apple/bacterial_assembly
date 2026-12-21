@@ -5,17 +5,17 @@
       <small>可拖放，或按 Enter / 空格打开文件选择器。接受 .fastq / .fq 及 .gz。系统按文件名推断 R1/R2 配对。</small>
     </span>
     <span class="file-pick" aria-hidden="true">选择文件</span>
-    <input id="batch-files" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" multiple aria-describedby="batch-upload-hint">
+    <input id="batch-files" name="fastq_files" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz,.gz,application/gzip,application/x-gzip" multiple aria-describedby="batch-upload-hint">
   </label>
   <p id="batch-upload-hint" class="transfer-ready">核对表可编辑样本编号；未能推断成对或文件名歧义的文件不会进入提交。上传进度与校验状态会显示在表格中。</p>
   <div class="pair-table-wrap">
     <table class="pair-table" id="pair-table" hidden>
       <thead>
         <tr>
-          <th>样本编号 (*)</th>
-          <th>R1</th>
-          <th>R2</th>
-          <th>状态</th>
+          <th scope="col">样本编号 (*)</th>
+          <th scope="col">R1</th>
+          <th scope="col">R2</th>
+          <th scope="col">状态</th>
         </tr>
       </thead>
       <tbody id="pair-table-body"></tbody>

@@ -226,6 +226,9 @@ class MachineOverviewTemplateTests(unittest.TestCase):
             "device_info", "admin_accounts", "change_password", "logout",
         ):
             app.add_url_rule("/{}".format(endpoint), endpoint=endpoint, view_func=lambda: "")
+        from web.http.template_context import display_time
+
+        app.jinja_env.filters["display_time"] = display_time
 
         with app.test_request_context("/overview"):
             from flask import render_template

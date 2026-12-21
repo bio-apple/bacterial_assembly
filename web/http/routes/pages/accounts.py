@@ -82,12 +82,12 @@ def register_routes(bp: Blueprint) -> None:
         must_change = current_viewer().must_change_password
         if not must_change and not verify_credentials(username, old_password):
             body, status = _change_password_page(
-                error="当前密码不正确。", status=400
+                error="当前密码不正确。请重新输入。", status=400
             )
             return body, status
         if new_password != confirm:
             body, status = _change_password_page(
-                error="两次输入的新密码不一致。", status=400
+                error="两次输入的新密码不一致。请重新输入确认密码。", status=400
             )
             return body, status
         try:

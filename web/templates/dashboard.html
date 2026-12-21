@@ -78,16 +78,16 @@
         <p class="form-message">（*）为必填</p>
 
         <div class="wizard-tabs" role="tablist" aria-label="提交流程">
-          <button type="button" class="wizard-tab is-active" data-wizard-tab="1" role="tab" aria-selected="true">
+          <button type="button" class="wizard-tab is-active" id="wizard-tab-1" data-wizard-tab="1" role="tab" aria-selected="true" aria-controls="wizard-panel-1">
             <b>01</b><span><strong>上传 FASTQ</strong><small>配对推断</small></span>
           </button>
-          <button type="button" class="wizard-tab" data-wizard-tab="2" role="tab" aria-selected="false">
+          <button type="button" class="wizard-tab" id="wizard-tab-2" data-wizard-tab="2" role="tab" aria-selected="false" aria-controls="wizard-panel-2" tabindex="-1">
             <b>02</b><span><strong>样本信息</strong><small>默认与覆盖</small></span>
           </button>
-          <button type="button" class="wizard-tab" data-wizard-tab="3" role="tab" aria-selected="false">
+          <button type="button" class="wizard-tab" id="wizard-tab-3" data-wizard-tab="3" role="tab" aria-selected="false" aria-controls="wizard-panel-3" tabindex="-1">
             <b>03</b><span><strong>组装配置</strong><small>组装方法</small></span>
           </button>
-          <button type="button" class="wizard-tab" data-wizard-tab="4" role="tab" aria-selected="false">
+          <button type="button" class="wizard-tab" id="wizard-tab-4" data-wizard-tab="4" role="tab" aria-selected="false" aria-controls="wizard-panel-4" tabindex="-1">
             <b>04</b><span><strong>审查提交</strong><small>确认后排队</small></span>
           </button>
         </div>
@@ -96,15 +96,15 @@
           <input type="hidden" name="assembler_order" id="assembler-order" value="[]">
           <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
 
-          <div class="wizard-panel" data-wizard-panel="1" role="tabpanel">
+          <div class="wizard-panel" id="wizard-panel-1" data-wizard-panel="1" role="tabpanel" aria-labelledby="wizard-tab-1">
             {% include "components/file_uploader.html" %}
             <div class="wizard-nav">
               <span></span>
-              <button type="button" class="button button-primary" data-wizard-next>下一步 →</button>
+              <button type="button" class="button button-primary" data-wizard-next>下一步 <span aria-hidden="true">→</span></button>
             </div>
           </div>
 
-          <div class="wizard-panel" data-wizard-panel="2" role="tabpanel" hidden>
+          <div class="wizard-panel" id="wizard-panel-2" data-wizard-panel="2" role="tabpanel" aria-labelledby="wizard-tab-2" hidden>
             <p class="resource-policy">样本编号在上一步核对表中按行填写。上方为本批默认；下方可按行覆盖按样本字段。行内空白表示继承本批默认，不表示清空。测序批次与测序平台仅本批共享。已受理行不可再改。</p>
             <h3 class="sample-section-title">本批默认</h3>
             <div class="sample-fields" id="batch-defaults">
@@ -113,7 +113,7 @@
               <label class="field"><span>菌株编号</span><input name="strain_code" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>样本类型</span><input name="sample_type" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>送检单位</span><input name="submitter" maxlength="200" autocomplete="off"></label>
-              <label class="field"><span>采样日期</span><input name="collected_on" type="date"></label>
+              <label class="field"><span>采样日期</span><input name="collected_on" type="date" autocomplete="off"></label>
               <label class="field"><span>测序批次</span><input name="batch_label" maxlength="200" autocomplete="off"></label>
               <label class="field"><span>测序平台</span><input name="platform" maxlength="200" autocomplete="off"></label>
               <label class="field field-wide"><span>备注</span><input name="notes" maxlength="500" autocomplete="off"></label>
@@ -139,12 +139,12 @@
             </div>
             <p class="resource-policy">所有账号共享全局队列：一次只运行一个完整分析任务，按提交顺序依次执行。默认一个组装 Worker，同一任务的方法按选择顺序逐个运行；单个方法失败不阻止其余方法。测序平台只作记录，分析仍只接受 Illumina 双端 FASTQ。</p>
             <div class="wizard-nav">
-              <button type="button" class="button" data-wizard-prev>← 上一步</button>
-              <button type="button" class="button button-primary" data-wizard-next>下一步 →</button>
+              <button type="button" class="button" data-wizard-prev><span aria-hidden="true">←</span> 上一步</button>
+              <button type="button" class="button button-primary" data-wizard-next>下一步 <span aria-hidden="true">→</span></button>
             </div>
           </div>
 
-          <div class="wizard-panel" data-wizard-panel="3" role="tabpanel" hidden>
+          <div class="wizard-panel" id="wizard-panel-3" data-wizard-panel="3" role="tabpanel" aria-labelledby="wizard-tab-3" hidden>
             <fieldset class="assembler-select">
               <legend>组装方法 (*) <small>至少选择一种 · 用上移/下移调整执行顺序</small></legend>
               <div class="assembler-card-list" id="assembler-card-list">
@@ -156,9 +156,10 @@
                 } %}
                 {% for assembler in assemblers %}
                 <div class="assembler-card" data-assembler-card="{{ assembler }}">
-                  <label class="assembler-option" style="border:0;padding:0;background:transparent;box-shadow:none">
+                  <label class="assembler-option">
                     <input type="checkbox" name="assembler" value="{{ assembler }}">
-                    <span class="check-box"></span>
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span class="sr-only">选择 {{ assembler }}</span>
                   </label>
                   <div>
                     <strong>{{ assembler }}</strong>
@@ -181,12 +182,12 @@
               <label class="toggle-option"><input name="spades_careful" type="checkbox"><span>SPAdes careful 模式</span></label>
             </div>
             <div class="wizard-nav">
-              <button type="button" class="button" data-wizard-prev>← 上一步</button>
-              <button type="button" class="button button-primary" data-wizard-next>下一步 →</button>
+              <button type="button" class="button" data-wizard-prev><span aria-hidden="true">←</span> 上一步</button>
+              <button type="button" class="button button-primary" data-wizard-next>下一步 <span aria-hidden="true">→</span></button>
             </div>
           </div>
 
-          <div class="wizard-panel" data-wizard-panel="4" role="tabpanel" hidden>
+          <div class="wizard-panel" id="wizard-panel-4" data-wizard-panel="4" role="tabpanel" aria-labelledby="wizard-tab-4" hidden>
             <ul class="review-list" id="review-summary" aria-live="polite">
               <li><strong>样本行</strong><span data-review="samples">—</span></li>
               <li><strong>组装方法</strong><span data-review="assemblers">—</span></li>
@@ -195,10 +196,10 @@
             <div id="batch-result" class="batch-result" hidden></div>
             <div class="form-footer">
               <p>按核对表行序受理 · 一次只跑一个分析任务 · 结果仅当前账号可见</p>
-              <button class="button button-primary" id="start-button" type="submit" disabled>运行组装 <span>→</span></button>
+              <button class="button button-primary" id="start-button" type="submit">运行组装 <span aria-hidden="true">→</span></button>
             </div>
             <div class="wizard-nav">
-              <button type="button" class="button" data-wizard-prev>← 上一步</button>
+              <button type="button" class="button" data-wizard-prev><span aria-hidden="true">←</span> 上一步</button>
               <span></span>
             </div>
           </div>
@@ -219,9 +220,9 @@
             <span class="status-pill status-idle" id="detail-status">等待选择</span>
           </div>
           <div id="detail-summary" class="detail-summary">选择一个任务查看进度与日志。</div>
-          <a id="monitor-link" class="job-monitor-link" hidden>查看进度</a>
+          <a id="monitor-link" class="job-monitor-link" href="/history" hidden>查看进度</a>
           {% include "components/log_viewer.html" %}
-          <a id="download-link" class="button button-download" hidden>下载分析结果 <span>↓</span></a>
+          <a id="download-link" class="button button-download" href="/history" hidden>下载分析结果 <span aria-hidden="true">↓</span></a>
         </section>
       </aside>
     </div>

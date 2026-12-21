@@ -17,7 +17,7 @@
         {% if row.before.text %}
         <strong>{{ row.before.text }}</strong>
         {% if row.before.raw %}<span class="checksum">记录值 {{ row.before.raw }}</span>{% endif %}
-        {% if row.before_width is not none %}<span class="qc-track"><span class="qc-fill" style="width: {{ row.before_width }}%"></span></span>{% endif %}
+        {% if row.before_width is not none %}<progress class="qc-track" max="100" value="{{ row.before_width }}" aria-label="{{ row.label }}过滤前"></progress>{% endif %}
         {% else %}
         <strong class="qc-missing">暂无数据</strong>
         {% endif %}
@@ -26,7 +26,7 @@
         {% if row.after.text %}
         <strong>{{ row.after.text }}</strong>
         {% if row.after.raw %}<span class="checksum">记录值 {{ row.after.raw }}</span>{% endif %}
-        {% if row.after_width is not none %}<span class="qc-track"><span class="qc-fill is-after" style="width: {{ row.after_width }}%"></span></span>{% endif %}
+        {% if row.after_width is not none %}<progress class="qc-track is-after" max="100" value="{{ row.after_width }}" aria-label="{{ row.label }}过滤后"></progress>{% endif %}
         {% else %}
         <strong class="qc-missing">暂无数据</strong>
         {% endif %}

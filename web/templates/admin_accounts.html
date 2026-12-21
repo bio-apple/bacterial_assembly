@@ -76,10 +76,10 @@
             {{ role_labels.get(row.role, row.role) }}
           </div>
           <div class="history-cell" data-label="开通时间">
-            <time class="local-time" data-timestamp="{{ row.created_at }}" datetime="{{ row.created_at }}">{{ row.created_at }}</time>
+            <time class="local-time" data-timestamp="{{ row.created_at }}" datetime="{{ row.created_at }}">{{ row.created_at|display_time }}</time>
           </div>
           <div class="history-cell" data-label="最近更新">
-            <time class="local-time" data-timestamp="{{ row.updated_at }}" datetime="{{ row.updated_at }}">{{ row.updated_at }}</time>
+            <time class="local-time" data-timestamp="{{ row.updated_at }}" datetime="{{ row.updated_at }}">{{ row.updated_at|display_time }}</time>
           </div>
           <div class="history-cell" data-label="状态">
             {% if row.disabled %}
@@ -94,11 +94,11 @@
               <input type="hidden" name="username" value="{{ row.username }}">
               <label class="admin-reset-label">
                 <span class="sr-only">为 {{ row.username }} 设置新密码 (*)</span>
-                <input name="password" type="password" placeholder="新密码 (*)" autocomplete="new-password" minlength="{{ min_length }}" required>
+                <input name="password" type="password" placeholder="输入新密码…" autocomplete="new-password" minlength="{{ min_length }}" required>
               </label>
               <button class="button button-ghost" type="submit">重置密码</button>
             </form>
-            <form class="admin-inline-form" method="post" action="{{ url_for('admin_set_disabled') }}">
+            <form class="admin-inline-form" method="post" action="{{ url_for('admin_set_disabled') }}" data-confirm-action="{% if row.disabled %}启用账号{% else %}禁用账号{% endif %}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="username" value="{{ row.username }}">
               <input type="hidden" name="disabled" value="{% if row.disabled %}0{% else %}1{% endif %}">
@@ -109,7 +109,7 @@
               {% endif %}
             </form>
             {% if row.username != platform_admin and row.username != username %}
-            <form class="admin-inline-form" method="post" action="{{ url_for('admin_delete_account') }}" onsubmit="return confirm('删除这个账号及其样本、任务和文件？此操作不能恢复。');">
+            <form class="admin-inline-form" method="post" action="{{ url_for('admin_delete_account') }}" data-confirm-action="删除账号">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="username" value="{{ row.username }}">
               <button class="button button-ghost" type="submit">删除账号</button>
@@ -120,11 +120,17 @@
         {% endfor %}
       </div>
       {% else %}
-      <p class="history-empty">尚无账号记录。</p>
+      <div class="history-empty">
+        <h2>尚无账号记录</h2>
+        <p>开通预配置账号后，角色、状态和操作会显示在这里。</p>
+      </div>
       {% endif %}
     </section>
     {% endif %}
   </main>
+  {% include "components/confirm_dialog.html" %}
+  <script src="{{ url_for('static', filename='confirm_dialog.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='admin_accounts.js') }}" defer></script>
   <script src="{{ url_for('static', filename='job_status.js') }}" defer></script>
   <script src="{{ url_for('static', filename='duration.js') }}" defer></script>
   <script src="{{ url_for('static', filename='history.js') }}" defer></script>

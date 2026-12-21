@@ -89,14 +89,21 @@
     batchRows.sortBySampleId(pairRows);
   }
 
+  const OVERRIDE_FIELD_LABELS = {
+    display_name: "样本名称",
+    species_name: "菌种名称",
+    strain_code: "菌株编号",
+    sample_type: "样本类型",
+    submitter: "送检单位",
+    collected_on: "采样日期",
+    notes: "备注",
+  };
+
   function updateReady() {
-    const ready = validPairs().length > 0 && assemblerOrder.length > 0;
-    const pending = submittablePairs().length;
-    start.disabled = submitting || !ready || pending === 0;
-    if (!ready) {
-      start.title = validPairs().length ? needAssemblerMessage : needPairsMessage;
-    } else if (pending === 0) {
-      start.title = "本批行均已受理；失败行可直接重试提交（不更换幂等键）。";
+    start.disabled = submitting;
+    start.setAttribute("aria-busy", submitting ? "true" : "false");
+    if (submitting) {
+      start.title = "正在提交…";
     } else {
       start.title = "";
     }
@@ -148,6 +155,10 @@
         input.value = overrides[name] || "";
         input.disabled = locked;
         input.title = locked ? "已受理行不可修改" : "留空则继承本批默认";
+        input.setAttribute(
+          "aria-label",
+          `${row.sampleId || "未编号样本"} 的${OVERRIDE_FIELD_LABELS[name] || name}`
+        );
         input.addEventListener("input", () => {
           overrides[name] = input.value;
         });
@@ -172,9 +183,12 @@
       input.value = row.sampleId;
       input.autocomplete = "off";
       input.spellcheck = false;
+      input.setAttribute("aria-label", `第 ${index + 1} 行样本编号`);
       input.addEventListener("input", () => {
         row.sampleId = input.value.trim();
-        input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
+        const valid = pairing.sampleIdValid(row.sampleId);
+        input.classList.toggle("is-invalid", !valid);
+        input.setAttribute("aria-invalid", valid ? "false" : "true");
         updateReady();
         updateReviewSummary();
         renderOverrideTable();
@@ -186,7 +200,9 @@
         updateReviewSummary();
       });
       input.disabled = Boolean(row.jobId);
-      input.classList.toggle("is-invalid", !pairing.sampleIdValid(row.sampleId));
+      const sampleValid = pairing.sampleIdValid(row.sampleId);
+      input.classList.toggle("is-invalid", !sampleValid);
+      input.setAttribute("aria-invalid", sampleValid ? "false" : "true");
       sampleCell.append(input);
       const r1 = document.createElement("td");
       r1.textContent = `${row.r1Name} · ${formatBytes(row.r1File.size)}`;
@@ -222,7 +238,7 @@
     const files = [...fileList].filter((file) => pairing.isFastqFilename(file.name) && file.size > 0);
     if (![...fileList].length) return;
     if (!files.length) {
-      showMessage("只接受 .fastq、.fq、.fastq.gz 或 .fq.gz。");
+      showMessage("只接受 .fastq、.fq、.fastq.gz 或 .fq.gz。请改选双端 FASTQ 后再上传。");
       return;
     }
     const byName = new Map();
@@ -232,7 +248,7 @@
     try {
       inferred = await pairing.inferPairs([...byName.keys()], postJson);
     } catch (error) {
-      showMessage(error.message || "配对推断失败。");
+      showMessage(error.message || "配对推断失败。请检查文件名后重新上传。");
       return;
     }
     const nextRows = inferred.pairs.map((pair, index) => ({
@@ -359,7 +375,14 @@
       window.location.assign("/login");
       return;
     }
-    if (!response.ok) return;
+    if (!response.ok) {
+      list.replaceChildren();
+      const failed = document.createElement("p");
+      failed.className = "empty-state";
+      failed.textContent = "任务列表没有取到。请刷新页面重试。";
+      list.append(failed);
+      return;
+    }
     const data = await response.json().catch(() => ({}));
     renderJobs(data.jobs || []);
     if (selected && jobsById.has(selected)) renderDetail(jobsById.get(selected));
@@ -404,8 +427,15 @@
     refreshLog();
   }
 
+  function wizardHasUnsavedWork() {
+    if (submitting) return true;
+    if (pairRows.some((row) => !row.jobId)) return true;
+    const defaults = readBatchDefaults();
+    return Object.values(defaults).some((value) => String(value || "").trim());
+  }
+
   window.addEventListener("beforeunload", (event) => {
-    if (!submitting) return;
+    if (!wizardHasUnsavedWork()) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -528,28 +558,38 @@
     const rows = submittablePairs();
     if (!validPairs().length) {
       showMessage(needPairsMessage);
+      showWizardStep(1);
+      batchInput.focus();
       return;
     }
     if (!rows.length) {
-      showMessage("没有待受理的行（已受理行不会重复提交）。", false);
+      showMessage("没有待受理的行（已受理行不会重复提交）。请核对表格中的失败行后重试。", false);
       renderBatchResult();
       return;
     }
     if (!assemblerOrder.length) {
       showMessage(needAssemblerMessage);
+      showWizardStep(3);
+      const firstAssembler = form.querySelector('input[name="assembler"]');
+      if (firstAssembler) firstAssembler.focus();
       return;
     }
     if (assemblerOrder.includes("spades")) {
       const kmers = form.spades_kmers.value.trim();
       if (kmers && !window.SubmissionContract.kmerTextValid(kmers)) {
         showMessage(kmerMessage);
+        showWizardStep(3);
+        form.spades_kmers.setAttribute("aria-invalid", "true");
+        form.spades_kmers.focus();
         return;
       }
+      form.spades_kmers.removeAttribute("aria-invalid");
     }
 
     submitting = true;
     client.cancelUploads();
     updateReady();
+    start.textContent = "正在提交…";
     showMessage("正在按行上传并受理分析任务…", false);
     let skipped = 0;
     for (const row of validPairs()) {
@@ -595,6 +635,12 @@
       Boolean(result.failed)
     );
     submitting = false;
+    start.replaceChildren();
+    start.append("运行组装 ");
+    const arrow = document.createElement("span");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+    start.append(arrow);
     updateReady();
   });
 
@@ -616,7 +662,11 @@
       const active = Number(tab.dataset.wizardTab) === step;
       tab.classList.toggle("is-active", active);
       tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
     });
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", String(step));
+    window.history.replaceState({}, "", url);
     wizardPanels.forEach((panel) => {
       panel.hidden = Number(panel.dataset.wizardPanel) !== step;
     });
@@ -627,6 +677,14 @@
   wizardTabs.forEach((tab) => {
     tab.addEventListener("click", () => showWizardStep(Number(tab.dataset.wizardTab)));
   });
+  document.querySelector(".wizard-tabs")?.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowRight" ? 1 : -1;
+    showWizardStep(Math.min(4, Math.max(1, wizardStep + delta)));
+    const active = document.querySelector(`#wizard-tab-${wizardStep}`);
+    if (active) active.focus();
+  });
   document.querySelectorAll("[data-wizard-next]").forEach((button) => {
     button.addEventListener("click", () => showWizardStep(Math.min(4, wizardStep + 1)));
   });
@@ -635,7 +693,8 @@
   });
 
   updateReady();
-  showWizardStep(1);
+  const requestedStep = Number(new URLSearchParams(window.location.search).get("step"));
+  showWizardStep(requestedStep >= 1 && requestedStep <= 4 ? requestedStep : 1);
   refreshJobs();
   window.setInterval(() => {
     refreshJobs();

@@ -82,6 +82,17 @@ def register_error_handlers(app) -> None:
             }.get(error.code or 500, "internal_error")
             message = error.description or error.name or "请求失败。"
             return fail(code, str(message), int(error.code or 500))
+        if error.code == 404:
+            from flask import render_template
+
+            return (
+                render_template(
+                    "error.html",
+                    title="页面不存在",
+                    message="页面不存在。请返回首页或任务列表。",
+                ),
+                404,
+            )
         return error
 
     @app.errorhandler(500)

@@ -73,7 +73,7 @@
         if (!response.ok) {
           result.failures.push({
             id,
-            message: errorText(payload, action === "rerun" ? "不能重新分析。" : "不能取消。"),
+            message: errorText(payload, action === "rerun" ? "不能重新分析。请刷新列表后重试。" : "不能取消。请刷新列表后重试。"),
           });
           continue;
         }

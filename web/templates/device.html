@@ -67,7 +67,7 @@
           </div>
           <div class="deploy-ticket-path">
             <code>{{ item.path }}</code>
-            <button type="button" class="deploy-copy" data-copy="{{ item.path }}">复制</button>
+            <button type="button" class="deploy-copy" data-copy="{{ item.path }}" aria-label="复制{{ item.label }}路径">复制</button>
           </div>
         </li>
         {% endfor %}

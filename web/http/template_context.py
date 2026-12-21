@@ -2,13 +2,33 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from flask import Flask, request, session
 
 from web.accounts.viewer import current_viewer
 from web.read_models.job_serialize import JOB_STATUS_LABELS, STEP_STATE_LABELS
 
 
+def display_time(value) -> str:
+    """Readable UTC placeholder until the browser localizes ``<time>``."""
+    if value is None:
+        return "—"
+    text = str(value).strip()
+    if not text:
+        return "—"
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
 def register_template_context(app: Flask) -> None:
+    app.jinja_env.filters["display_time"] = display_time
+
     @app.context_processor
     def analysis_module_context():
         modules = app.config["ANALYSIS_MODULES"]

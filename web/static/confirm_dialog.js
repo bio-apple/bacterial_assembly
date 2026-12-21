@@ -15,7 +15,13 @@
     accept.className = label === "重新分析" ? "button button-primary" : "button button-cancel";
     copy.textContent = label === "删除任务"
       ? "确认后将删除这条任务。结果、日志和记录都会去掉，不能恢复。"
-      : `确认后将${label}。`;
+      : label === "删除账号"
+        ? "确认后将删除这个账号及其样本、测序数据、任务和文件。此操作不能恢复。"
+        : label === "禁用账号"
+          ? "确认后该账号将无法登录。既有任务归属仍保留。"
+          : label === "启用账号"
+            ? "确认后该账号可以重新登录。"
+            : `确认后将${label}。`;
     return new Promise((resolve) => {
       const finish = () => {
         dialog.removeEventListener("close", finish);

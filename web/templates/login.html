@@ -13,14 +13,14 @@
   <main id="main-content" class="login-shell">
     <a class="brand login-brand" href="/login" aria-label="微生物 NGS 数据分析系统">
       <span class="brand-icon" aria-hidden="true">MN<i></i></span>
-      <span>MICROBIAL <b>NGS</b></span>
+      <span translate="no">MICROBIAL <b>NGS</b></span>
     </a>
     <h1>微生物&nbsp;NGS<br>数据分析系统</h1>
     <p class="login-copy">用实验室账号登录。登录后进入首页，查看当前账号的任务数量，再从分析模块提交样本。</p>
     <form class="login-form" method="post" action="{{ url_for('login_post') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="username">账号 (*)</label>
-      <input id="username" name="username" autocomplete="username" spellcheck="false" required autofocus>
+      <input id="username" name="username" autocomplete="username" spellcheck="false" required>
       <label for="password">密码 (*)</label>
       <div class="password-field">
         <input id="password" name="password" type="password" autocomplete="current-password" required>
@@ -29,7 +29,7 @@
       </div>
       {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
       <p class="login-foot">（*）为必填</p>
-      <button class="button button-primary" type="submit">登录工作台 <span>↗</span></button>
+      <button class="button button-primary" type="submit">登录工作台 <span aria-hidden="true">↗</span></button>
     </form>
     <p class="login-foot">仅限管理员预先配置的实验室账号</p>
   </main>

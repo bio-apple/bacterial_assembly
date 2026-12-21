@@ -110,7 +110,7 @@
       {% if total_count %}
       <a class="history-export" id="history-export" href="{{ url_for('job_history_export', **query) }}">导出 CSV</a>
       {% endif %}
-      <p class="history-rerun-error" id="history-batch-status" role="alert"></p>
+      <p class="history-rerun-error" id="history-batch-status" role="status" aria-live="polite"></p>
       <button type="button" class="history-clear history-refresh" id="history-batch-refresh" hidden>刷新列表</button>
     </div>
     <p class="history-filter-note">搜索不区分大小写：样本编号匹配任意位置，任务 ID 匹配开头。组装方法多选时，含任一所选方法的任务都会列出。日期按提交时间，开始和结束当天都包含。几个条件同时生效。导出 CSV 包含全部符合条件的任务（最多 {{ export_limit }} 条）。</p>
@@ -157,7 +157,7 @@
             </p>
             {% endif %}
             <time class="local-time" data-timestamp="{{ job.created_at }}" datetime="{{ job.created_at }}">
-              {{ job.created_at }}
+              {{ job.created_at|display_time }}
             </time>
             </div>
           </div>
@@ -191,13 +191,13 @@
             <button type="button" class="history-cancel" data-cancel-job="{{ job.id }}">取消任务</button>
             {% endif %}
             {% if job.owner == username and not job.inputs_available %}
-            <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。</p>
+            <p class="history-rerun-error">原来的测序文件已经不在，不能重新分析。请重新上传 FASTQ 后提交新任务。</p>
             {% endif %}
           </div>
           <div class="history-cell history-started" data-label="起始时间">
             {% if job.started_at %}
             <time class="local-time" data-timestamp="{{ job.started_at }}" datetime="{{ job.started_at }}">
-              {{ job.started_at }}
+              {{ job.started_at|display_time }}
             </time>
             {% else %}
             <span>—</span>
@@ -206,7 +206,7 @@
           <div class="history-cell history-ended" data-label="结束时间">
             {% if job.completed_at %}
             <time class="local-time" data-timestamp="{{ job.completed_at }}" datetime="{{ job.completed_at }}">
-              {{ job.completed_at }}
+              {{ job.completed_at|display_time }}
             </time>
             {% elif job.status in ("running", "cancelling") %}
             <span>尚未结束</span>

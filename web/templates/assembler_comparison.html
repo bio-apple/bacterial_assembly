@@ -7,7 +7,7 @@
     <legend>长度口径</legend>
     {% for item in comparisons %}
     <label>
-      <input type="radio" name="length-scope" value="{{ item.scope }}" {% if loop.first %}checked{% endif %}>
+      <input type="radio" name="length-scope" value="{{ item.scope }}" {% if (length_scope and item.scope == length_scope) or (not length_scope and loop.first) %}checked{% endif %}>
       {{ item.scope_label }}
     </label>
     {% endfor %}
