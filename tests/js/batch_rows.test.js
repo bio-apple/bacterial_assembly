@@ -44,6 +44,13 @@ test("spades options are omitted when spades is not selected", () => {
   assert.equal(body.has("spades_careful"), false);
 });
 
+test("opensHistoryAfterAdmit only after every pending row is accepted", () => {
+  assert.equal(BatchRows.opensHistoryAfterAdmit({ admitted: 2, failed: 0, aborted: false }), true);
+  assert.equal(BatchRows.opensHistoryAfterAdmit({ admitted: 1, failed: 1, aborted: false }), false);
+  assert.equal(BatchRows.opensHistoryAfterAdmit({ admitted: 0, failed: 0, aborted: false }), false);
+  assert.equal(BatchRows.opensHistoryAfterAdmit({ admitted: 1, failed: 0, aborted: true }), false);
+});
+
 test("the contract validates sample ids and k-mer lists", () => {
   assert.equal(SubmissionContract.sampleIdValid("S1.a_b-2"), true);
   assert.equal(SubmissionContract.sampleIdValid("-x"), false);

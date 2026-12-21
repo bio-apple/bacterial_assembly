@@ -162,6 +162,10 @@
     return { admitted, failed, aborted: false };
   }
 
+  function opensHistoryAfterAdmit(result) {
+    return Boolean(result && !result.aborted && result.failed === 0 && result.admitted > 0);
+  }
+
   global.BatchRows = {
     SAMPLE_OVERRIDE_FIELDS,
     SHARED_BATCH_FIELDS,
@@ -175,5 +179,6 @@
     mergePreservingAdmitted,
     submittable,
     admitOrderedRows,
+    opensHistoryAfterAdmit,
   };
 })(window);

@@ -45,6 +45,7 @@
   /** @type {Array<{key:string,sampleId:string,stem:string,r1File:File,r2File:File,r1Name:string,r2Name:string,status:string,message:string,jobId:?string,overrides?:Record<string,string>}>} */
   let pairRows = [];
   let submitting = false;
+  let leavingAfterAdmit = false;
 
   const jobTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
@@ -435,6 +436,7 @@
   }
 
   window.addEventListener("beforeunload", (event) => {
+    if (leavingAfterAdmit) return;
     if (!wizardHasUnsavedWork()) return;
     event.preventDefault();
     event.returnValue = "";
@@ -624,6 +626,12 @@
         return data;
       },
     });
+
+    if (batchRows.opensHistoryAfterAdmit(result)) {
+      leavingAfterAdmit = true;
+      window.location.assign("/history");
+      return;
+    }
 
     renderBatchResult();
     await refreshJobs();
