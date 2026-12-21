@@ -15,8 +15,15 @@ from scripts.pipeline_core import ASSEMBLERS, ASSEMBLY_CONTIGS, apply_job_runtim
 from web.infra.job_paths import work_dir_for_job
 from web.infra.pg import connection
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+
+
+def _raise_script_failure(completed: subprocess.CompletedProcess, command: list[str]) -> None:
+    detail = (completed.stdout or "").strip()
+    if detail:
+        raise RuntimeError(detail)
+    raise subprocess.CalledProcessError(completed.returncode, command)
 
 
 def _ui_log(job: dict) -> Path:
@@ -80,7 +87,7 @@ def _run_script(
             append_log(log_path, completed.stdout)
         print(completed.stdout, end="")
     if completed.returncode:
-        raise subprocess.CalledProcessError(completed.returncode, command)
+        _raise_script_failure(completed, command)
 
 
 def load_job(job_id: str) -> dict:
@@ -193,7 +200,7 @@ def run_assembly_step(job: dict, step: dict) -> None:
             if completed.stdout:
                 _append_step_and_ui(method_log, ui_log, completed.stdout)
             if completed.returncode:
-                raise subprocess.CalledProcessError(completed.returncode, command)
+                _raise_script_failure(completed, command)
             return
         _run_script(
             call.script,
@@ -299,7 +306,7 @@ def run_summary_step(job: dict, step: dict) -> None:
         if completed.stdout:
             _append_step_and_ui(root_log, ui_log, completed.stdout)
         if completed.returncode:
-            raise subprocess.CalledProcessError(completed.returncode, command)
+            _raise_script_failure(completed, command)
     successful, failed, outcome, exit_code = finished_method_outcome(selected, successful)
     write_outcome(outdir, outcome, selected, successful, failed, exit_code)
 

@@ -140,5 +140,41 @@ class TaskBackendTests(unittest.TestCase):
             self.assertEqual(task_backend(), "postgres_rq")
 
 
+class StepRunnerScriptTests(unittest.TestCase):
+    def test_script_directory_is_repository_scripts(self):
+        from web.tasks.step_runners import SCRIPTS
+
+        self.assertTrue((SCRIPTS / "run_fastp.py").is_file())
+        self.assertTrue((SCRIPTS / "summarize_quast.py").is_file())
+        self.assertNotEqual(SCRIPTS.parent.name, "web")
+
+    def test_script_failure_reports_child_output(self):
+        import tempfile
+        from pathlib import Path
+
+        from web.tasks import step_runners
+
+        completed = mock.Mock(
+            returncode=2,
+            stdout="can't open file 'web/scripts/run_fastp.py': [Errno 2] No such file or directory\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "run.log"
+            with mock.patch.object(step_runners.subprocess, "run", return_value=completed):
+                with self.assertRaises(RuntimeError) as caught:
+                    step_runners._run_script(
+                        "run_fastp.py",
+                        ["--r1", "r1", "--r2", "r2"],
+                        log_path,
+                        Path(tmp) / "versions.txt",
+                        1,
+                        {"id": "job-1", "log_path": str(Path(tmp) / "job.log")},
+                        step_name="fastp",
+                        step_id="step-1",
+                    )
+        self.assertIn("can't open file", str(caught.exception))
+        self.assertNotIn("returned non-zero exit status", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
