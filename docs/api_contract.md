@@ -4,7 +4,7 @@
 
 ## 原则
 
-- 禁止前端猜测后端字段或状态；任务列表、详情、历史、报告共用同一套**任务状态**定义。
+- 前端使用后端给出的字段与状态；任务列表、详情、报告共用同一套**任务状态**定义。
 - **部分完成**（`partial_success`）不得显示为失败。
 - 成功体：资源顶层键（`job` / `upload` / `jobs` 等），**不**强制 `data` 包裹。
 - 错误体：`{ "code": "<string>", "message": "...", "error": "..." }`，可含 `meta.request_id`。
@@ -54,7 +54,7 @@
 
 ## 业务错误码（字符串）
 
-见 `web.http.api_contract.ERROR_CODES`（与 `fail()` / intake 对齐，不使用数字码）。常用：`authentication_required`、`must_change_password`、`parameter_invalid`、`not_found`、`forbidden`、`conflict`、`fastq_invalid`、`checksum_mismatch`、`upload_failed`、`resource_unavailable`、`cancel_rejected`、`cancel_incomplete`、`internal_error` 等。
+完整列表以 `web.http.api_contract.ERROR_CODES` 为准，不使用数字码。
 
 ## 任务受理来源与重新分析
 

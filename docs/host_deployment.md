@@ -58,7 +58,7 @@ sudo -u postgres psql -c "CREATE DATABASE assembly OWNER assembly;"
 
 ### 2. 构建生信工具镜像
 
-后续步骤不变：先有工具镜像，再走配置中心与 `install_host.sh`。
+先有工具镜像，再走配置中心与 `install_host.sh`。
 
 ```bash
 ./docker/build.sh
@@ -91,7 +91,7 @@ PYTHONPATH=. python3 deploy/configure_host.py validate
 PYTHONPATH=. python3 deploy/configure_host.py summary
 ```
 
-`workers.qc.concurrency` / `workers.assembly.concurrency` **必须为 1**；`>1` 校验失败。
+`workers.qc.concurrency` / `workers.assembly.concurrency` 必须为 1；该约束由 `deploy/config/host-deployment.schema.yaml` 与 `tests/test_host_config.py` 锁定。
 
 ### 5. 通过安装程序生成 ENV 和 systemd
 

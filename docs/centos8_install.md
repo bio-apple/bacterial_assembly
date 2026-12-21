@@ -45,7 +45,7 @@ CentOS 8 默认软件 **达不到** 上述版本，不能直接用 AppStream 里
 
 不要改 `/usr/libexec/platform-python`。`dnf` 依赖它。
 
-建议硬件（细菌基因组组装，含 SPAdes / Unicycler）：8 核以上 CPU、32 GiB 以上内存。具体线程与内存由程序按主机有效资源的 90% 分配。
+建议硬件（细菌基因组组装，含 SPAdes / Unicycler）：8 核以上 CPU、32 GiB 以上内存。线程与内存分配见 [usage.md](usage.md)。
 
 ## 1. 准备软件源与基础工具
 
@@ -346,18 +346,7 @@ sudo PYTHONPATH=. .venv/bin/python deploy/check_host.py
 
 ## 11. 配置防火墙并启动
 
-安装脚本不改 firewalld。把网段换成实验室实际 CIDR 后再放行，细节见 [security.md](security.md)：
-
-```bash
-# 示例：实验室网段 192.168.10.0/24，管理网 192.168.1.0/24
-sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.10.0/24 port port=8000 protocol=tcp accept'
-sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=127.0.0.1 port port=5432 protocol=tcp accept'
-sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=127.0.0.1 port port=6379 protocol=tcp accept'
-sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.1.0/24 port port=22 protocol=tcp accept'
-sudo firewall-cmd --reload
-```
-
-不要把 8000、5432、6379 或 Docker socket 暴露到公网。本剖面使用内网 HTTP，`ASSEMBLY_SESSION_COOKIE_SECURE=false`。
+安装脚本不改 firewalld。规则与示例见 [security.md](security.md)。本剖面使用内网 HTTP，`ASSEMBLY_SESSION_COOKIE_SECURE=false`。
 
 启动应用服务：
 
@@ -392,35 +381,9 @@ sudo ./deploy/stop.sh
 
 `stop.sh` / `restart.sh` 只操作 Web 与两个 Worker，不停止 PostgreSQL、Redis 或 Docker。
 
-## 升级
+## 升级与备份
 
-```bash
-# 1. 同步代码到 /staging/fanyucai/bacterial_assembly
-# 2. 若 docker/Dockerfile 有变：
-cd /staging/fanyucai/bacterial_assembly
-sudo ./docker/build.sh
-
-# 3. 更新 Python 依赖
-sudo /staging/fanyucai/bacterial_assembly/.venv/bin/pip install -r requirements.txt
-
-# 4. 只补现场 YAML 缺失键，再同步 ENV、重装 unit
-sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py upgrade-site
-sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py write-env
-sudo ./deploy/install_host.sh --repo /staging/fanyucai/bacterial_assembly
-sudo PYTHONPATH=. .venv/bin/python deploy/check_host.py
-sudo ./deploy/restart.sh
-```
-
-现场 `/etc/bacterial-assembly/host-deployment.yaml` 与 `assembly.env` 中的秘密在升级时保留。
-
-## 备份
-
-至少备份：
-
-- `/staging/fanyucai/bacterial_assembly`（代码；`.venv` 可重建）
-- 数据根（默认 `/srv/bacterial-assembly/data`）
-- PostgreSQL 库 `assembly` 的 dump
-- `/etc/bacterial-assembly/`（`host-deployment.yaml`、`assembly.env`、可选 `users.json`）
+通用升级与备份步骤见 [host_deployment.md](host_deployment.md)。本机代码目录是 `/staging/fanyucai/bacterial_assembly`。
 
 ## 常见问题
 
@@ -431,12 +394,8 @@ sudo ./deploy/restart.sh
 | `postgresql_port` 失败 | `systemctl status postgresql-16`；`pg_isready` |
 | unit 起不来，提示找不到 `pg_isready` | 确认 `/usr/local/bin/pg_isready` 软链，且 unit 的 `PATH` 含 `/usr/local/bin` |
 | `After=postgresql.service` 但服务名是 `postgresql-16` | 按第 3 步建立 `postgresql.service` 软链 |
-| `password authentication failed` | `pg_hba.conf` 是否允许 `127.0.0.1` 密码登录；`DATABASE_URL` 密码是否正确 |
-| `docker info failed` | `systemctl status docker`；当前用户是否在 `docker` 组 |
 | 工具容器 Permission denied | 数据根 SELinux 标签；`ausearch -m avc -ts recent` |
-| 局域网打不开 8000 | firewalld 是否放行实验室网段；`ss -lntp \| grep 8000` |
-| 无法登录 | `ASSEMBLY_SESSION_COOKIE_SECURE` 应为 `false` |
 | `check_host.py` 报 `install_dir` 缺失 | 代码不在 `/staging/fanyucai/bacterial_assembly`，或现场 YAML 路径被改过 |
 | 服务用户读不到代码 | `/staging`、`/staging/fanyucai` 需 `755`，项目目录需对其他用户可读可执行 |
 
-更多部署与安全说明见 [host_deployment.md](host_deployment.md)、[security.md](security.md)。
+其余故障见 [host_deployment.md](host_deployment.md) 与 [security.md](security.md)。

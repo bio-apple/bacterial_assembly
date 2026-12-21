@@ -4,18 +4,7 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 
 ## 镜像与路径
 
-镜像：`bacterial:latest`（`docker/Dockerfile`）。配置：`config/software_registry.yaml`。
-
-| 工具 | 容器内 `bin` |
-| --- | --- |
-| ValidateFastq | `/opt/conda/envs/validatefastq/bin` |
-| fastp | `/opt/conda/bin` |
-| Shovill | `/opt/conda/bin` |
-| MEGAHIT | `/opt/conda/bin` |
-| QUAST（原始、>500 bp、>1000 bp，均为 `quast.py`） | `/opt/conda/bin` |
-| SPAdes | `/opt/conda/envs/spades/bin` |
-| Unicycler（含其依赖 SPAdes） | `/opt/conda/envs/unicycler/bin` |
-| SKESA（Shovill 的组装器） | `/opt/conda/bin` |
+镜像：`bacterial:latest`（`docker/Dockerfile`）。工具路径与可执行文件以 `config/software_registry.yaml` 为准。
 
 基础层为 Alpine + Miniforge；conda / mamba 包在 Dockerfile 中不钉版本；构建时取频道当前解。运行后的具体版本见任务 `versions.txt`。
 
@@ -37,7 +26,7 @@ fastp、四种组装软件和 QUAST 在统一工具镜像 `bacterial:latest` 中
 | `_ASSEMBLY_STEP_NAME` | 容器标签 `bacterial.assembly.step` |
 | `_ASSEMBLY_STEP_ID` | 写入 Postgres `job_steps.container_id` 的步骤主键 |
 | `_ASSEMBLY_ASSIGNED_THREADS` | 工具线程参数，同时作为容器 CPU 配额 |
-| `_ASSEMBLY_METHOD_MEMORY_GIB` | 工具内存参数；容器内存上限为该值 + 1 GiB。预算按有效主机/cgroup 内存与 Docker Engine 可见内存取较小值，再取 90% |
+| `_ASSEMBLY_METHOD_MEMORY_GIB` | 工具内存参数；容器内存上限为该值 + 1 GiB。预算算法见 [usage.md](usage.md) |
 
 工具容器：`network_mode=none`、非 privileged、不挂 Docker socket；按任务目录同路径 bind；UID/GID 与数据卷对齐。
 

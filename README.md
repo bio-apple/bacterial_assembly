@@ -1,51 +1,15 @@
 # 微生物 NGS 数据分析系统
 
-当前分析模块是基因组 de novo 组装。面向一对 Illumina 双端 FASTQ：fastp 过滤与报告、一种或多种组装方法、成功组装上的 QUAST 无参考评估与指标汇总。至少选择一种组装方法。不依据生物学准则判定样本失败，也不根据 N50 自动推荐最佳组装。
+当前分析模块是基因组 de novo 组装。输入一对 Illumina 双端 FASTQ，输出过滤报告、组装序列和 QUAST 指标。至少选择一种组装方法。系统不依据生物学准则判定样本失败，也不根据 N50 推荐最佳组装。
 
-项目页：[https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是管理员视图的静态预览，侧栏与运行中的 Web 一致：首页、分析模块、任务列表、用户管理、硬件信息。页面仅使用占位内容；主机指标、部署路径、账号和任务数据均不来自真实系统。管理员操作按钮只用于展示布局且已禁用。预览不能登录、上传、提交或访问后端。封面仍是项目页入口；任务监控和分析报告可以打开，但不在侧栏里。活页模板真源在 `web/templates`；仓库根目录的 `*.html` 是 GitHub Pages 演示分身（非由模板自动生成），靠 `tests/test_static_preview.py` 与活页做关键文案/结构漂移检查；样式经 `scripts/sync_pages_style.sh` 同步到 `assets/`。
+项目页 [https://bio-apple.github.io/bacterial_assembly/](https://bio-apple.github.io/bacterial_assembly/) 是管理员视图的静态预览，使用占位内容，不能登录、上传或访问后端。活页模板在 `web/templates`；仓库根目录 `*.html` 是演示分身，由 `tests/test_static_preview.py` 检查关键文案和结构；样式经 `scripts/sync_pages_style.sh` 同步到 `assets/`。
 
-## 核心能力
+## 安装
 
-- Web：宿主机 Flask + Gunicorn + Postgres 步骤调度 + Redis/RQ（组装 Worker / QC Worker）；生信软件仅在统一工具镜像 `bacterial:latest` 中运行。默认 **实验室固定机部署**：系统包 PG/Redis、内网 HTTP 直出、无反向代理；部署默认值经 **统一配置中心** YAML 管理（[docs/architecture.md](docs/architecture.md)、[docs/host_deployment.md](docs/host_deployment.md)）
-- Web 用户共享一个全局 FIFO 分析队列：一次只运行一个完整分析任务；完成、失败或确认取消后再启动下一个
-- 可选 SPAdes、Unicycler（Illumina-only）、Shovill/SKESA、MEGAHIT；方法失败互不影响
-- CLI 按所选顺序运行组装方法；Web 将方法作为独立工作项入队，默认单个组装 Worker 逐个执行
-- 资源：工具参数按有效 CPU 与内存预算的 90% 配置（至少 1 线程、1 GiB）；Docker 容器另设资源上限
-- CLI（`run_pipeline.py`）与 Web；分片上传、校验、取消、部分完成与重新分析
-
-## 分析流程
-
-```text
-双端 FASTQ
-  → fastp（过滤 + HTML/JSON）
-  → CLI 按选择顺序组装；Web 将所选方法分别入队（失败不取消其余方法）
-  → 成功方法：长度筛选（>500 / >1000 bp）+ QUAST
-  → comparison.tsv（仅成功原始组装）+ assembly_outcome.json
-
-Web 默认运行一个组装 Worker，因此同一任务的方法逐个执行；运行多个组装 Worker 时，不同方法工作项可以并行。各工作项不会按并行数自动拆分线程。
-```
-
-CLI 退出码：全部成功 `0`，部分成功 `3`，全部失败或前置失败 `1`。Web 将部分成功记为 `partial_success`（部分完成），不会仅因非零退出码记为失败。
-
-## 支持的软件与版本
-
-生信工具在统一镜像 `bacterial:latest` 中运行（见 [docs/docker_tools.md](docs/docker_tools.md)）。conda 包不钉版本；具体版本以任务 `versions.txt` 为准。工具包括：fastp、SPAdes、Unicycler（环境内含 SPAdes）、Shovill/SKESA、MEGAHIT、QUAST。
-
-宿主机：Flask、Gunicorn。ValidateFastq 在流水线 fastp 之前、由 QC Worker 在 `bacterial:latest`（`/opt/conda/envs/validatefastq`）运行；上传记录校验只做 gzip。工具运行时只有 `docker`。部署环境见 [docs/host_deployment.md](docs/host_deployment.md)。
-
-## 安装与快速开始
-
-宿主机部署以**统一配置中心优先**（详见 [docs/host_deployment.md](docs/host_deployment.md)）：
-
-1. 用系统命令安装 Python / PostgreSQL / Redis / Docker（Ubuntu、Oracle Linux 示例见部署文档；CentOS 8 见 [docs/centos8_install.md](docs/centos8_install.md)；**不**由 `install_host.sh` 装包）  
-2. `./docker/build.sh` 构建生信工具镜像  
-3. 初始化并编辑现场 `/etc/bacterial-assembly/host-deployment.yaml`  
-4. `install_host.sh` 生成 ENV 与 systemd  
-5. 手工填写 `assembly.env` 中的秘密与数据库凭据  
-6. `python3 deploy/check_host.py` 验证后再启动  
+默认剖面是实验室固定机部署。完整步骤见 [docs/host_deployment.md](docs/host_deployment.md)；CentOS 8 见 [docs/centos8_install.md](docs/centos8_install.md)。`install_host.sh` 不安装系统包，也不改防火墙。
 
 ```bash
-# 先按 docs/host_deployment.md 用 apt/dnf 装好系统依赖，再：
+# 先按 docs/host_deployment.md 装好 Python / PostgreSQL / Redis / Docker
 ./docker/build.sh
 sudo ./deploy/install_host.sh --repo /opt/bacterial-assembly --data-root /srv/bacterial-assembly/data
 # 编辑 /etc/bacterial-assembly/host-deployment.yaml 与 assembly.env 后：
@@ -53,7 +17,13 @@ PYTHONPATH=. python3 deploy/check_host.py
 sudo ./deploy/install_host.sh --start
 ```
 
-CLI 示例：
+浏览器访问配置中的 Web 端口（默认 `8000`）。首次若还没有 `admin`，初始口令为 `123456`，登录后必须改密。账号与页面见 [docs/web_deployment.md](docs/web_deployment.md)。
+
+## 运行
+
+Web：登录后在基因组 de novo 组装页上传 R1/R2，选择组装方法并提交。任务进入全局 FIFO 队列。
+
+CLI：
 
 ```bash
 export PYTHONPATH=/path/to/bacterial_assembly TOOL_RUNTIME=docker
@@ -66,37 +36,43 @@ python3 run_pipeline.py \
   --assembler megahit
 ```
 
-参数、资源与独立脚本见 [docs/usage.md](docs/usage.md)。部署见 [docs/host_deployment.md](docs/host_deployment.md)，账号与任务状态见 [docs/web_deployment.md](docs/web_deployment.md)。开发测试见 [docs/developer_guide.md](docs/developer_guide.md)。
+参数见 [docs/usage.md](docs/usage.md)。组装方法见 [docs/assembly_methods.md](docs/assembly_methods.md)。
 
-## 输入文件要求
+## 输入
 
-- 成对的 R1/R2：`.fastq`、`.fq` 或其 gzip
-- 至少一种组装方法；`--spades-kmers`（奇数、≤127）与 `--spades-careful` 仅在选择 SPAdes 时有效
-- Web：分片上传后需通过字节校验与记录校验（gzip）；创建任务前再做 R1/R2 配对检查；ValidateFastq 在流水线 fastp 之前运行
+- 成对 R1/R2：`.fastq`、`.fq` 或其 gzip
+- 至少一种组装方法：`spades`、`unicycler`、`shovill`、`megahit`
+- `--spades-kmers`（奇数、≤127）与 `--spades-careful` 仅在选择 SPAdes 时有效
 
-## 结果文件说明
+## 输出
 
-结果目录须为空。成功方法写出原始 contig 与 `contigs_gt500bp.fasta` / `contigs_gt1000bp.fasta`；另有 `fastp/`、`quast/`、`comparison.tsv`（若有成功方法）、`assembly_outcome.json`、`stages.json`、`run.log`、`versions.txt`。
+结果目录须为空。成功方法写出原始 contig 与长度筛选 FASTA；另有 `fastp/`、`quast/`、`comparison.tsv`（若有成功方法）、`assembly_outcome.json`、`stages.json`、`run.log`、`versions.txt`。字段与口径见 [docs/output.md](docs/output.md)。
 
-字段与口径说明见 [docs/output.md](docs/output.md)。
+## 故障处理
 
-## 引用与许可
+| 现象 | 先看 |
+| --- | --- |
+| 安装或服务起不来 | [docs/host_deployment.md](docs/host_deployment.md) 常见问题 |
+| 局域网打不开、无法登录 | [docs/security.md](docs/security.md)、部署文档中的 cookie / 防火墙 |
+| 上传或任务失败 | [docs/web_deployment.md](docs/web_deployment.md) |
+| CentOS 8 软件源或版本 | [docs/centos8_install.md](docs/centos8_install.md) |
 
-软件文档链接见 [docs/assembly_methods.md](docs/assembly_methods.md)。仓库未附带 `LICENSE` 文件，许可条款以维护者声明为准。
-
-## 详细文档
+## 文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/architecture.md](docs/architecture.md) | 系统架构与调度 |
-| [docs/data_model.md](docs/data_model.md) | 数据存储模型 |
-| [docs/host_deployment.md](docs/host_deployment.md) | 宿主机部署 |
-| [docs/centos8_install.md](docs/centos8_install.md) | CentOS 8 安装（项目目录 `/staging/fanyucai/bacterial_assembly`） |
-| [docs/docker_tools.md](docs/docker_tools.md) | 生信工具镜像 |
-| [docs/web_deployment.md](docs/web_deployment.md) | Web 账号与任务状态 |
-| [docs/developer_guide.md](docs/developer_guide.md) | 开发扩展 |
+| [docs/host_deployment.md](docs/host_deployment.md) | 宿主机安装、升级、备份、故障处理 |
+| [docs/centos8_install.md](docs/centos8_install.md) | CentOS 8 安装（`/staging/fanyucai/bacterial_assembly`） |
+| [docs/web_deployment.md](docs/web_deployment.md) | Web 登录、账号、上传与任务操作 |
 | [docs/usage.md](docs/usage.md) | 命令行用法与资源 |
-| [docs/assembly_methods.md](docs/assembly_methods.md) | 组装方法、参数与软件文档链接 |
-| [docs/output.md](docs/output.md) | 结果与指标 |
+| [docs/assembly_methods.md](docs/assembly_methods.md) | 组装方法与参数 |
+| [docs/output.md](docs/output.md) | 结果文件与指标 |
+| [docs/docker_tools.md](docs/docker_tools.md) | 生信工具镜像 |
 | [docs/security.md](docs/security.md) | 安全与数据清理 |
+| [docs/architecture.md](docs/architecture.md) | 运行时架构、调度与数据存储 |
+| [docs/api_contract.md](docs/api_contract.md) | HTTP JSON 契约与任务状态 |
+| [docs/developer_guide.md](docs/developer_guide.md) | 开发与测试 |
 | [CONTEXT.md](CONTEXT.md) | 领域术语 |
+| [DESIGN.md](DESIGN.md) | 界面设计 |
+
+软件文档链接见 [docs/assembly_methods.md](docs/assembly_methods.md)。仓库未附带 `LICENSE` 文件，许可条款以维护者声明为准。
