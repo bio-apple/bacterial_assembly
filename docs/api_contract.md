@@ -1,6 +1,6 @@
 # API 契约
 
-权威实现：`web/http/api_contract.py`（唯一真源）。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。
+权威实现：`web/http/api_contract.py`。浏览器常量由 `scripts/generate_frontend_assets.py` 写入 `web/static/job_status.js`；最小 OpenAPI 片段见 [api_contract.openapi.yaml](api_contract.openapi.yaml)（状态枚举由同一脚本同步）。页面操作见 [web_deployment.md](web_deployment.md)。
 
 ## 原则
 

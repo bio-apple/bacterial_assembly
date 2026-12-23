@@ -1,14 +1,14 @@
 # CentOS 8 安装说明
 
-本文给出在 **CentOS Linux 8** 上按「实验室固定机部署」安装本系统的步骤。项目代码目录固定为：
+本文给出在 CentOS Linux 8 上按「实验室固定机部署」安装本系统的步骤。项目代码目录固定为：
 
 ```text
 /staging/fanyucai/bacterial_assembly
 ```
 
-通用部署约定见 [host_deployment.md](host_deployment.md)，防火墙与会话见 [security.md](security.md)，账号与任务见 [web_deployment.md](web_deployment.md)。`deploy/install_host.sh` **不**安装系统软件包，也 **不**修改 firewalld。
+通用部署约定见 [host_deployment.md](host_deployment.md)，防火墙与会话见 [security.md](security.md)，账号与任务见 [web_deployment.md](web_deployment.md)。`deploy/install_host.sh` 不安装系统软件包，也不修改 firewalld。
 
-CentOS Linux 8 已于 2021-12-31 停止维护。下文软件源按归档源 `vault.centos.org` 编写，仅用于仍在运行的实验室固定机。
+CentOS Linux 8 默认软件源可能已不可用。下文软件源按归档源 `vault.centos.org` 编写，仅用于仍在运行的实验室固定机。
 
 ## 本机路径
 
@@ -26,15 +26,9 @@ CentOS Linux 8 已于 2021-12-31 停止维护。下文软件源按归档源 `vau
 
 ## 系统要求
 
-与仓库部署文档一致：
+与 [host_deployment.md](host_deployment.md) 一致：Linux x86_64 或 aarch64、Python ≥ 3.10、Docker Engine、系统包 PostgreSQL 与 Redis。生信工具只在镜像 `bacterial:latest` 中运行。
 
-- Linux x86_64 或 aarch64
-- Python ≥ 3.10（`install_host.sh` 检查的是 `python3`）
-- 系统包 PostgreSQL 16+、Redis 7+
-- Docker Engine；生信工具只在镜像 `bacterial:latest` 中运行
-- 数据根建议预留 ≥ 20 GiB；构建工具镜像还需要额外磁盘与外网
-
-CentOS 8 默认软件 **达不到** 上述版本，不能直接用 AppStream 里的 `python3`（3.6）、`python39`（3.9）、发行版 PostgreSQL 模块或 Redis 5/6：
+CentOS 8 默认软件达不到上述 Python 版本，不能直接用 AppStream 里的 `python3`（3.6）、`python39`（3.9）、发行版 PostgreSQL 模块或 Redis 5/6：
 
 | 组件 | CentOS 8 默认情况 | 本说明采用 |
 | --- | --- | --- |
@@ -89,7 +83,6 @@ sudo chmod 755 /staging /staging/fanyucai
 把本仓库放到指定目录（已在该路径则跳过复制）：
 
 ```bash
-# 示例：从已有拷贝同步
 sudo mkdir -p /staging/fanyucai/bacterial_assembly
 sudo rsync -a --delete /path/to/bacterial_assembly/ /staging/fanyucai/bacterial_assembly/
 # 或：
@@ -113,7 +106,7 @@ make -j"$(nproc)"
 sudo make altinstall
 ```
 
-`altinstall` 会安装 `python3.11`，不会覆盖系统 Python。然后让 `python3` 指向 3.11，并确认 **sudo 环境下** 也是 3.11（`install_host.sh` 必须以 root 运行）：
+`altinstall` 会安装 `python3.11`，不会覆盖系统 Python。然后让 `python3` 指向 3.11，并确认 sudo 环境下也是 3.11（`install_host.sh` 必须以 root 运行）：
 
 ```bash
 sudo alternatives --install /usr/bin/python3 python3 /usr/local/bin/python3.11 311
@@ -188,7 +181,7 @@ redis-cli ping
 
 ## 5. 安装 Docker Engine
 
-CentOS 8 的 Docker 官方源已停止更新。使用 RHEL 8 源，并把 `$releasever` 固定为 `8`，避免 CentOS 8.5 去请求不存在的 `8.5` 目录：
+使用 RHEL 8 源，并把 `$releasever` 固定为 `8`，避免 CentOS 8.5 去请求不存在的 `8.5` 目录：
 
 ```bash
 sudo dnf install -y dnf-plugins-core
@@ -204,8 +197,6 @@ sudo docker run --rm hello-world
 
 ## 6. 构建生信工具镜像
 
-在项目目录构建。镜像较大，需要外网访问 Alpine、GitHub 与 conda 频道：
-
 ```bash
 cd /staging/fanyucai/bacterial_assembly
 sudo ./docker/build.sh
@@ -215,8 +206,6 @@ sudo docker image inspect bacterial:latest >/dev/null
 平台由脚本按宿主机架构选择 `linux/amd64` 或 `linux/arm64`。说明见 [docker_tools.md](docker_tools.md)。
 
 ## 7. 准备数据目录与 SELinux
-
-默认数据根：
 
 ```bash
 sudo mkdir -p /srv/bacterial-assembly/data
@@ -239,7 +228,7 @@ sudo chmod 755 /staging /staging/fanyucai
 sudo chmod -R a+rX /staging/fanyucai/bacterial_assembly
 ```
 
-## 8. 首次运行安装程序（写入现场配置）
+## 8. 首次运行安装程序
 
 确认 PostgreSQL、Redis、Docker 已监听，且 `bacterial:latest` 已存在：
 
@@ -249,8 +238,6 @@ redis-cli ping
 sudo docker info >/dev/null
 sudo docker image inspect bacterial:latest >/dev/null
 ```
-
-首次安装时指定项目目录。数据根若保持默认，可省略 `--data-root`：
 
 ```bash
 cd /staging/fanyucai/bacterial_assembly
@@ -266,110 +253,35 @@ sudo ./deploy/install_host.sh \
   --data-root /staging/fanyucai/bacterial_assembly_data
 ```
 
-这一步会创建 `.venv`、安装 `requirements.txt`、创建用户 `bacterial`、写入现场 YAML 和 `assembly.env`。因为秘密尚未填写，脚本会在类似下面的位置停下，这是预期行为：
+秘密尚未填写时脚本会停下，这是预期行为。`--repo` 会同时把 `paths.venv_dir` 设为仓库下的 `.venv`。
 
-```text
-error: /etc/bacterial-assembly/assembly.env: set ASSEMBLY_WEB_SECRET
-error: /etc/bacterial-assembly/assembly.env: replace CHANGE_ME in DATABASE_URL
-```
-
-`--repo` 会同时把 `paths.venv_dir` 设为 `/staging/fanyucai/bacterial_assembly/.venv`。升级时不要改现场 YAML 里已经写好的路径，除非你有意搬迁。
-
-## 9. 编辑现场 YAML 与秘密
-
-查看合并后的配置：
+其后编辑 YAML 与秘密、完成安装、就绪检查、防火墙与启动，步骤与 [host_deployment.md](host_deployment.md) 相同，只需把项目目录换成 `/staging/fanyucai/bacterial_assembly`，并用现场 venv 运行 `configure_host.py` / `check_host.py`。
 
 ```bash
 cd /staging/fanyucai/bacterial_assembly
 sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py summary
+sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py validate
 ```
 
-确认至少包含：
+确认摘要含：
 
 ```text
 install_dir=/staging/fanyucai/bacterial_assembly
 venv_dir=/staging/fanyucai/bacterial_assembly/.venv
 ```
 
-按需编辑 `/etc/bacterial-assembly/host-deployment.yaml`（端口、数据根、数据库名等）。`workers.qc.concurrency` 与 `workers.assembly.concurrency` 必须为 `1`。
-
-```bash
-sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py validate
-sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py summary
-```
-
-再编辑 `/etc/bacterial-assembly/assembly.env`：
-
-```bash
-sudo grep -E 'ASSEMBLY_REPO|ASSEMBLY_DATA_ROOT|ASSEMBLY_VENV|DATABASE_URL|REDIS_URL' \
-  /etc/bacterial-assembly/assembly.env
-```
-
-必须改两处：
-
-1. `ASSEMBLY_WEB_SECRET`：填入 `openssl rand -hex 32` 的输出  
-2. `DATABASE_URL`：把 `CHANGE_ME` 换成第 3 步的数据库密码  
-
-`DATABASE_URL` / `REDIS_URL` 的主机、端口、库名、用户必须与 YAML 一致。`ASSEMBLY_REPO` 应为 `/staging/fanyucai/bacterial_assembly`。
+填写 `ASSEMBLY_WEB_SECRET` 与 `DATABASE_URL` 后：
 
 ```bash
 sudo chmod 600 /etc/bacterial-assembly/assembly.env
-```
-
-若改过 YAML 中的连接目标，需要保留密码并重建 URL：
-
-```bash
-cd /staging/fanyucai/bacterial_assembly
-sudo PYTHONPATH=. .venv/bin/python deploy/configure_host.py write-env --sync-connection-urls
-```
-
-然后再把 `DATABASE_URL` 中的密码补回去（若被占位符覆盖）。
-
-## 10. 完成安装并做就绪检查
-
-```bash
-cd /staging/fanyucai/bacterial_assembly
-sudo ./deploy/install_host.sh \
-  --repo /staging/fanyucai/bacterial_assembly
-```
-
-成功时会跑数据库迁移、安装三个 systemd 单元，并登记开机自启。然后检查：
-
-```bash
-cd /staging/fanyucai/bacterial_assembly
-sudo PYTHONPATH=. .venv/bin/python deploy/check_host.py --phase infra
-sudo PYTHONPATH=. .venv/bin/python deploy/check_host.py --phase env
+sudo ./deploy/install_host.sh --repo /staging/fanyucai/bacterial_assembly
 sudo PYTHONPATH=. .venv/bin/python deploy/check_host.py
-```
-
-结果为 `PASS` / `WARNING` / `FAIL`。存在 `FAIL` 时不要启动。`WARNING` 需要人工确认，例如数据盘剩余空间。
-
-## 11. 配置防火墙并启动
-
-安装脚本不改 firewalld。规则与示例见 [security.md](security.md)。本剖面使用内网 HTTP，`ASSEMBLY_SESSION_COOKIE_SECURE=false`。
-
-启动应用服务：
-
-```bash
-cd /staging/fanyucai/bacterial_assembly
 sudo ./deploy/install_host.sh --start
-# 或
-sudo ./deploy/start.sh
-sudo ./deploy/status.sh
 ```
 
-浏览器访问 `http://<主机内网地址>:8000`。首次部署若还没有 `admin`，应用会创建内置管理员，初始口令 `123456`，登录后必须改密。之后在「用户管理」中开通其他账号。
-
-本机快速确认：
-
-```bash
-curl -I http://127.0.0.1:8000/login
-sudo journalctl -u bacterial-web -u bacterial-worker-qc -u bacterial-worker-assembly -n 50 --no-pager
-```
+本剖面使用内网 HTTP，`ASSEMBLY_SESSION_COOKIE_SECURE=false`。防火墙规则见 [security.md](security.md)。
 
 ## 日常命令
-
-均在项目目录执行：
 
 ```bash
 cd /staging/fanyucai/bacterial_assembly
@@ -379,11 +291,7 @@ sudo ./deploy/restart.sh
 sudo ./deploy/stop.sh
 ```
 
-`stop.sh` / `restart.sh` 只操作 Web 与两个 Worker，不停止 PostgreSQL、Redis 或 Docker。
-
-## 升级与备份
-
-通用升级与备份步骤见 [host_deployment.md](host_deployment.md)。本机代码目录是 `/staging/fanyucai/bacterial_assembly`。
+升级与备份见 [host_deployment.md](host_deployment.md)。本机代码目录是 `/staging/fanyucai/bacterial_assembly`。
 
 ## 常见问题
 

@@ -4,7 +4,17 @@
 
 ## 本地依赖
 
-`TASK_BACKEND=postgres_rq`。须配置 `DATABASE_URL`、`REDIS_URL`。可选：仓库根 `docker compose up -d`。
+`TASK_BACKEND=postgres_rq`。须配置 `DATABASE_URL`、`REDIS_URL`。可选：仓库根启动 Compose。
+
+```bash
+POSTGRES_PASSWORD=testpw docker compose up -d
+export DATABASE_URL=postgresql://assembly:testpw@127.0.0.1:55432/assembly
+export REDIS_URL=redis://127.0.0.1:56379/0
+python -m web.migrate_pg
+python -m web.migrate_users_json --users deploy/users.json.example
+```
+
+Compose 提供 PostgreSQL 16 与 Redis 7，宿主机端口默认 `55432` / `56379`，不替代 systemd 宿主机部署。
 
 ## 包布局
 
@@ -21,7 +31,7 @@
 
 顶层入口：`web/app.py`、`web/rq_worker.py`、`web/migrate_pg.py`、`web/migrate_users_json.py`、`web/password_hash.py`。
 
-状态字面量真源：`web/http/api_contract.py`。前端常量由 `scripts/generate_frontend_assets.py` 生成。分析模块表：`web/intake/modules.py`。工具白名单：`config/software_registry.yaml`。
+状态字面量真源：`web/http/api_contract.py`。前端常量由 `scripts/generate_frontend_assets.py` 生成。分析模块表：`web/intake/modules.py`。工具白名单：`config/software_registry.yaml`。提交规则真源：`web/intake/submission_contract.py`。
 
 ## 扩展步骤类型
 
@@ -39,4 +49,4 @@ bash tests/smoke.sh
 node --test tests/js/*.test.js
 ```
 
-未设置 `DATABASE_URL` 时，依赖 PostgreSQL 的测试会跳过。完整集成测试前先启动 Compose 并设置 `DATABASE_URL`、`REDIS_URL`。PostgreSQL 集成覆盖见 `tests/test_pg_catalog.py`。文档索引与状态表由 `tests/test_docs.py` 核对。
+未设置 `DATABASE_URL` 时，依赖 PostgreSQL 的测试会跳过。完整集成测试前先启动 Compose 并设置 `DATABASE_URL`、`REDIS_URL`。PostgreSQL 集成覆盖见 `tests/test_pg_catalog.py`。文档索引与状态表由 `tests/test_docs.py` 核对。界面 token 由 `tests/test_design_system.py` 对照 `DESIGN.md`。
